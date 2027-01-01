@@ -523,7 +523,9 @@ public sealed class AgentPlaytestBridge
     /// of it a player can see and ask the engine what it is hovering. A button the pointer cannot
     /// reach is a button a player cannot click, however healthy its handler is. Nothing is pressed,
     /// but the pointer really moves: hover effects fire, a panel may rebuild in answer, and the
-    /// pointer is left over the last button checked.
+    /// pointer is left over the last button checked. A button hanging off the window's edge is
+    /// reported (PARTLY OFF SCREEN) even when the part that shows could be clicked: that is a layout
+    /// fault to fix, not a reachable button.
     /// </summary>
     private async Task<string> ApplyProbe(MainUi ui)
     {

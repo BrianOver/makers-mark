@@ -96,7 +96,8 @@ public class AgentPlaytestProbeTests
             var column = new VBoxContainer { Name = "ProbeColumn" };
             scroll.AddChild(column);
             column.AddChild(new Control { CustomMinimumSize = new Vector2(180, 76) });
-            // Rows 76..124 of the column: the top 24px show inside the 100px window, the centre (100) sits on the edge.
+            // With the column's default 4px separation the button takes rows 80..128: its top 20px show
+            // inside the 100px window and its centre (104) is clipped.
             column.AddChild(new Button { Name = "ProbeHalfShownButton", Text = "Half", CustomMinimumSize = new Vector2(180, 48) });
             column.AddChild(new Control { CustomMinimumSize = new Vector2(180, 200) });
             layer.AddChild(scroll);
@@ -108,9 +109,14 @@ public class AgentPlaytestProbeTests
 
             var outcome = await Probe(ui);
 
+            // Naming the blocker proves the probe checked the half that shows: a probe at the
+            // clipped centre would land below the blocker and name something else.
             AssertThat(outcome)
-                .OverrideFailureMessage($"A half-visible button under a blocker was skipped as scrolled out of view. Probe said: {outcome}")
+                .OverrideFailureMessage($"A half-visible button under a blocker was not probed at the half that shows. Probe said: {outcome}")
                 .Contains("ProbeHalfShownButton at");
+            AssertThat(outcome)
+                .OverrideFailureMessage($"The half-visible button was reported, but not as covered by the blocker. Probe said: {outcome}")
+                .Contains("'ProbeBlocker'");
         }
         finally
         {
