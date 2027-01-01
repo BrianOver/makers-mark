@@ -11,14 +11,12 @@ namespace GodotClient.Tests;
 /// portrait alongside her lines — the hero-portrait mechanism (<see cref="UiKit.PortraitFrame"/>/
 /// <see cref="UiKit.ArtRect"/>), never a second one invented for her.
 ///
-/// <para><b>Why the missing-art path is what this checkout actually exercises.</b> Her portrait
-/// (<c>GameArt.Specs.Town.MentorSpecs</c>'s <c>"mentor-bryn"</c>) is a describe-only spec as of
-/// this unit — generation is GPU-gated and owed, not run here — so on every checkout that has not
-/// separately generated it, <c>ArtRect</c> takes its OWN no-committed-art branch for real, not
-/// hypothetically. This suite pins that branch specifically: a loud, captioned placeholder, plus
-/// the one <see cref="GodotClient.Tools.EngineDistress"/> warning that branch always fires, never a
-/// silent gap (the class doc's own "graceful fallback with no message is indistinguishable from
-/// working" warning, applied to this exact new call site).</para>
+/// <para><b>Her portrait is committed art now</b> (<c>godot/assets/art/mentor-bryn.png</c>, 56x56,
+/// provenance in <c>art/build/mentor-bryn.build.json</c>), so the banner takes <c>ArtRect</c>'s
+/// real-texture branch and this suite pins that she has a face. The missing-art branch is still
+/// pinned, through the same <see cref="UiKit.PortraitFrame"/> call with an id that can never
+/// exist: a loud, captioned placeholder plus the one <see cref="GodotClient.Tools.EngineDistress"/>
+/// warning that branch always fires, never a silent gap.</para>
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -67,8 +65,6 @@ public class MentorBannerPortraitTests
                 .OverrideFailureMessage("Her portrait carries a non-identity Scale — that is the exact runtime-scale-knob defect shape (#471/#487), not a size request.")
                 .IsEqual(Vector2.One);
 
-            // Only meaningful once real art exists for "mentor-bryn" (today's checkout has none —
-            // see MissingPortraitArt_RendersALoudFallback_AndWarnsOnce for that branch instead).
             if (portrait.FindChild("ArtRect", recursive: true, owned: false) is TextureRect artRect)
             {
                 AssertThat(artRect.CustomMinimumSize).IsEqual(new Vector2(56f, 56f));
@@ -79,12 +75,11 @@ public class MentorBannerPortraitTests
         finally { banner.Free(); }
     }
 
-    /// <summary>The missing-asset path must be LOUD, at the draw site — never a silent flat box.
-    /// This id genuinely has no committed art on any checkout that has not separately run the
-    /// GPU-gated generation this unit leaves owed, so this is the real path executing today, not a
-    /// forced/bogus id standing in for one.</summary>
+    /// <summary>She has a face: her committed portrait resolves, so the banner draws the real
+    /// texture and never the placeholder. A red here means the PNG, its import sidecar or its
+    /// manifest row went missing again.</summary>
     [TestCase]
-    public void MissingPortraitArt_RendersALoudFallback_AndWarnsOnce()
+    public void HerCommittedPortrait_DrawsRealArt_NeverThePlaceholder()
     {
         var banner = Built();
         try
@@ -92,18 +87,39 @@ public class MentorBannerPortraitTests
             var portrait = banner.FindChild("MentorBannerPortrait", recursive: true, owned: false);
             AssertThat(portrait).IsNotNull();
 
-            var fallback = portrait!.FindChild("ArtRectFallback", recursive: true, owned: false);
-            AssertThat(fallback)
+            AssertThat(portrait!.FindChild("ArtRectFallback", recursive: true, owned: false))
                 .OverrideFailureMessage(
-                    "Her portrait id resolved to REAL committed art on this checkout — if that is "
-                    + "genuinely true now, this test needs a bogus-id variant instead of relying on "
-                    + "the real gap; do not delete the coverage.")
+                    $"'{MentorVoice.PortraitId}' fell back to the placeholder box — her committed "
+                    + "portrait no longer resolves (check the PNG, its .import and art-manifest.json).")
+                .IsNull();
+            AssertThat(portrait.FindChild("ArtRect", recursive: true, owned: false) as TextureRect)
+                .OverrideFailureMessage("Her portrait frame holds no textured ArtRect.")
+                .IsNotNull();
+        }
+        finally { banner.Free(); }
+    }
+
+    /// <summary>The missing-asset path must be LOUD, at the draw site — never a silent flat box.
+    /// Her own id resolves now, so this drives the identical <see cref="UiKit.PortraitFrame"/> call
+    /// the banner makes with an id that has no committed art and never will.</summary>
+    [TestCase]
+    public void MissingPortraitArt_RendersALoudFallback_AndWarnsOnce()
+    {
+        const string bogusId = "mentor-nobody-no-such-art";
+        UiKit.ResetArtMissWarningsForTests();
+        GodotClient.Tools.EngineDistress.ResetForTests();
+
+        var portrait = UiKit.PortraitFrame(bogusId, 56f);
+        try
+        {
+            AssertThat(portrait.FindChild("ArtRectFallback", recursive: true, owned: false))
+                .OverrideFailureMessage("A portrait id with no committed art drew no placeholder box.")
                 .IsNotNull();
 
             var warned = false;
             foreach (var message in GodotClient.Tools.EngineDistress.Messages)
             {
-                if (message.Contains(MentorVoice.PortraitId))
+                if (message.Contains(bogusId))
                 {
                     warned = true;
                     break;
@@ -112,11 +128,11 @@ public class MentorBannerPortraitTests
 
             AssertThat(warned)
                 .OverrideFailureMessage(
-                    $"No EngineDistress warning named '{MentorVoice.PortraitId}' — a missing portrait "
+                    $"No EngineDistress warning named '{bogusId}' — a missing portrait "
                     + "degraded silently instead of announcing itself at the draw site.")
                 .IsTrue();
         }
-        finally { banner.Free(); }
+        finally { portrait.Free(); }
     }
 }
 #endif

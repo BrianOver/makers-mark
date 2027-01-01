@@ -163,6 +163,9 @@ public class AssetReachabilityTests
     private static readonly string[] BareLiteralIds =
     [
         "forge", "market", "tavern", "mine-gate", "noticeboard",
+        // The outdoor memorial wall: TownLayout2D.MemorialWallSpriteId, drawn by Town2D through
+        // TownAssets2D.ForVenue -- the same bare-literal venue path as the five above.
+        "memorial-wall",
         "panel_banner_bounties", "panel_banner_heroes", "panel_banner_shop", "panel_banner_tavern",
         "ui-frame-wood",
         "item-rival-weapon", "item-rival-shield", "item-rival-armor",

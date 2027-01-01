@@ -1,0 +1,20 @@
+{
+  "Seed": null,
+  "Model": "hosted:seedream_5_5",
+  "Lora": null,
+  "Steps": null,
+  "CfgMilli": null,
+  "SamplerResolved": null,
+  "SchedulerResolved": null,
+  "PaletteSha256": null,
+  "DiffuseSha256": "d61902885f4d644f650dbba5d013014619dd1acd92b26087388be192f5718c87",
+  "NormalSha256": null,
+  "Uid": "uid://ckc1cwah5suek",
+  "HandFinished": false,
+  "Status": "locked",
+  "Provenance": {
+    "drafts": "2027-01-01: two candidates from one prompt built on MentorSpecs' own Subject line plus the style spec's ember key light and violet rim; the front-facing one was kept. The hosted service does not return a seed, so none is recorded and none is invented.",
+    "paintoverNote": "No hand pixels. art/pipeline/hosted/fit-hosted-art.py crops a square around head and shoulders and Lanczos-downsamples 1536x1536 to the 56x56 draw size MentorSpecs declares.",
+    "aiDisclosure": "AI-generated on a hosted image model, not the local SDXL pipeline: the workstation GPU that pipeline was pinned to is no longer installed. Opaque square portrait on the void-purple ground, no cutout, no normal map (UiKit.PortraitFrame draws it unlit)."
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "Seed": null,
+  "Model": "hosted:nano_banana_3",
+  "Lora": null,
+  "Steps": null,
+  "CfgMilli": null,
+  "SamplerResolved": null,
+  "SchedulerResolved": null,
+  "PaletteSha256": null,
+  "DiffuseSha256": "2b7a964751e3bdcd8a533b594f11153270e9e1cf8a44083851b7ae0663c6fafc",
+  "NormalSha256": null,
+  "Uid": "uid://du227s3jixbkq",
+  "HandFinished": false,
+  "Status": "locked",
+  "Provenance": {
+    "drafts": "2027-01-01: two candidates from one prompt (a long low memorial wall of cold grey stone with name plaques and candles, on a flat green key colour); the one with end pillars was kept because it reads as a finished object rather than a strip. The hosted service does not return a seed, so none is recorded and none is invented.",
+    "paintoverNote": "No hand pixels. art/pipeline/hosted/fit-hosted-art.py keys out the green, trims to the wall, joins the left and right halves so both end pillars survive at a 2.5:1 footprint, Lanczos-downsamples to 80x32 (the footprint TownAssets2D.VenuePlaceholders already reserved for this id), then hardens alpha and removes green spill.",
+    "aiDisclosure": "AI-generated on a hosted image model, not the local SDXL pipeline: the workstation GPU that pipeline was pinned to is no longer installed. Unlit venue sprite, no normal map."
+  }
+}

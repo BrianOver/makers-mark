@@ -53,8 +53,8 @@ public static class TownAssets2D
 
         // P2-MEMORY-22 ("the east field remembers"): the outdoor memorial wall — wide and short
         // (a standing wall, not a building), dark cold stone so it reads apart from every warm
-        // timber/thatch venue in this table. No committed art yet, so this still draws through the
-        // loud magenta-bordered Placeholder() path below until real pixels land — never silently.
+        // timber/thatch venue in this table. Its art is committed at exactly this footprint; the
+        // row stays so a lost PNG still draws the loud magenta-bordered Placeholder() at the right size.
         ["memorial-wall"] = (new Vector2(80, 32), new Color(0.30f, 0.30f, 0.33f)),
     };
 
