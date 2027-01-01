@@ -55,10 +55,7 @@ public partial class PriceTag : Control, IHarnessValueControl
     {
         CustomMinimumSize = new Vector2(58f, 34f);
         FocusMode = FocusModeEnum.All;
-        // Pass, not Stop: a wheel turn this control does not take (it only takes one while it has
-        // focus, see _GuiInput) must carry on up to the drawer's ScrollContainer. Under Stop it died
-        // here, so a player scrolling the shop drawer changed a price instead of the page.
-        MouseFilter = MouseFilterEnum.Pass;
+        MouseFilter = MouseFilterEnum.Stop;
         _value = MinValue;
     }
 

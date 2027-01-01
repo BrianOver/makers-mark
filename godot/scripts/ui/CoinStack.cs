@@ -76,10 +76,7 @@ public partial class CoinStack : Control, IHarnessValueControl
     {
         CustomMinimumSize = new Vector2(Denominations.Length * (StackWidth + StackGap) + 56f, 62f);
         FocusMode = FocusModeEnum.All;   // keyboard parity (KTD-C)
-        // Pass, not Stop: a wheel turn this control does not take (it only takes one while it has
-        // focus, see _GuiInput) must carry on up to the drawer's ScrollContainer. Under Stop it died
-        // here, so a player scrolling the haggle drawer changed the offer instead of the page.
-        MouseFilter = MouseFilterEnum.Pass;
+        MouseFilter = MouseFilterEnum.Stop;
         _value = MinValue;
     }
 
