@@ -486,14 +486,23 @@ public static class TownLayout2D
     /// venues' real footprints (up to ~450px corner-to-corner) measured MORE scattered than the OLD
     /// formula, the opposite of this unit's own title (see <see cref="MorningSpotAssignments"/>'s
     /// own doc for the numbers). Every tile here still reads as "at that landmark's edge of the plaza," just
-    /// close enough together that clustering actually reads as less scattered, not more.</summary>
+    /// close enough together that clustering actually reads as less scattered, not more.
+    ///
+    /// <para><b>Register #145 ("the extra things are clipping"):</b> four of these five tiles used to
+    /// BE a prop's tile — Well on the well itself, GateRoad on the string-lantern garland, TavernDoor
+    /// and ForgeYard on corner lanterns (TavernDoor's cluster also reached into the tavern) — so a
+    /// hero idling at a spot was drawn straight through it. Each moved to the nearest tile whose
+    /// whole wander box clears every prop and building, pinned by
+    /// <c>TownPlacementTests.NoHeroGatheringSpot_ParksAHeroInsideAPropOrBuilding</c>. Well and
+    /// GateRoad moved together, still 80px apart in one column, so the Morning cluster spread
+    /// <c>TownLifeTests</c> measures is unchanged.</para></summary>
     public static readonly Vector2I[] GatheringSpotTiles =
     {
-        new(32, 33), // Well — plaza center, the same tile the town2d-well prop sits on
-        new(24, 38), // TavernDoor — plaza's SW corner, nearest the tavern spur
-        new(39, 29), // MarketFront — plaza's NE corner, nearest the market spur
-        new(24, 29), // ForgeYard — plaza's NW corner, nearest the forge spur
-        new(32, 28), // GateRoad — plaza's north edge, where the mine-gate road enters it
+        new(28, 33), // Well — beside the well on its west side, not inside it
+        new(27, 38), // TavernDoor — plaza's south edge, nearest the tavern spur, clear of its lantern
+        new(38, 29), // MarketFront — plaza's NE corner, nearest the market spur, inside its lantern
+        new(25, 33), // ForgeYard — plaza's west edge, nearest the forge spur, below its lantern
+        new(28, 28), // GateRoad — plaza's north edge, beside the road mouth and its garland
     };
 
     /// <summary>U50: one hero's cluster membership at a given phase — which <see
