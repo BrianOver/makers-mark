@@ -11,7 +11,8 @@ namespace GodotClient.Tests;
 /// <summary>
 /// The cues that play a committed sample instead of their synthesized recipe
 /// (<see cref="SfxLibrary.SampleDir"/>). The owner's verdict on the synthesized set was that the
-/// sounds were bad; these twelve were replaced first because they are the ones heard most.
+/// sounds were bad; these twelve were replaced first because they are the ones heard most, and the bellows
+/// pump stroke followed.
 ///
 /// <para>Level is not pinned here. <c>MixBudgetCensusTests.EveryCue_LandsInItsBudgetBand</c> already
 /// walks every <see cref="Cue"/> through <see cref="SfxLibrary.Get"/>, so a sample that loaded out of
@@ -25,14 +26,14 @@ public class SfxSampleTests
     private static readonly Cue[] SampledCues =
     {
         Cue.HammerOnBeat, Cue.HammerOffBeat, Cue.Quench, Cue.Coin, Cue.Shelve, Cue.CraftDone,
-        Cue.Bell, Cue.BountyPost, Cue.PartyDepart, Cue.Rejected, Cue.PanelOpen, Cue.PanelClose,
+        Cue.Bell, Cue.BountyPost, Cue.PartyDepart, Cue.Rejected, Cue.PanelOpen, Cue.PanelClose, Cue.Bellows,
     };
 
     /// <summary>Both directions: a sample that stops resolving silently falls back to the synth
     /// recipe (the loader is null-tolerant by design), and a new file nobody listed would change a
     /// cue with no review. Either is a red build, never a quiet swap.</summary>
     [TestCase]
-    public void TheSampledCueSet_IsExactlyThePinnedTwelve()
+    public void TheSampledCueSet_IsExactlyThePinnedThirteen()
     {
         var actual = Enum.GetValues<Cue>().Where(SfxLibrary.HasSample).OrderBy(c => c.ToString()).ToArray();
         var expected = SampledCues.OrderBy(c => c.ToString()).ToArray();
