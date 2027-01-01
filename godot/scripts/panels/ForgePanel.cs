@@ -1422,7 +1422,7 @@ public partial class ForgePanel : SimPanel
         GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.CraftDone);
         var mods = new[] { oil, rune, fitting }.Where(m => m is not null).ToArray();
         var modText = mods.Length == 0 ? string.Empty : $" + [{string.Join(", ", mods)}]";
-        SetFeedback(Confirm(action, $"Crafted {recipeId} with {MaterialRegistry.Require(material).DisplayName.ToLowerInvariant()}{modText}"));
+        SetFeedback(Confirm(action, $"Crafted {WithArticle(RecipeLabel(recipeId))} with {MaterialRegistry.Require(material).DisplayName.ToLowerInvariant()}{modText}"));
         // Wave B: one first-touch lesson per action (ShowMentorFirstTouch's own doc) — the mark can
         // only be read once material-ceiling has already had its turn on some earlier craft.
         if (!ShowMaterialCeilingLesson())
@@ -1528,6 +1528,16 @@ public partial class ForgePanel : SimPanel
     /// <summary>"Forge another like it" (U7 / loop-structure plan KTD-C): re-queue the EXACT trace
     /// the last completed forge of this recipe+material captured — same materials, same slot cost,
     /// same sim scoring path — WITHOUT opening either act. Skips the meter entirely.</summary>
+    /// <summary>The recipe's player-facing name in lower case ("buckler"), falling back to the id
+    /// only for a recipe the registry does not know.</summary>
+    private static string RecipeLabel(string recipeId) =>
+        ProfessionRegistry.TryGetRecipe(recipeId, out var recipe) && recipe is not null
+            ? recipe.Name.ToLowerInvariant()
+            : recipeId;
+
+    private static string WithArticle(string noun) =>
+        noun.Length > 0 && "aeiou".Contains(char.ToLowerInvariant(noun[0])) ? $"an {noun}" : $"a {noun}";
+
     private void RepeatLastForge(string recipeId, string materialKey)
     {
         if (Adapter is null || !_lastForgeTraces.TryGetValue((recipeId, materialKey), out var trace))
@@ -1538,7 +1548,7 @@ public partial class ForgePanel : SimPanel
         var action = new CraftAction(recipeId, materialKey, PerformanceGrade: null, Puzzle: trace);
         Adapter.Queue(action);
         GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.CraftDone);
-        SetFeedback(Confirm(action, $"Forged another {recipeId} with {MaterialRegistry.Require(materialKey).DisplayName.ToLowerInvariant()} (reusing the proven trace)"));
+        SetFeedback(Confirm(action, $"Forged another {RecipeLabel(recipeId)} with {MaterialRegistry.Require(materialKey).DisplayName.ToLowerInvariant()}, the same way as last time"));
         LogMinigame("repeat", "forge", recipeId, materialKey);
     }
 
@@ -1669,8 +1679,7 @@ public partial class ForgePanel : SimPanel
         Adapter?.Queue(action);
         _quench.Visible = false;
         SetFeedback(Confirm(action,
-            $"Forged {action.RecipeId} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()} " +
-            $"(preview grade {_quench.PreviewGradePermille}, sub-scores {string.Join("/", action.SubScores ?? ImmutableList<int>.Empty)})"));
+            $"Forged {WithArticle(RecipeLabel(action.RecipeId))} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()}"));
 
         // The overlay closes immediately above, so _Process's continuous glow poll (gated on
         // _minigame.Visible) stops on its own next frame — this just resets it right now instead

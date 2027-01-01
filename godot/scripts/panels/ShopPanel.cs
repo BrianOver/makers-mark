@@ -180,6 +180,13 @@ public partial class ShopPanel : SimPanel
 
     /// <summary>The one place this panel's confirmation line changes — and the one place it is made
     /// visible. See <see cref="EnsureBuilt"/>'s note on why it starts hidden.</summary>
+    /// <summary>How the feedback line names an item: "the Buckler", never its internal id ("I1"),
+    /// which is a sim key and means nothing to the player.</summary>
+    private string ItemLabel(int itemId) =>
+        Adapter?.CurrentState.Items.TryGetValue(itemId, out var item) == true && item is not null
+            ? $"the {item.Name}"
+            : "the item";
+
     private void SetShopFeedback(string text)
     {
         _feedback!.Text = text;
@@ -321,7 +328,7 @@ public partial class ShopPanel : SimPanel
             var unstock = new Button { Name = $"Unstock_{itemId.Value}", Text = "Unstock" };
             unstock.Pressed += () => RemoveFromShelf(itemId.Value);
             cardBody.AddChild(ListRow(
-                IconRegistry.Slot(item.Slot), $"{itemId} {item.Name} [{ItemVocab.Display(item.Quality)}]", $"{entry.Price}g", "1",
+                IconRegistry.Slot(item.Slot), $"{item.Name} [{ItemVocab.Display(item.Quality)}]", $"{entry.Price}g", "1",
                 unstock, enabled: true));
 
             // U6 (auto pricing): names the price AND its provenance on the actual shelved item —
@@ -558,7 +565,7 @@ public partial class ShopPanel : SimPanel
             var soldConsumable = item.Effect is not null
                 && state.EventLog.Any(e => e is ItemSold sold && sold.Item == itemId);
             cardBody.AddChild(ListRow(
-                IconRegistry.Slot(item.Slot), $"{item.Id} {item.Name} [{ItemVocab.Display(item.Quality)}]", "—", "1", stock,
+                IconRegistry.Slot(item.Slot), $"{item.Name} [{ItemVocab.Display(item.Quality)}]", "—", "1", stock,
                 enabled: !soldConsumable, whyNot: "Sold consumables don't come back."));
 
             var controlsRow = AddRow(cardBody);
@@ -701,7 +708,7 @@ public partial class ShopPanel : SimPanel
                 CustomMinimumSize = new Vector2(InfoColumnMinWidth, 0),
             };
             headerRow.AddChild(infoCol);
-            AddLabel(infoCol, $"{entry.Item} {item.Name} [{ItemVocab.Display(item.Quality)}]");
+            AddLabel(infoCol, $"{item.Name} [{ItemVocab.Display(item.Quality)}]");
             AddChip(infoCol, StatChip("Price", $"{entry.Price}g"));
         }
     }
@@ -897,7 +904,8 @@ public partial class ShopPanel : SimPanel
         // before the StockAction that commits it, never after. A player who stocks at the
         // suggested price and never once touches a price tag must still hear it exactly once.
         ShowShelfPricingLesson();
-        Adapter.Queue(new StockAction(id, price));
+        var stock = new StockAction(id, price);
+        Adapter.Queue(stock);
         GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.Shelve);
         // U6 (auto pricing): names the price's origin in the immediate feedback too, not just the
         // persistent shelf-card hint — the item is already in state (it is being SHELVED, not
@@ -905,7 +913,7 @@ public partial class ShopPanel : SimPanel
         var origin = Adapter.CurrentState.Items.TryGetValue(itemId, out var item)
             ? PriceOrigin(price, item)
             : "custom";
-        SetShopFeedback($"queued: stock {id} — priced at {price}g — {origin}");
+        SetShopFeedback(Confirm(stock, $"Shelved {ItemLabel(itemId)} at {price}g ({origin} price)"));
     }
 
     /// <summary>
@@ -920,8 +928,9 @@ public partial class ShopPanel : SimPanel
         }
 
         var id = new ItemId(itemId);
-        Adapter.Queue(new UnstockAction(id));
-        SetShopFeedback($"queued: unstock {id}");
+        var unstock = new UnstockAction(id);
+        Adapter.Queue(unstock);
+        SetShopFeedback(Confirm(unstock, $"Took {ItemLabel(itemId)} off the shelf"));
     }
 
     /// <summary>U6 (auto pricing): "suggested" when <paramref name="price"/> is exactly what
@@ -977,8 +986,9 @@ public partial class ShopPanel : SimPanel
         }
 
         var id = new ItemId(itemId);
-        Adapter.Queue(new SetPriceAction(id, price));
-        SetShopFeedback($"queued: reprice {id} to {price}g");
+        var reprice = new SetPriceAction(id, price);
+        Adapter.Queue(reprice);
+        SetShopFeedback(Confirm(reprice, $"Repriced {ItemLabel(itemId)} to {price}g"));
         // U1 (§11.14.14 defect): the pricing lesson no longer fires from here. Reprice can only
         // ever touch an item that was stocked first (ActionLegality.SetPriceLegal requires the
         // item already be on Player.Shelf), so by the time a player reaches this button the shelf
@@ -1005,10 +1015,11 @@ public partial class ShopPanel : SimPanel
 
         var id = new ItemId(itemId);
         var hero = heroId is { } h ? new HeroId(h) : (HeroId?)null;
-        Adapter.Queue(new EarmarkAction(id, hero));
-        SetShopFeedback(hero is { } heldHero
-            ? $"queued: hold {id} for {HeroName(heldHero)}"
-            : $"queued: put {id} back on open sale");
+        var earmark = new EarmarkAction(id, hero);
+        Adapter.Queue(earmark);
+        SetShopFeedback(Confirm(earmark, hero is { } heldHero
+            ? $"Holding {ItemLabel(itemId)} for {HeroName(heldHero)}"
+            : $"Put {ItemLabel(itemId)} back on open sale"));
     }
 
     /// <summary>
