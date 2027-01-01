@@ -5386,7 +5386,8 @@ public partial class MainUi : Control
     /// <summary>The Return Ritual's reveal: opens the day-end Ledger for <see cref="_pendingLedgerDay"/>
     /// and speaks whatever lines ride on that one moment. Runs when the delay after the Evening tick
     /// elapses, or straight away when the player rings the bell again before it has (see the advance
-    /// button's handler): the night's ledger is read before the next day moves on, never after.</summary>
+    /// button's handler), so a bell press never moves the day on past an unread ledger. (The Innkeeper's
+    /// auto-advance clock is not held for these few seconds.)</summary>
     private void RevealPendingLedger()
     {
         LedgerDelayRemaining = 0;

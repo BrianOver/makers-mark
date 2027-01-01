@@ -79,6 +79,12 @@ public class StuckPlayerMainUiTests
         try
         {
             var step = ui.Tutorial.Step;
+
+            // Two-thirds of an idle window spent in town first: opening the mirror must start the
+            // clock over, not pause it, or the last third after closing would fire at once.
+            ui._Process(MainUi.StuckIdleThresholdSeconds * 2 / 3);
+            AssertThat(ui.Mentor.Visible).IsFalse();
+
             ui.Mirror.ShowMirror();
             AssertThat(ui.Mirror.Visible)
                 .OverrideFailureMessage("Setup check: the Scrying Mirror did not open.")
@@ -91,8 +97,12 @@ public class StuckPlayerMainUiTests
                 .IsFalse();
 
             ui.Mirror.Visible = false;
-            ui._Process(MainUi.StuckIdleThresholdSeconds + 0.1);
+            ui._Process(MainUi.StuckIdleThresholdSeconds / 2);
+            AssertThat(ui.Mentor.Visible)
+                .OverrideFailureMessage("Idle time from before the mirror opened still counted after it closed.")
+                .IsFalse();
 
+            ui._Process(MainUi.StuckIdleThresholdSeconds / 2 + 0.1);
             AssertThat(ui.Mentor.Visible)
                 .OverrideFailureMessage("After the mirror closed, a full idle window no longer offered the lesson.")
                 .IsTrue();
