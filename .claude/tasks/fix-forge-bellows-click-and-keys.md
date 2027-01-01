@@ -2,7 +2,7 @@
 - lane: engine
 - agent: gameslop session 2027-01-01
 - status: pr-open
-- branch: fix/forge-bellows-click-and-keys
+- branch: fix/forge-mouse-round-2
 - pr: (see open PRs)
 - owned dirs: godot/scripts/minigames/{Forge,Quench}Minigame.cs, godot/scripts/minigames/TanningFrame.cs, godot/scripts/ui/UiKit.cs (ReclaimKeyboardOnKey), godot/scripts/tools/AgentPlaytest.cs (key outcome), godot/tests/ForgeBellowsClickAndKeyFocusTests.cs
 - must not edit: CLAUDE.md deny-list + other claims' dirs
