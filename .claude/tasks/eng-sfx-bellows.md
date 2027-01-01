@@ -1,7 +1,7 @@
 # eng-sfx-bellows — the bellows pump stroke plays a sample
 - lane: engine
 - agent: sfx-bellows session 2027-01-01
-- status: in-progress
+- status: pr-open
 - branch: feat/eng-sfx-bellows
 - pr: (not open yet)
 - owned dirs: godot/assets/audio/sfx/Bellows.wav*, godot/assets/audio/sfx/SFX-PROVENANCE.md, godot/scripts/audio/SfxLibrary.cs (LoadSample level only), godot/tests/SfxSampleTests.cs
