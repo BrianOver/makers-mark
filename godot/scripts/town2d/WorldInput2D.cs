@@ -107,7 +107,12 @@ public partial class WorldInput2D : Node2D
 
         foreach (var building in _buildings)
         {
-            if (!building.Interact.GetOverlappingBodies().Any(body => body == _player))
+            // Overlap is the front/doorway case; side reach lets a player standing BESIDE a station
+            // use it too (Building2D.SideReach). Nearest-by-distance below still picks between two
+            // stations a player stands between.
+            var bodyCentre = _player.GlobalPosition + new Vector2(0f, -PlayerController2D.BodyRadius);
+            if (!building.Interact.GetOverlappingBodies().Any(body => body == _player)
+                && !building.IsWithinSideReach(bodyCentre, PlayerController2D.BodyRadius))
             {
                 continue;
             }

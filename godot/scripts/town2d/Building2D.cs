@@ -456,6 +456,42 @@ public partial class Building2D : Node2D
         return area;
     }
 
+    /// <summary>
+    /// How far BESIDE a building or station the player's body may stand and still have E reach it —
+    /// px of gap allowed between the body's edge and either side of <see cref="Interact"/>'s rect.
+    ///
+    /// <para>Real-click playtest, 2027-01-01: standing ~20px beside the forge's Material Shelf, E said
+    /// "Too far from the Material Shelf — move closer." The interact rect is exactly the sprite's
+    /// width, so only a player standing in FRONT of a station ever overlapped it, however close they
+    /// stood at its side. This is a bit over one and a half player-body diameters
+    /// (<see cref="PlayerController2D.BodyRadius"/> is 6).</para>
+    ///
+    /// <para><b>Sideways only, and never through <see cref="Interact"/> itself.</b> That area is also
+    /// the building's mouse-pick target (<see cref="Area2D.InputPickable"/>), so widening its shape
+    /// would make a click on the grass beside a building open it and make neighbouring stations'
+    /// click zones overlap. The reach is a plain geometry test <c>WorldInput2D</c> asks for E alone;
+    /// the rect's height is untouched, so nothing can be reached from above or behind.</para>
+    /// </summary>
+    public const float SideReach = 20f;
+
+    /// <summary>Whether a player body (circle at <paramref name="bodyCentre"/>, global) is within
+    /// <see cref="SideReach"/> of either side of <see cref="Interact"/>'s rect, inside its own
+    /// vertical span. See <see cref="SideReach"/> for why this is not a wider collision shape.</summary>
+    public bool IsWithinSideReach(Vector2 bodyCentre, float bodyRadius)
+    {
+        var shapeNode = Interact.GetChild<CollisionShape2D>(0);
+        var half = ((RectangleShape2D)shapeNode.Shape).Size / 2f;
+        var centre = shapeNode.GlobalPosition;
+        var reach = new Rect2(
+            centre.X - half.X - SideReach, centre.Y - half.Y,
+            (half.X + SideReach) * 2f, half.Y * 2f);
+
+        var nearest = new Vector2(
+            Mathf.Clamp(bodyCentre.X, reach.Position.X, reach.End.X),
+            Mathf.Clamp(bodyCentre.Y, reach.Position.Y, reach.End.Y));
+        return nearest.DistanceSquaredTo(bodyCentre) <= bodyRadius * bodyRadius;
+    }
+
     private static StaticBody2D BuildFootprint(Vector2 size)
     {
         var footprintHeight = size.Y * FootprintHeightFraction;
