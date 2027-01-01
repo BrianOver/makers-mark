@@ -112,7 +112,7 @@ public partial class PlayerController2D : CharacterBody2D
 
     /// <summary>Player body radius, in pixels. Sized under the sprite's feet rather than around the
     /// whole sprite: a top-down body should collide with its footprint, not its head.</summary>
-    private const float BodyRadius = 6f;
+    public const float BodyRadius = 6f;
 
     public override void _Ready()
     {
