@@ -123,5 +123,54 @@ public class SendOffSaleBeatTests
             Unmount(ui);
         }
     }
+
+    /// <summary>
+    /// Real-click playtest, 2027-01-01: Torvald bought the Buckler at the COUNTER for 7g that morning
+    /// and the send-off still said "nobody marching today bought anything off your shelf". A counter
+    /// sale closes on its own earlier tick as <see cref="CounterSaleClosed"/>, not <see cref="ItemSold"/>,
+    /// and the line read only the departure tick's events. Pure over a built state, no frames.
+    /// </summary>
+    [TestCase]
+    public void SendOff_NamesACounterSaleMadeEarlierToday()
+    {
+        var state = GameComposition.NewCampaign(ScriptedSession.Seed, GameSim.Professions.ProfessionRegistry.BlacksmithId);
+        var hero = state.Heroes.Values.First();
+        var today = state with
+        {
+            EventLog = state.EventLog.Add(new CounterSaleClosed(hero.Id, new ItemId(77), 7, Pinned: false) { Day = state.Day }),
+        };
+        var departureTick = new GameEvent[]
+        {
+            new PartiesFormed(System.Collections.Immutable.ImmutableList.Create(
+                new PartyPlan(System.Collections.Immutable.ImmutableList.Create(hero.Id), 1, "mine"))) { Day = state.Day },
+        };
+
+        var line = MainUi.SendOffSaleBeatFor(today, departureTick);
+
+        AssertThat(line ?? string.Empty)
+            .OverrideFailureMessage($"A counter sale to a marching hero earlier today read as: \"{line}\".")
+            .Contains("marches carrying");
+        AssertThat(line!).Contains("7g");
+    }
+
+    /// <summary>The day boundary: yesterday's counter sale is not today's news.</summary>
+    [TestCase]
+    public void SendOff_IgnoresACounterSaleFromAnEarlierDay()
+    {
+        var state = GameComposition.NewCampaign(ScriptedSession.Seed, GameSim.Professions.ProfessionRegistry.BlacksmithId) with { Day = 2 };
+        var hero = state.Heroes.Values.First();
+        var today = state with
+        {
+            EventLog = state.EventLog.Add(new CounterSaleClosed(hero.Id, new ItemId(77), 7, Pinned: false) { Day = 1 }),
+        };
+        var departureTick = new GameEvent[]
+        {
+            new PartiesFormed(System.Collections.Immutable.ImmutableList.Create(
+                new PartyPlan(System.Collections.Immutable.ImmutableList.Create(hero.Id), 1, "mine"))) { Day = 2 },
+        };
+
+        AssertThat(MainUi.SendOffSaleBeatFor(today, departureTick) ?? string.Empty)
+            .Contains("nobody marching today bought anything");
+    }
 }
 #endif

@@ -3238,9 +3238,13 @@ public partial class MainUi : Control
     /// cref="ItemSold"/> events, never a value this method invents. Null (no tail part at all) only
     /// when nobody marched this tick — <see cref="DepartureOmen"/> already covers that silence.</para>
     /// </summary>
-    private string? SendOffSaleBeat(GameState state)
+    private string? SendOffSaleBeat(GameState state) => SendOffSaleBeatFor(state, Adapter.LastEvents);
+
+    /// <summary>Pure core of <see cref="SendOffSaleBeat"/>: the roster comes from the departure
+    /// tick's own <paramref name="lastEvents"/>, the purchases from the whole day's event log.</summary>
+    public static string? SendOffSaleBeatFor(GameState state, IEnumerable<GameEvent> lastEvents)
     {
-        var roster = Adapter.LastEvents.OfType<PartiesFormed>().LastOrDefault()?.Parties
+        var roster = lastEvents.OfType<PartiesFormed>().LastOrDefault()?.Parties
             .SelectMany(party => party.Roster)
             .ToImmutableHashSet();
         if (roster is null || roster.Count == 0)
@@ -3248,8 +3252,22 @@ public partial class MainUi : Control
             return null; // nobody marched this tick — DepartureOmen already says so
         }
 
-        var boughtFromShelf = Adapter.LastEvents.OfType<ItemSold>()
-            .Where(sale => sale.FromPlayerShop && roster.Contains(sale.Buyer))
+        // Everything a marching hero bought from the player TODAY, not only in the departure tick.
+        // Real-click playtest, 2027-01-01: Torvald bought the Buckler at the counter for 7g that
+        // morning (gold 92 -> 99), and the send-off still said "nobody marching today bought
+        // anything off your shelf" — a counter sale lands on its own earlier tick, as
+        // CounterSaleClosed rather than ItemSold, so reading LastEvents alone never saw it.
+        var boughtFromShelf = state.EventLog
+            .Where(e => e.Day == state.Day)
+            .Select(e => e switch
+            {
+                ItemSold { FromPlayerShop: true } sale => (Buyer: sale.Buyer, Item: sale.Item, Price: sale.Price),
+                CounterSaleClosed deal => (Buyer: deal.Hero, Item: deal.Item, Price: deal.Price),
+                _ => ((HeroId Buyer, ItemId Item, int Price)?)null,
+            })
+            .OfType<(HeroId Buyer, ItemId Item, int Price)>()
+            .Where(sale => roster.Contains(sale.Buyer))
+            .DistinctBy(sale => sale.Item)
             .ToImmutableList();
 
         if (boughtFromShelf.Count == 0)
