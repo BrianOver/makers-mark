@@ -565,6 +565,48 @@ public sealed partial class ForgeMinigame : PanelContainer
         RepaintUi();
     }
 
+    /// <summary>The on-screen Bellows button going down. A click is a tap: it starts the pump and
+    /// leaves it running, and the next click stops it — the same rule the key follows, and what the
+    /// button's own label promises ("or tap to toggle"). It used to be hold-only, so a player who
+    /// simply clicked it (the obvious thing to do) got a pump that ran for one frame and a billet
+    /// that stayed cold for the whole craft. Holding the button still pumps for as long as it is
+    /// held.</summary>
+    public void BellowsButtonDown()
+    {
+        if (_bellowsGesture == BellowsGesture.ToggledOn)
+        {
+            BellowsStop();
+            _bellowsButtonSwallowUp = true;
+            return;
+        }
+
+        _bellowsButtonSwallowUp = false;
+        _bellowsPressedAtMsec = Time.GetTicksMsec();
+        _bellowsGesture = BellowsGesture.AwaitingRelease;
+        BellowsStart();
+    }
+
+    /// <summary>The on-screen Bellows button coming up — see <see cref="BellowsButtonDown"/>.</summary>
+    public void BellowsButtonUp()
+    {
+        if (_bellowsButtonSwallowUp)
+        {
+            _bellowsButtonSwallowUp = false; // this release belongs to the click that stopped it
+            return;
+        }
+
+        if (_bellowsGesture == BellowsGesture.AwaitingRelease
+            && (Time.GetTicksMsec() - _bellowsPressedAtMsec) / 1000.0 < BellowsTapMaxHoldSeconds)
+        {
+            _bellowsGesture = BellowsGesture.ToggledOn;
+            return;
+        }
+
+        BellowsStop();
+    }
+
+    private bool _bellowsButtonSwallowUp;
+
     /// <summary>Release the bellows. The single owner of clearing <see cref="_bellowsGesture"/> back
     /// to <see cref="BellowsGesture.Idle"/> — every stop, from whichever input, goes through here.
     /// Before this, the mouse bellows button's <c>ButtonUp</c> called this method directly without
@@ -646,7 +688,13 @@ public sealed partial class ForgeMinigame : PanelContainer
     /// overlay is nested DRAWER CONTENT, which already owns Escape for the WHOLE drawer. Godot
     /// calls <c>_Input</c> in reverse tree order — children before parents — so this fires and
     /// marks the event handled before the drawer ever sees it.</summary>
-    public override void _Input(InputEvent @event) => ModalEscape.TryClose(@event, GetViewport(), Visible, Cancel);
+    public override void _Input(InputEvent @event)
+    {
+        // Keys reach this overlay through _GuiInput, which needs focus; a click on anything
+        // outside it (the mentor's button, the HUD) takes focus away. Take it back on the key.
+        UiKit.ReclaimKeyboardOnKey(this, @event);
+        ModalEscape.TryClose(@event, GetViewport(), Visible, Cancel);
+    }
 
     /// <summary>Real-time input mapping — routes to the SAME public seam methods a scripted test or
     /// the button row drives, so there is exactly one code path for "what a gesture does" regardless
@@ -922,15 +970,15 @@ public sealed partial class ForgeMinigame : PanelContainer
         buttonRow.AddChild(_hammerButton);
 
         // C3: names the tap-to-toggle escape hatch right on the button a player already looks at —
-        // no settings menu required to discover it. The button itself stays hold-only (its own
-        // ButtonDown/ButtonUp pair below); the hint is about the KEY the label already names.
+        // no settings menu required to discover it. The button follows the same rule as the key:
+        // hold to pump, or click once to start and once to stop (BellowsButtonDown/Up).
         _bellowsButton = new Button
         {
             Name = "Bellows",
-            Text = $"Bellows (hold {MinigameInput.KeyLabelFor("bellows")}, or tap to toggle)",
+            Text = $"Bellows (click or tap {MinigameInput.KeyLabelFor("bellows")} to start/stop)",
         };
-        _bellowsButton.ButtonDown += BellowsStart;
-        _bellowsButton.ButtonUp += BellowsStop;
+        _bellowsButton.ButtonDown += BellowsButtonDown;
+        _bellowsButton.ButtonUp += BellowsButtonUp;
         buttonRow.AddChild(_bellowsButton);
 
         _cancelButton = new Button { Name = "ForgeMinigameCancel", Text = "Cancel" };

@@ -278,7 +278,13 @@ public sealed partial class TanningFrame : PanelContainer
     /// CONTENT (inside <c>ForgePanel</c>, itself inside <c>DrawerHost</c>'s slot), and Godot's
     /// reverse-tree-order <c>_Input</c> dispatch (children before parents) is what lets this fire and
     /// mark the event handled before <c>DrawerHost</c> ever sees it.</summary>
-    public override void _Input(InputEvent @event) => ModalEscape.TryClose(@event, GetViewport(), Visible, Cancel);
+    public override void _Input(InputEvent @event)
+    {
+        // Keys reach this overlay through _GuiInput, which needs focus; a click on anything
+        // outside it (the mentor's button, the HUD) takes focus away. Take it back on the key.
+        UiKit.ReclaimKeyboardOnKey(this, @event);
+        ModalEscape.TryClose(@event, GetViewport(), Visible, Cancel);
+    }
 
     /// <summary>Real-time keyboard mapping — routes to the SAME public seam methods a scripted
     /// test or the button row drives (KTD-A, same idiom as <c>ForgeMinigame._GuiInput</c>): the

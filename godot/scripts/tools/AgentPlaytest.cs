@@ -782,7 +782,10 @@ public sealed class AgentPlaytestBridge
         await Settle(3);
         Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key.Value, Keycode = key.Value, Pressed = false });
         await Settle(3);
-        return $"tapped key '{command.Target}'";
+        // Keys only do anything for whatever holds keyboard focus; naming it is what tells a
+        // reader WHY a key press was ignored.
+        var focus = ui.GetViewport().GuiGetFocusOwner();
+        return $"tapped key '{command.Target}' (keyboard focus: {(focus is null ? "nothing" : focus.Name.ToString())})";
     }
 
     /// <summary>
