@@ -32,19 +32,30 @@ public class MentorBannerObjectiveClearanceTests
         return banner;
     }
 
+    /// <summary>In the tree and laid out, asserting on the rendered CARD's rect rather than the box
+    /// offsets — the card is what covers buttons, and it is centred in the box.</summary>
     [TestCase]
-    public void AnObjectiveCardInTheSameColumn_KeepsTheLessonBelowIt()
+    public async System.Threading.Tasks.Task AnObjectiveCardInTheSameColumn_KeepsTheLessonBelowIt()
     {
         var banner = Built("Pick a recipe, then strike on the beat.");
+        var tree = (SceneTree)Engine.GetMainLoop();
         try
         {
-            banner.PositionDock(null, reserveAboveBottom: 44f, drawerOpen: true, keepClearBelow: LeftParkedObjective);
+            tree.Root.AddChild(banner);
+            banner.Size = new Vector2(1152f, 648f);
+            for (var i = 0; i < 3; i++)
+            {
+                banner.PositionDock(null, reserveAboveBottom: 44f, drawerOpen: true, keepClearBelow: LeftParkedObjective);
+                await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            }
 
-            AssertThat(banner.DockTopEdge >= LeftParkedObjective.End.Y)
+            var card = (Control)banner.FindChild("MentorBannerCard", recursive: true, owned: false)!;
+            var cardRect = card.GetGlobalRect();
+            AssertThat(cardRect.Position.Y >= LeftParkedObjective.End.Y)
                 .OverrideFailureMessage(
-                    $"The mentor box's top is at {banner.DockTopEdge:0}px; the objective card beside the open "
-                    + $"drawer ends at {LeftParkedObjective.End.Y:0}px. The lesson covers its More / Again / "
-                    + "Skip buttons.")
+                    $"The lesson card spans y {cardRect.Position.Y:0}..{cardRect.End.Y:0}; the objective card "
+                    + $"beside the open drawer ends at {LeftParkedObjective.End.Y:0}px. The lesson covers its "
+                    + "More / Again / Skip buttons.")
                 .IsTrue();
         }
         finally { banner.Free(); }
