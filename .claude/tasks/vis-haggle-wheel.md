@@ -4,7 +4,7 @@
 - status: pr-open
 - branch: fix/vis-haggle-wheel
 - pr: (see open PRs)
-- owned dirs: godot/scripts/ui/CoinStack.cs (mouse filter, wheel), godot/scripts/ui/PriceTag.cs (mouse filter, wheel), godot/tests/WheelOverValueControlsTests.cs
+- owned dirs: godot/scripts/ui/CoinStack.cs (wheel), godot/scripts/ui/PriceTag.cs (wheel), godot/tests/WheelOverValueControlsTests.cs
 - must not edit: CLAUDE.md deny-list + other claims' dirs
 - test command: dotnet test godot/tests --settings .runsettings --filter "FullyQualifiedName~WheelOverValueControlsTests"
 - gates: none
