@@ -129,7 +129,7 @@ if (Test-Path $Out) { Remove-Item $Out -Force }
 
 Write-Host "capturing state='$State' -> $Out" -ForegroundColor Cyan
 $p = Start-Process -FilePath $GodotBin `
-    -ArgumentList '--path', $godot, '-s', 'tools/shot_harness.gd' `
+    -ArgumentList '--audio-driver', 'Dummy', '--path', $godot, '-s', 'tools/shot_harness.gd' `
     -WindowStyle Minimized -PassThru
 if (-not $p.WaitForExit($TimeoutSec * 1000)) {
     Write-Host "TIMEOUT after ${TimeoutSec}s -- killing (render hang?)" -ForegroundColor Red
