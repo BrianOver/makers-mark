@@ -76,7 +76,10 @@ public class TutorialAllProfessionsTests
 
             var craftedItem = ui.Adapter.CurrentState.Items.Values.Single(item => item.PlayerCrafted).Id;
             ui.Adapter.Queue(new StockAction(craftedItem, 10));
-            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.PostBounty);
+            // 2027-01-01: the day-3 bounty step is skipped to the send-off on day 1 and held for its
+            // own day (TutorialFlow.DeferredSteps), never parked on.
+            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.WatchDeparture);
+            AssertThat(ui.Tutorial.DeferredSteps.Contains(TutorialStep.PostBounty)).IsTrue();
 
             ui.Adapter.Queue(new PostBountyAction(1, 1));
 
