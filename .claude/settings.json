@@ -167,7 +167,21 @@
       "Bash(gh pr view *)",
       "Bash(gh pr list *)",
       "Bash(gh pr checks *)",
-      "Bash(gh run *)"
+      "Bash(gh run *)",
+      "mcp__claude_ai_Fiverr__list_conversations",
+      "mcp__claude_ai_Google_Sheets__get_values",
+      "mcp__claude_ai_Gmail__search_threads",
+      "mcp__claude_ai_Fiverr__list_seller_gigs",
+      "mcp__claude_ai_Fiverr__get_conversation",
+      "mcp__claude_ai_Gmail__get_thread",
+      "PowerShell(Get-CimInstance *)",
+      "PowerShell(ffprobe *)",
+      "mcp__claude_ai_Higgsfield__jobs_wait",
+      "mcp__claude_ai_Higgsfield__get_memory",
+      "mcp__claude_ai_Higgsfield__balance",
+      "mcp__claude_ai_Higgsfield__estimate_audio_cost",
+      "mcp__claude_ai_Higgsfield__models_explore",
+      "mcp__claude_ai_Gmail__get_message"
     ],
     "deny": [
       "Bash(rm -rf *)",
