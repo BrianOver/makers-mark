@@ -1,7 +1,7 @@
 # vis-prop-clipping — heroes stop gathering on top of the plaza props (register #145)
 - lane: visuals
 - agent: sfx-bellows session 2027-01-01
-- status: in-progress
+- status: pr-open
 - branch: fix/vis-prop-clipping
 - pr: (not open yet)
 - owned dirs: godot/scripts/town2d/TownLayout2D.cs (GatheringSpotTiles only), godot/tests/TownPlacementTests.cs
