@@ -28,11 +28,11 @@ namespace GameArt.Specs.Town;
 /// <c>docs/design/ASSETS.md</c> §5/§7 already established for the town props (11.87MB → 31KB),
 /// applied here at the request stage instead of as a later offline fix.</para>
 ///
-/// <para><b>Generation is GPU-gated and owed, not done here.</b> This describe-only spec is the
-/// durable artifact (KTD3: the fast lane never touches pixels); the actual SDXL render — one job at
-/// a time, ≥14GB VRAM free to start, abort above 14GB used or 83°C (the owner's standing GPU
-/// safety floor) — is a separate step. Until it runs, <c>UiKit.ArtRect</c>'s existing null-tolerant
-/// ladder draws a loud, captioned placeholder in the banner instead of silently showing nothing.
+/// <para><b>Her portrait is committed.</b> This spec stays the durable description (KTD3: the fast
+/// lane never touches pixels); the pixels are <c>godot/assets/art/mentor-bryn.png</c>, rendered on a
+/// hosted image model from this Subject line and recorded in
+/// <c>art/build/mentor-bryn.build.json</c>. Should the file ever go missing, <c>UiKit.ArtRect</c>'s
+/// null-tolerant ladder still draws a loud, captioned placeholder instead of silently showing nothing.
 /// </para>
 /// </summary>
 public sealed class MentorSpecs : IAssetModule

@@ -233,9 +233,9 @@ public partial class MentorBanner : PanelContainer
         // full UiKit.PortraitSize) — the literal size this control lays out at (CustomMinimumSize,
         // no TextureRect scale beyond the box itself) and the exact size
         // GameArt.Specs.Town.MentorSpecs declares for "mentor-bryn": art ships at draw size, never
-        // a runtime Scale knob (the #471/#487 defect shape). On this checkout, where her portrait
-        // has not been generated yet (GPU-gated, owed), ArtRect's existing WarnOnceOnArtMiss fires
-        // once and a loud captioned placeholder renders in its place — never a silent gap.
+        // a runtime Scale knob (the #471/#487 defect shape). Her portrait is committed art; if it
+        // ever fails to resolve, ArtRect's existing WarnOnceOnArtMiss fires once and a loud
+        // captioned placeholder renders in its place — never a silent gap.
         var portrait = UiKit.PortraitFrame(MentorVoice.PortraitId, MentorPortraitSize);
         portrait.Name = "MentorBannerPortrait";
         portrait.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
