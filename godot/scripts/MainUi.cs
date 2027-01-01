@@ -1418,7 +1418,9 @@ public partial class MainUi : Control
         // pixels, not merely its SurfaceArbiter claim — see CompanionDock.ReservedFootprintHeight's
         // own doc for why that distinction matters). Cheap (a handful of float comparisons); a no-op
         // in effect whenever the banner itself is not visible.
-        Mentor.PositionDock(Overlay.PulsingTargetRect(), Docket.ReservedFootprintHeight, Drawer.IsOpen);
+        Mentor.PositionDock(
+            Overlay.PulsingTargetRect(), Docket.ReservedFootprintHeight, Drawer.IsOpen,
+            Objective.IsVisibleInTree() ? Objective.GetGlobalRect() : null);
 
         // U12 (§11.14.14, R13): mirror the world's own live prompt onto the HUD every frame —
         // Town.WorldInputNode.PromptText changes on ANY WorldInput2D._PhysicsProcess tick (walking

@@ -301,7 +301,7 @@ public partial class MentorBanner : PanelContainer
     /// the docket both already live. <see langword="null"/> (nothing is pulsing right now, or the
     /// current anchor is not a screen-space one) leaves the box at its resting position.</para>
     /// </summary>
-    public void PositionDock(Rect2? avoidPointerTarget, float reserveAboveBottom = 0f, bool drawerOpen = false)
+    public void PositionDock(Rect2? avoidPointerTarget, float reserveAboveBottom = 0f, bool drawerOpen = false, Rect2? keepClearBelow = null)
     {
         var bottomY = Size.Y - DockMargin - reserveAboveBottom;
         var topY = bottomY - DockHeight;
@@ -347,6 +347,26 @@ public partial class MentorBanner : PanelContainer
         {
             topY = DockMargin;
             bottomY = Mathf.Max(bottomY, topY + MinDockHeight);
+        }
+
+        // Real-click playtest, 2027-01-01: on first forge entry the lesson sat over the objective
+        // card's More / Again / Skip buttons — with a drawer open, MainUi parks that card in the SAME
+        // top-left column this box lives in, and the centred card reached up into it (probe: 3 of 9
+        // buttons unreachable, the pointer landing on MentorBannerBody). keepClearBelow is that card's
+        // live rect: when it shares this box's columns, the box's top stops AvoidGap below it. Only
+        // when the card still fits there — a lesson squeezed too short to read is the worse fault,
+        // the same priority the window clamp above already takes.
+        if (keepClearBelow is { } hud
+            && hud.Position.X < DockMargin + dockWidth && DockMargin < hud.End.X)
+        {
+            var ceiling = hud.End.Y + AvoidGap;
+            var cardHeight = _dock.GetChildCount() > 0 && _dock.GetChild(0) is Control card
+                ? card.GetCombinedMinimumSize().Y
+                : 0f;
+            if (ceiling > topY && bottomY - ceiling >= Mathf.Max(cardHeight, 1f))
+            {
+                topY = ceiling;
+            }
         }
 
         _dock.OffsetLeft = DockMargin;

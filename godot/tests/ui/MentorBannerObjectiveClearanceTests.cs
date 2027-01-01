@@ -1,0 +1,98 @@
+#if GDUNIT_TESTS
+using System.Linq;
+using GdUnit4;
+using Godot;
+using GodotClient.Ui;
+using static GdUnit4.Assertions;
+
+namespace GodotClient.Tests;
+
+/// <summary>
+/// Real-click playtest, 2027-01-01: on first forge entry the mentor lesson sat over the objective
+/// card's More / Again / Skip buttons (probe: 3 of 9 buttons unreachable, pointer on
+/// MentorBannerBody). With a drawer open, MainUi parks that card in the same top-left column as the
+/// mentor box. <see cref="MentorBanner.PositionDock"/>'s <c>keepClearBelow</c> is that card's rect;
+/// these pin that the box's top stops below it, that a card elsewhere changes nothing, and that a
+/// lesson too tall for the space left keeps its full box rather than becoming unreadable.
+/// </summary>
+[TestSuite]
+[RequireGodotRuntime]
+public class MentorBannerObjectiveClearanceTests
+{
+    /// <summary>The objective card parked top-left at the floor window, as MainUi docks it beside an
+    /// open drawer: x 16..336 (ObjectiveTracker.DockWidth 320), y 80..300.</summary>
+    private static readonly Rect2 LeftParkedObjective = new(16f, 80f, 320f, 220f);
+
+    private static MentorBanner Built(string line)
+    {
+        var banner = new MentorBanner();
+        banner.Build();
+        banner.Size = new Vector2(1152f, 648f);
+        banner.Show(line);
+        return banner;
+    }
+
+    [TestCase]
+    public void AnObjectiveCardInTheSameColumn_KeepsTheLessonBelowIt()
+    {
+        var banner = Built("Pick a recipe, then strike on the beat.");
+        try
+        {
+            banner.PositionDock(null, reserveAboveBottom: 44f, drawerOpen: true, keepClearBelow: LeftParkedObjective);
+
+            AssertThat(banner.DockTopEdge >= LeftParkedObjective.End.Y)
+                .OverrideFailureMessage(
+                    $"The mentor box's top is at {banner.DockTopEdge:0}px; the objective card beside the open "
+                    + $"drawer ends at {LeftParkedObjective.End.Y:0}px. The lesson covers its More / Again / "
+                    + "Skip buttons.")
+                .IsTrue();
+        }
+        finally { banner.Free(); }
+    }
+
+    [TestCase]
+    public void AnObjectiveCardOnTheRight_ChangesNothing()
+    {
+        var banner = Built("Pick a recipe, then strike on the beat.");
+        try
+        {
+            banner.PositionDock(null, reserveAboveBottom: 44f, drawerOpen: false);
+            var unconstrained = banner.DockTopEdge;
+
+            var rightParked = new Rect2(1152f - 16f - 320f, 80f, 320f, 220f);
+            banner.PositionDock(null, reserveAboveBottom: 44f, drawerOpen: false, keepClearBelow: rightParked);
+
+            AssertThat(banner.DockTopEdge).IsEqual(unconstrained);
+        }
+        finally { banner.Free(); }
+    }
+
+    /// <summary>In the tree and one frame processed: a wrapped label only knows its real height
+    /// once it has been laid out at its width, and that height is what the fallback keys on.</summary>
+    [TestCase]
+    public async System.Threading.Tasks.Task ALessonTooTallForTheSpaceLeft_KeepsItsFullBox()
+    {
+        var tall = string.Join(" ", Enumerable.Repeat("A very long lesson line that wraps again and again.", 40));
+        var banner = Built(tall);
+        var tree = (SceneTree)Engine.GetMainLoop();
+        try
+        {
+            tree.Root.AddChild(banner);
+            banner.Size = new Vector2(1152f, 648f);
+            banner.PositionDock(null, reserveAboveBottom: 44f, drawerOpen: true);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            var unconstrained = banner.DockTopEdge;
+
+            banner.PositionDock(null, reserveAboveBottom: 44f, drawerOpen: true, keepClearBelow: LeftParkedObjective);
+
+            AssertThat(banner.DockTopEdge)
+                .OverrideFailureMessage(
+                    "A lesson taller than the space under the objective card was squeezed into it anyway — "
+                    + "it would overflow both edges of a too-short box and be unreadable.")
+                .IsEqual(unconstrained);
+        }
+        finally { banner.Free(); }
+    }
+}
+#endif
