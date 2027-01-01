@@ -406,7 +406,28 @@ public sealed partial class ForgeMinigame : PanelContainer
 
     public override void _Ready() => EnsureBuilt();
 
-    public override void _Process(double delta) => Advance(delta);
+    /// <summary>When set and returning true, the real-time clock does not run: no heat moves and
+    /// nothing is scored. The forge panel points this at its own lesson card, which covers the
+    /// whole drawer — without it the gauge ran (and the grade was lost) while a first-time player
+    /// was still reading what the gauge is. Scripted callers of <see cref="Advance"/> are
+    /// unaffected; only the engine's own per-frame tick waits.
+    ///
+    /// <para>The wait ends at the player's first input as well as when the card closes. A lesson
+    /// is a toast, never a gate (law), so play is never refused; but the clock must then run, or
+    /// input behind a frozen clock would be free (every strike at time zero).</para></summary>
+    public System.Func<bool>? HoldClock { get; set; }
+
+    private bool _holdReleased;
+
+    public override void _Process(double delta)
+    {
+        if (!_holdReleased && HoldClock?.Invoke() == true)
+        {
+            return;
+        }
+
+        Advance(delta);
+    }
 
     /// <summary>
     /// Bind a fresh run for this recipe/material/talent context and regenerate the shared target
@@ -420,6 +441,7 @@ public sealed partial class ForgeMinigame : PanelContainer
         Recipe recipe, string materialKey, ProfessionDefinition profession, ImmutableSortedSet<string> unlockedTalents, int day,
         int demonstratedAccuracyPermille = 0)
     {
+        _holdReleased = false; // a fresh craft waits on its own lesson again
         EnsureBuilt();
 
         RecipeId = recipe.RecipeId;
@@ -519,6 +541,8 @@ public sealed partial class ForgeMinigame : PanelContainer
             return;
         }
 
+        _holdReleased = true; // the player has started playing: the clock no longer waits on a lesson
+
         if (IsPumping)
         {
             BellowsStop();
@@ -560,10 +584,60 @@ public sealed partial class ForgeMinigame : PanelContainer
             return;
         }
 
+        _holdReleased = true; // the player has started playing: the clock no longer waits on a lesson
+
         IsPumping = true;
         BellowsPumped?.Invoke();
         RepaintUi();
     }
+
+    /// <summary>The on-screen Bellows button going down. A click is a tap: it starts the pump and
+    /// leaves it running, and the next click stops it — the same rule the key follows, and what the
+    /// button's own label promises ("or tap to toggle"). It used to be hold-only, so a player who
+    /// simply clicked it (the obvious thing to do) got a pump that ran for one frame and a billet
+    /// that stayed cold for the whole craft. Holding the button still pumps for as long as it is
+    /// held.</summary>
+    public void BellowsButtonDown()
+    {
+        if (_bellowsGesture == BellowsGesture.ToggledOn)
+        {
+            BellowsStop();
+            _bellowsButtonSwallowUp = true;
+            return;
+        }
+
+        _bellowsButtonSwallowUp = false;
+        _bellowsPressedAtMsec = Time.GetTicksMsec();
+        _bellowsGesture = BellowsGesture.AwaitingRelease;
+        BellowsStart();
+        _bellowsStartedByButton = IsPumping; // set after BellowsStart, which may refuse
+    }
+
+    /// <summary>The on-screen Bellows button coming up — see <see cref="BellowsButtonDown"/>.</summary>
+    public void BellowsButtonUp()
+    {
+        if (_bellowsButtonSwallowUp)
+        {
+            _bellowsButtonSwallowUp = false; // this release belongs to the click that stopped it
+            return;
+        }
+
+        if (_bellowsGesture == BellowsGesture.AwaitingRelease
+            && (Time.GetTicksMsec() - _bellowsPressedAtMsec) / 1000.0 < BellowsTapMaxHoldSeconds)
+        {
+            _bellowsGesture = BellowsGesture.ToggledOn;
+            return;
+        }
+
+        BellowsStop();
+    }
+
+    private bool _bellowsButtonSwallowUp;
+
+    /// <summary>True while the running pump was started from the on-screen button. The key's own
+    /// release must not end a gesture the mouse began (hold Shift, click Bellows, let go of Shift
+    /// used to undo the click). Cleared by <see cref="BellowsStop"/>.</summary>
+    private bool _bellowsStartedByButton;
 
     /// <summary>Release the bellows. The single owner of clearing <see cref="_bellowsGesture"/> back
     /// to <see cref="BellowsGesture.Idle"/> — every stop, from whichever input, goes through here.
@@ -576,6 +650,7 @@ public sealed partial class ForgeMinigame : PanelContainer
     {
         IsPumping = false;
         _bellowsGesture = BellowsGesture.Idle;
+        _bellowsStartedByButton = false;
         RepaintUi();
     }
 
@@ -590,6 +665,8 @@ public sealed partial class ForgeMinigame : PanelContainer
         {
             return;
         }
+
+        _holdReleased = true; // the player has started playing: the clock no longer waits on a lesson
 
         // The heat-clamp guard belongs here too, and its absence is what CI caught: a fully-shaped
         // billet still unwound 571 -> 531 across ninety seconds of pumping at full heat, because
@@ -646,7 +723,13 @@ public sealed partial class ForgeMinigame : PanelContainer
     /// overlay is nested DRAWER CONTENT, which already owns Escape for the WHOLE drawer. Godot
     /// calls <c>_Input</c> in reverse tree order — children before parents — so this fires and
     /// marks the event handled before the drawer ever sees it.</summary>
-    public override void _Input(InputEvent @event) => ModalEscape.TryClose(@event, GetViewport(), Visible, Cancel);
+    public override void _Input(InputEvent @event)
+    {
+        // Keys reach this overlay through _GuiInput, which needs focus; a click on anything
+        // outside it (the mentor's button, the HUD) takes focus away. Take it back on the key.
+        UiKit.ReclaimKeyboardOnKey(this, @event);
+        ModalEscape.TryClose(@event, GetViewport(), Visible, Cancel);
+    }
 
     /// <summary>Real-time input mapping — routes to the SAME public seam methods a scripted test or
     /// the button row drives, so there is exactly one code path for "what a gesture does" regardless
@@ -713,6 +796,11 @@ public sealed partial class ForgeMinigame : PanelContainer
 
         if (@event.IsActionReleased("bellows"))
         {
+            if (_bellowsStartedByButton)
+            {
+                return; // the mouse owns this pump; a key coming up does not end it
+            }
+
             if (_bellowsGesture != BellowsGesture.AwaitingRelease)
             {
                 BellowsStop(); // plain hold (IsProcessing() was false at press time) — stop as always
@@ -922,15 +1010,15 @@ public sealed partial class ForgeMinigame : PanelContainer
         buttonRow.AddChild(_hammerButton);
 
         // C3: names the tap-to-toggle escape hatch right on the button a player already looks at —
-        // no settings menu required to discover it. The button itself stays hold-only (its own
-        // ButtonDown/ButtonUp pair below); the hint is about the KEY the label already names.
+        // no settings menu required to discover it. The button follows the same rule as the key:
+        // hold to pump, or click once to start and once to stop (BellowsButtonDown/Up).
         _bellowsButton = new Button
         {
             Name = "Bellows",
-            Text = $"Bellows (hold {MinigameInput.KeyLabelFor("bellows")}, or tap to toggle)",
+            Text = $"Bellows (click or tap {MinigameInput.KeyLabelFor("bellows")} to start/stop)",
         };
-        _bellowsButton.ButtonDown += BellowsStart;
-        _bellowsButton.ButtonUp += BellowsStop;
+        _bellowsButton.ButtonDown += BellowsButtonDown;
+        _bellowsButton.ButtonUp += BellowsButtonUp;
         buttonRow.AddChild(_bellowsButton);
 
         _cancelButton = new Button { Name = "ForgeMinigameCancel", Text = "Cancel" };

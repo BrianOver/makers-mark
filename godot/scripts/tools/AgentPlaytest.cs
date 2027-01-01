@@ -370,6 +370,7 @@ public sealed class AgentPlaytestBridge
             "press" => await ApplyPress(ui, command),
             "click" => await ApplyClick(ui, command),
             "probe" => await ApplyProbe(ui),
+            "scroll" => await ApplyScroll(ui, command),
             "move" => await ApplyMove(ui, command),
             "key" => await ApplyKey(ui, command),
             "set" => await ApplySet(ui, command),
@@ -530,9 +531,12 @@ public sealed class AgentPlaytestBridge
         var scrolledAway = 0;
         await Settle(12); // let any drawer slide or tab fade finish before measuring anything
 
-        foreach (var node in ScreenObservation.Descendants(ui))
+        // Snapshot first: moving the pointer fires hover handlers, and a panel may rebuild (and
+        // free buttons) in answer. Every later touch re-checks the button is still alive.
+        foreach (var node in ScreenObservation.Descendants(ui).ToList())
         {
-            if (node is not Button button || !button.IsVisibleInTree() || button.Disabled)
+            if (!GodotObject.IsInstanceValid(node)
+                || node is not Button button || !button.IsVisibleInTree() || button.Disabled)
             {
                 continue;
             }
@@ -557,6 +561,12 @@ public sealed class AgentPlaytestBridge
 
             viewport.PushInput(new InputEventMouseMotion { Position = centre, GlobalPosition = centre });
             await Settle(2);
+            if (!GodotObject.IsInstanceValid(button))
+            {
+                checkedCount--; // freed by a rebuild its own hover caused; nothing left to judge
+                continue;
+            }
+
             var hovered = viewport.GuiGetHoveredControl();
             if (hovered is null || (hovered != button && !button.IsAncestorOf(hovered)))
             {
@@ -731,6 +741,39 @@ public sealed class AgentPlaytestBridge
         return $"moved {command.Dir} {frames}f -> pos ({after.X:0},{after.Y:0}) from ({before.X:0},{before.Y:0})";
     }
 
+    /// <summary>Turns the real mouse wheel at a point: <c>target</c> is <c>"x,y"</c>, <c>frames</c>
+    /// is the number of notches (positive scrolls down, negative up). This is how a player reaches
+    /// a button the probe reports as scrolled out of view, so it is how the playtest must reach it
+    /// too — pressing such a button by name would prove nothing about the scrolling.</summary>
+    private async Task<string> ApplyScroll(MainUi ui, AgentCommand command)
+    {
+        var parts = (command.Target ?? string.Empty).Split(',');
+        if (parts.Length != 2
+            || !float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x)
+            || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y))
+        {
+            return "refused: scroll needs target \"x,y\" (where the pointer is) and frames (notches, negative = up)";
+        }
+
+        var notches = Math.Clamp(command.Frames is { } f && f != 0 ? f : 3, -300, 300);
+        var at = new Vector2(x, y);
+        var viewport = ui.GetViewport();
+        viewport.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        await Settle(2);
+        var hoveredNow = viewport.GuiGetHoveredControl();
+        var overName = hoveredNow is null ? "nothing" : hoveredNow.Name.ToString(); // read now: it may be freed by the scroll
+        var wheel = notches > 0 ? MouseButton.WheelDown : MouseButton.WheelUp;
+        for (var i = 0; i < System.Math.Abs(notches); i++)
+        {
+            viewport.PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = wheel, Pressed = true, Factor = 1f });
+            viewport.PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = wheel, Pressed = false, Factor = 1f });
+            await Settle(2);
+        }
+
+        await Settle(6);
+        return $"scrolled {notches} notch(es) at ({x:0},{y:0}), pointer over {overName}";
+    }
+
     /// <summary>
     /// fix/pilot-finds-its-way, TWO fixes on this same line, found in that order.
     ///
@@ -782,7 +825,10 @@ public sealed class AgentPlaytestBridge
         await Settle(3);
         Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key.Value, Keycode = key.Value, Pressed = false });
         await Settle(3);
-        return $"tapped key '{command.Target}'";
+        // Keys only do anything for whatever holds keyboard focus; naming it is what tells a
+        // reader WHY a key press was ignored.
+        var focus = ui.GetViewport().GuiGetFocusOwner();
+        return $"tapped key '{command.Target}' (keyboard focus: {(focus is null ? "nothing" : focus.Name.ToString())})";
     }
 
     /// <summary>
@@ -948,7 +994,18 @@ public sealed class AgentPlaytestBridge
             turnLog.AppendLine(
                 $"- command: action={command.Action} target={command.Target} dir={command.Dir} " +
                 $"frames={command.Frames} why={command.Why}");
-            lastOutcome = await Apply(ui, command);
+            try
+            {
+                lastOutcome = await Apply(ui, command);
+            }
+            catch (Exception tool)
+            {
+                // A fault in the tool must not end the run silently: the game keeps running and
+                // every later command would go unread. Report it as this turn's outcome instead.
+                lastOutcome = $"TOOL ERROR in '{command.Action}': {tool.GetType().Name}: {tool.Message}";
+                GD.PrintErr($"[agent-playtest] {lastOutcome}\n{tool}");
+            }
+
             turnLog.AppendLine($"- outcome: {lastOutcome}");
             FlushLog(outDir, turnLog);
 

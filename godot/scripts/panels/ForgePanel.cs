@@ -1521,7 +1521,7 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string QuenchGaugeLessonText =
-        "The gauge starts moving the moment this opens — watch it and plunge once it crosses into "
+        "The gauge starts moving the moment you close this — watch it and plunge once it crosses into "
         + "the band the recipe note calls for. Early or late both cost you against that band; there's "
         + "no separate clock beyond the one you're already watching.";
 
@@ -2682,7 +2682,7 @@ public partial class ForgePanel : SimPanel
 
         // U23d/U7: the Anvil Map forge overlay — ACT 1, added LAST (after the scroll body above)
         // so it draws on top, self-contained (PKD8), hidden until "Work the forge" opens it.
-        _minigame = new ForgeMinigame { Visible = false };
+        _minigame = new ForgeMinigame { Visible = false, HoldClock = LessonIsUp };
         AddChild(_minigame);
         _minigame.ShapingDone += OnShapingDone;
         _minigame.Cancelled += OnMinigameCancelled;
@@ -2695,7 +2695,7 @@ public partial class ForgePanel : SimPanel
         // U7: ACT 2, the quench — same self-contained-focus pattern, hidden until Act 1's
         // ShapingDone (OnShapingDone) configures and shows it. This overlay owns the craft's ONE
         // CraftAction (OnQuenchFinished).
-        _quench = new QuenchMinigame { Visible = false };
+        _quench = new QuenchMinigame { Visible = false, HoldClock = LessonIsUp };
         AddChild(_quench);
         _quench.Finished += OnQuenchFinished;
         _quench.Cancelled += OnQuenchCancelled;
@@ -2901,6 +2901,10 @@ public partial class ForgePanel : SimPanel
     /// <summary>The banner's own "Got it" — never a timer, always the player's own press (law: no
     /// timers on decisions). Also releases <see cref="MentorSpotlight"/>, so the tutorial overlay's
     /// pulse returns to whatever the pointed chain's own current step wants next tick.</summary>
+    /// <summary>True while Bryn's lesson card is covering the drawer — the timed minigames wait on
+    /// it (<see cref="ForgeMinigame.HoldClock"/>), so reading a lesson never costs a grade.</summary>
+    public bool LessonIsUp() => _mentorBanner is { Visible: true };
+
     private void DismissMentorBanner()
     {
         _mentorBanner!.Visible = false;

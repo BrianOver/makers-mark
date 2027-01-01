@@ -441,6 +441,12 @@ public partial class ShopPanel : SimPanel
                 CustomMinimumSize = new Vector2(EmptyShelfSlotWidth, ItemArtSize),
                 Accepts = data => data.TryGetValue("kind", out var kind) && kind.AsString() == UnshelvedKind,
                 Drop = data => PlaceOnShelf(data["itemId"].AsInt32(), data["price"].AsInt32()),
+                // A slot that says "+ shelve here" reads as a button, and a first-time player
+                // clicks it. It used to be a drag target only, so the click did nothing — while
+                // the real Stock button sat below the bottom of the 648px window.
+                Clicked = StockFirstUnshelved,
+                MouseDefaultCursorShape = CursorShape.PointingHand,
+                TooltipText = "Click to shelve your next finished craft, or drag one here.",
             };
             var slotLabel = new Label
             {
@@ -451,6 +457,26 @@ public partial class ShopPanel : SimPanel
             };
             slot.AddChild(slotLabel);
             slotsRow.AddChild(slot);
+        }
+    }
+
+    /// <summary>What a click on an empty shelf slot does: presses the first unshelved craft's own
+    /// Stock button, so it goes through exactly the gate and the price that button would use. Does
+    /// nothing when there is no craft waiting (the shelf's own line already says so).</summary>
+    private void StockFirstUnshelved()
+    {
+        if (_content is null)
+        {
+            return;
+        }
+
+        foreach (var node in _content.FindChildren("Stock_*", nameof(Button), recursive: true, owned: false))
+        {
+            if (node is Button { Disabled: false } stock)
+            {
+                stock.EmitSignal(BaseButton.SignalName.Pressed);
+                return;
+            }
         }
     }
 
@@ -1075,6 +1101,35 @@ public partial class ShopPanel : SimPanel
     {
         public System.Func<Godot.Collections.Dictionary, bool>? Accepts;
         public System.Action<Godot.Collections.Dictionary>? Drop;
+
+        /// <summary>Optional: what a plain left click on the zone does.</summary>
+        public System.Action? Clicked;
+
+        private bool _pressedInside;
+
+        public override void _GuiInput(InputEvent @event)
+        {
+            if (Clicked is null || @event is not InputEventMouseButton { ButtonIndex: MouseButton.Left } button)
+            {
+                return;
+            }
+
+            if (button.Pressed)
+            {
+                _pressedInside = true;
+                return;
+            }
+
+            // A click is a press and a release both inside the slot; dragging out cancels it.
+            var inside = new Rect2(Vector2.Zero, Size).Grow(0.5f).HasPoint(button.Position);
+            if (_pressedInside && inside)
+            {
+                Clicked();
+                AcceptEvent();
+            }
+
+            _pressedInside = false;
+        }
 
         public override bool _CanDropData(Vector2 atPosition, Variant data) =>
             Accepts is not null && data.VariantType == Variant.Type.Dictionary && Accepts(data.AsGodotDictionary());
