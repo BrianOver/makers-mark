@@ -121,6 +121,7 @@ public class DeepPilotPlayTests
                 // --- Evening: honor the memorial if the wall offers one. ---
                 turns++;
                 PressEnabled(ui, "AdvancePhase");
+                ReadTheNightsLedger(ui);
                 ui.RefreshAll();
                 await player.Frames(2);
             }

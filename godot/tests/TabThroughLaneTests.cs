@@ -127,6 +127,19 @@ public class TabThroughLaneTests
                     continue;
                 }
 
+                // The night's ledger and the forecast it chains to: closed unread, like the lessons.
+                if (ui.Ledger.Visible)
+                {
+                    await player.ClickControl(Find<Button>(ui.Ledger, "CloseLedger"), "Close the ledger (unread)");
+                    continue;
+                }
+
+                if (ui.Forecast.Visible)
+                {
+                    await player.ClickControl(Find<Button>(ui.Forecast, "ForecastClose"), "Close the forecast (unread)");
+                    continue;
+                }
+
                 // The one generic continue verb — "Skip" at Morning/Evening, "Hurry the day along"
                 // through the raid span, "Return to the vigil" if this same press just reopened the
                 // slate above (MainUi's own single-control dispatch on Conductor.Current).
