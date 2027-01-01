@@ -234,41 +234,10 @@ public class VenueArtContractTests
 
     private static readonly KnownFailure[] KnownVenuesFailingTheContract =
     [
-        // Assertion 1 — transparent margin >=1px on all four sides. Four of the five rows are GONE:
-        // the re-render pads every cutout by exactly 1px on each edge, so forge/tavern/minegate/
-        // noticeboard all measure T1/B1/L1/R1. market keeps its row under R14.10 — the owner named
-        // that art as art he likes and there is no fallback copy on disk, so it is deliberately not
-        // re-rendered and stays at T0/B0/L0/R0.
-        new("market", "transparent-margin"),
-
-        // Assertion 3 — one connected opaque component (4-neighbour flood fill). market's
-        // ground/shadow pixels fragment into 59 separate islands instead of one building silhouette.
-        // Unchanged by the re-render, and unchangeable while R14.10 holds.
-        new("market", "connected-component"),
-
-        // Assertion 5 — height >= 3.5x the tallest resolved character body (register #142's 3.5-
-        // 5.5x ruling). Four rows GONE: the re-render lands every venue inside the band, ranked by
-        // role rather than scaled uniformly (R14.8 — a uniform multiplier would have left the
-        // smaller buildings still undersized, i.e. the complaint still open):
-        //     tavern 187px 5.50x · forge 170px 5.00x · noticeboard 136px 4.00x · minegate 121px 3.56x
-        // market stays at 62px / 1.82x under R14.10, which that ruling names as its own accepted
-        // consequence: it becomes the smallest building in a town whose tavern is 5.5x. (R14.10's
-        // own text says 1.94x; both are right about different baselines — 62/32 against a hero body
-        // and 62/34 against the player's, and this contract measures the TALLEST of the two, which
-        // is the player. The ruling is unchanged; only the arithmetic differs.)
-        //
-        // The mine gate takes the FLOOR of the band, not the middle, and not for art reasons: it is
-        // pinned at the grid's north edge and its sprite draws upward from its feet line, so at
-        // 153px — the size this comment claimed until the render was measured — it reached y=-17 and
-        // TownPlacementTests failed the grid bound. 121px against a 119px floor is a 2px margin: any
-        // future cast repaint that makes the tallest body even slightly taller pushes this venue
-        // back into the exception list without anyone touching mine-gate.png. That is a real
-        // fragility, recorded here rather than discovered again.
-        // NOTE the key: "minegate", the TownLayout2D.Venues key, not "mine-gate", which is its
-        // sprite id. Both strings exist and they are not the same string — pinning the sprite id
-        // here left the real key unpinned and the row inert, so this assertion reported a failure
-        // it had supposedly already accounted for.
-        new("market", "size-ratio"),
+        // Empty, and it should stay that way. The last three rows were all market's: it kept them
+        // under R14.10 (the owner named that art as art he liked, so it was not re-rendered) until
+        // he gave his word on 2027-01-01. The replacement is 124px tall (3.65x the tallest body),
+        // one connected silhouette, with a 1px transparent margin on every side.
     ];
 
     private static List<string> Expected(string assertion) =>

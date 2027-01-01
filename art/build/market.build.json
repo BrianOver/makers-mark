@@ -1,20 +1,20 @@
 {
   "Seed": null,
-  "Model": null,
+  "Model": "hosted:nano_banana_3",
   "Lora": null,
   "Steps": null,
   "CfgMilli": null,
   "SamplerResolved": null,
   "SchedulerResolved": null,
   "PaletteSha256": null,
-  "DiffuseSha256": "99dfdf41f50e56888e0a812d5a007ecba802777d755b1b69fdc9e84d481067f2",
+  "DiffuseSha256": "8966e09781316f090ecff3b430067328512b40a131725b773927f2361161de6b",
   "NormalSha256": null,
   "Uid": "uid://dpdtu75ua63jq",
   "HandFinished": false,
-  "Status": "unreproducible-legacy",
+  "Status": "locked",
   "Provenance": {
-    "drafts": null,
-    "paintoverNote": null,
-    "aiDisclosure": "No seed, model, sampler or generation record exists for this asset -- it predates art/build/*.build.json provenance tracking. TownLayout2D.cs's own doc calls this and its siblings 'the pre-pivot SDXL set': still drawn live today as the Shop building (TownLayout2D.Venues 'market' spriteId, resolved through TownAssets2D.ForVenue) per the 2026-08-01 owner ruling to keep this SDXL exterior look over the town2d pixel-art alternative. Style is consistent with the repo's known SDXL era, but no seed/model/sampler was ever captured for this specific file, so nothing is invented here -- recorded honestly as unreproducible-legacy (U9, R9) rather than fabricated."
+    "drafts": "2027-01-01: two candidates from one prompt (a small blacksmith's market shop, front-on with a slightly raised view, counter window under a striped awning, on a flat green key colour). Candidate B was kept: its silhouette is closer to the tavern and forge. The hosted service returns no seed, so none is recorded.",
+    "paintoverNote": "No hand pixels. art/pipeline/hosted/fit-market.py keys out the green, shifts the red roof and awning 48 degrees toward the town's purple, downsamples to 122px, keeps the single largest connected component and pads a 1px transparent margin: 132x124.",
+    "aiDisclosure": "AI-generated on a hosted image model, not the local SDXL pipeline: the workstation GPU that pipeline was pinned to is no longer installed. Replaces the pre-pivot isometric stall (76x62) that R14.10 protected; the owner gave his word on 2027-01-01 ('make the changes you think, I can always change later'). The previous file is in git history at this path."
   }
 }
