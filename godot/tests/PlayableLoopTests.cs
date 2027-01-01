@@ -351,6 +351,7 @@ public class PlayableLoopTests
 
         // The real Evening bell rolls the day.
         PressEnabled(ui, "AdvancePhase");
+        ReadTheNightsLedger(ui);
         Step("Evening tick: day rolled");
         AssertThat(ui.Adapter.CurrentState.Day).IsEqual(2);
         AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Morning);

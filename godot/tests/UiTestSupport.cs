@@ -293,6 +293,31 @@ public static class UiTestSupport
         button.EmitSignal(BaseButton.SignalName.Pressed);
     }
 
+    /// <summary>
+    /// What a player does right after the Evening bell: read the night's ledger and the raid
+    /// forecast it chains to, then close both. A bell press while the ledger's reveal is still
+    /// pending opens it rather than moving the day on (<c>LedgerBeforeNextDayTests</c>), so a
+    /// scripted player that rings again at once meets the ledger the same way a real one does.
+    /// A no-op when nothing is pending or open.
+    /// </summary>
+    public static void ReadTheNightsLedger(MainUi ui)
+    {
+        if (ui.LedgerDelayRemaining > 0)
+        {
+            PressEnabled(ui, "AdvancePhase"); // reveals the pending ledger; does not advance
+        }
+
+        if (ui.Ledger.Visible)
+        {
+            PressEnabled(ui.Ledger, "CloseLedger");
+        }
+
+        if (ui.Forecast.Visible)
+        {
+            PressEnabled(ui.Forecast, "ForecastClose");
+        }
+    }
+
     /// <summary>Left-click a plain Control (U12 town markers) — through its gui_input signal.</summary>
     public static void Click(Control control) =>
         control.EmitSignal(

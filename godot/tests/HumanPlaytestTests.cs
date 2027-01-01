@@ -595,6 +595,7 @@ public class HumanPlaytestTests
                 }
 
                 PressEnabled(ui, "AdvancePhase"); // Snuff the lanterns — the real Evening bell
+                ReadTheNightsLedger(ui);
                 ui.RefreshAll();
             }
 
