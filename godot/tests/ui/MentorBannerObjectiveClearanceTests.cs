@@ -95,6 +95,32 @@ public class MentorBannerObjectiveClearanceTests
         finally { banner.Free(); }
     }
 
+    /// <summary>The sideways move must not put the lesson over the control the pointer is showing.</summary>
+    [TestCase]
+    public async System.Threading.Tasks.Task TheSidewaysMove_NeverCoversThePointersTarget()
+    {
+        var objective = new Rect2(16f, 185f, 320f, 170f);
+        var target = new Rect2(800f, 300f, 50f, 50f);
+        var tall = string.Join(" ", Enumerable.Repeat("Strike while the metal glows and watch the heat.", 8));
+        var banner = Built(tall);
+        var tree = (SceneTree)Engine.GetMainLoop();
+        try
+        {
+            tree.Root.AddChild(banner);
+            banner.Size = new Vector2(1152f, 648f);
+            for (var i = 0; i < 3; i++)
+            {
+                banner.PositionDock(target, reserveAboveBottom: 44f, drawerOpen: false, keepClearBelow: objective);
+                await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            }
+
+            AssertThat(banner.DockLeftEdge)
+                .OverrideFailureMessage("The lesson moved beside the objective card onto the pointer's own target.")
+                .IsEqual(16f);
+        }
+        finally { banner.Free(); }
+    }
+
     [TestCase]
     public void AnObjectiveCardOnTheRight_ChangesNothing()
     {

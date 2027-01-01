@@ -364,8 +364,8 @@ public partial class MentorBanner : PanelContainer
         // Live replay of the same first forge entry (no drawer open) showed that was not enough:
         // that lesson is taller than the space under the card, so the box kept its full height and
         // still covered the buttons. When it will not fit below, the box moves to the right of the
-        // card instead, at full width, if the window has that room left of any open drawer. Only if
-        // neither fits does it stay where it was.
+        // card instead, at full width, if the window has that room left of any open drawer and the
+        // pointer's target is not there. Otherwise it stays where it was.
         var left = DockMargin;
         if (keepClearBelow is { } hud
             && hud.Position.X < DockMargin + dockWidth && DockMargin < hud.End.X
@@ -380,8 +380,11 @@ public partial class MentorBanner : PanelContainer
             {
                 topY = ceiling;
             }
-            else if (roomRight >= dockWidth)
+            else if (roomRight >= dockWidth
+                && !(avoidPointerTarget is { } target
+                     && target.Intersects(new Rect2(hud.End.X + AvoidGap, topY, dockWidth, bottomY - topY))))
             {
+                // Never onto the thing the pointer is showing the player: that is worse than the card.
                 left = hud.End.X + AvoidGap;
             }
         }
