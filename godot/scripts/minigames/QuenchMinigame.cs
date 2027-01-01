@@ -143,7 +143,22 @@ public sealed partial class QuenchMinigame : PanelContainer
 
     public override void _Ready() => EnsureBuilt();
 
-    public override void _Process(double delta) => Advance(delta);
+    /// <summary>When set and returning true, the real-time clock does not run: no heat moves and
+    /// nothing is scored. The forge panel points this at its own lesson card, which covers the
+    /// whole drawer — without it the gauge ran (and the grade was lost) while a first-time player
+    /// was still reading what the gauge is. Scripted callers of <see cref="Advance"/> are
+    /// unaffected; only the engine's own per-frame tick waits.</summary>
+    public System.Func<bool>? HoldClock { get; set; }
+
+    public override void _Process(double delta)
+    {
+        if (HoldClock?.Invoke() == true)
+        {
+            return;
+        }
+
+        Advance(delta);
+    }
 
     /// <summary>Bind a fresh Act 2 run from Act 1's handoff — regenerates the SAME <c>ForgePath</c>
     /// from the carried seed (byte-for-byte agreement with both Act 1 and the sim scorer) and
