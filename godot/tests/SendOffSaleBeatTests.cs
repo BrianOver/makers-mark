@@ -135,8 +135,13 @@ public class SendOffSaleBeatTests
     {
         var state = GameComposition.NewCampaign(ScriptedSession.Seed, GameSim.Professions.ProfessionRegistry.BlacksmithId);
         var hero = state.Heroes.Values.First();
+        var buckler = new Item(
+            new ItemId(77), "test-recipe", "Test Buckler", ItemSlot.Shield, QualityGrade.Common,
+            new ItemStats(Attack: 0, Defense: 3, Weight: 2), new MakersMark("You", state.Day),
+            System.Collections.Immutable.ImmutableList<ItemHistoryEntry>.Empty);
         var today = state with
         {
+            Items = state.Items.SetItem(77, buckler),
             EventLog = state.EventLog.Add(new CounterSaleClosed(hero.Id, new ItemId(77), 7, Pinned: false) { Day = state.Day }),
         };
         var departureTick = new GameEvent[]
@@ -150,7 +155,7 @@ public class SendOffSaleBeatTests
         AssertThat(line ?? string.Empty)
             .OverrideFailureMessage($"A counter sale to a marching hero earlier today read as: \"{line}\".")
             .Contains("marches carrying");
-        AssertThat(line!).Contains("7g");
+        AssertThat(line!).Contains("your Test Buckler, bought for 7g");
     }
 
     /// <summary>The day boundary: yesterday's counter sale is not today's news.</summary>

@@ -32,19 +32,24 @@ public class ShopFeedbackPlainWordsTests
         try
         {
             var feedback = Find<Label>(ui.Shop, "ShopFeedback");
-            var lines = new List<string>();
+            // Each press must write its OWN line: the verb it names is the proof the feedback
+            // changed, so a press that left the previous line standing fails here.
+            var lines = new List<(string Line, string Verb)>();
 
             ui.Shop.PlaceOnShelf(DaggerId.Value, 8);
-            lines.Add(feedback.Text);
+            lines.Add((feedback.Text, "Shelved"));
             ui.Shop.Reprice(DaggerId.Value, 9);
-            lines.Add(feedback.Text);
+            lines.Add((feedback.Text, "Repriced"));
             ui.Shop.Earmark(DaggerId.Value, null);
-            lines.Add(feedback.Text);
+            lines.Add((feedback.Text, "back on open sale"));
             ui.Shop.RemoveFromShelf(DaggerId.Value);
-            lines.Add(feedback.Text);
+            lines.Add((feedback.Text, "off the shelf"));
 
-            foreach (var line in lines)
+            foreach (var (line, verb) in lines)
             {
+                AssertThat(line)
+                    .OverrideFailureMessage($"Expected this press's own wording ('{verb}'), got '{line}'.")
+                    .Contains(verb);
                 AssertThat(line)
                     .OverrideFailureMessage($"Shop feedback does not name the item: '{line}'.")
                     .Contains(DaggerName);
