@@ -351,6 +351,56 @@ public class TownPlacementTests
             .IsTrue();
     }
 
+    /// <summary>
+    /// Register #145: "the random 'extra' things are clipping". The census above only ever placed
+    /// heroes at their <see cref="TownLayout2D.HeroHomeTiles"/> — but since the gathering-spot unit a
+    /// hero spends every phase idling around <see cref="TownLayout2D.SpotAnchorFor"/> instead, and
+    /// those spots were laid ON the plaza props: the Well spot on the well's own tile, GateRoad on the
+    /// string-lantern garland, TavernDoor on a corner lantern. A hero wandering there is drawn
+    /// straight through the prop, which is exactly the clipping the owner saw.
+    ///
+    /// <para>Each starting hero's sprite is placed at its own spot anchor for every phase table, and
+    /// grown by its idle wander amplitude (<see cref="TownLayout2D.HeroWanderAmplitudeX"/>/<see
+    /// cref="TownLayout2D.HeroWanderAmplitudeY"/>) on every side — the whole box the sprite can sweep
+    /// while it waits there. That box must touch no prop and no venue sprite. Errand legs are out of
+    /// scope: they are walks between places, and a walk that passes a lantern is not a hero parked
+    /// inside one.</para>
+    /// </summary>
+    [TestCase]
+    public void NoHeroGatheringSpot_ParksAHeroInsideAPropOrBuilding()
+    {
+        var obstacles = VenueObjects().Concat(PropObjects()).ToList();
+        var heroes = HeroRoster.StartingSix().ToList();
+        var found = new SortedSet<string>(System.StringComparer.Ordinal);
+
+        foreach (var phase in new[] { GameSim.Contracts.DayPhase.Morning, GameSim.Contracts.DayPhase.Expedition, GameSim.Contracts.DayPhase.Evening })
+        {
+            foreach (var (id, hero) in heroes)
+            {
+                var anchor = TownLayout2D.SpotAnchorFor(id, phase);
+                var size = TownAssets2D.ForHero(hero.ClassId, id).GetSize();
+                var sweep = (
+                    Left: anchor.X - size.X / 2f - TownLayout2D.HeroWanderAmplitudeX,
+                    Top: anchor.Y - size.Y - TownLayout2D.HeroWanderAmplitudeY,
+                    Right: anchor.X + size.X / 2f + TownLayout2D.HeroWanderAmplitudeX,
+                    Bottom: anchor.Y + TownLayout2D.HeroWanderAmplitudeY);
+
+                foreach (var obstacle in obstacles.Where(o => Overlap(sweep, o.SpriteRect)))
+                {
+                    var spot = TownLayout2D.SpotAssignmentFor(id, phase).Spot;
+                    var (w, h) = IntersectionPx(sweep, obstacle.SpriteRect);
+                    found.Add($"{spot} hero{id}/{phase} x {obstacle.Label} ({w}x{h}px)");
+                }
+            }
+        }
+
+        AssertThat(string.Join(", ", found))
+            .OverrideFailureMessage(
+                $"{found.Count} gathering-spot sweep(s) overlap a prop or building — a hero idling there "
+                + "is drawn through it:\n  " + string.Join("\n  ", found))
+            .IsEqual(string.Empty);
+    }
+
     /// <summary>No known exceptions: every placement in <see cref="TownLayout2D"/> already sits
     /// inside the <see cref="TownLayout2D.GridWidth"/>x<see cref="TownLayout2D.GridHeight"/>-tile
     /// grid <c>Town2D.Build</c> lays out. A hand-placed table drifting off the edge is exactly the
