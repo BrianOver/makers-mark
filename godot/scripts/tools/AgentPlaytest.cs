@@ -531,9 +531,12 @@ public sealed class AgentPlaytestBridge
         var scrolledAway = 0;
         await Settle(12); // let any drawer slide or tab fade finish before measuring anything
 
-        foreach (var node in ScreenObservation.Descendants(ui))
+        // Snapshot first: moving the pointer fires hover handlers, and a panel may rebuild (and
+        // free buttons) in answer. Every later touch re-checks the button is still alive.
+        foreach (var node in ScreenObservation.Descendants(ui).ToList())
         {
-            if (node is not Button button || !button.IsVisibleInTree() || button.Disabled)
+            if (!GodotObject.IsInstanceValid(node)
+                || node is not Button button || !button.IsVisibleInTree() || button.Disabled)
             {
                 continue;
             }
@@ -558,6 +561,12 @@ public sealed class AgentPlaytestBridge
 
             viewport.PushInput(new InputEventMouseMotion { Position = centre, GlobalPosition = centre });
             await Settle(2);
+            if (!GodotObject.IsInstanceValid(button))
+            {
+                checkedCount--; // freed by a rebuild its own hover caused; nothing left to judge
+                continue;
+            }
+
             var hovered = viewport.GuiGetHoveredControl();
             if (hovered is null || (hovered != button && !button.IsAncestorOf(hovered)))
             {
@@ -984,7 +993,18 @@ public sealed class AgentPlaytestBridge
             turnLog.AppendLine(
                 $"- command: action={command.Action} target={command.Target} dir={command.Dir} " +
                 $"frames={command.Frames} why={command.Why}");
-            lastOutcome = await Apply(ui, command);
+            try
+            {
+                lastOutcome = await Apply(ui, command);
+            }
+            catch (Exception tool)
+            {
+                // A fault in the tool must not end the run silently: the game keeps running and
+                // every later command would go unread. Report it as this turn's outcome instead.
+                lastOutcome = $"TOOL ERROR in '{command.Action}': {tool.GetType().Name}: {tool.Message}";
+                GD.PrintErr($"[agent-playtest] {lastOutcome}\n{tool}");
+            }
+
             turnLog.AppendLine($"- outcome: {lastOutcome}");
             FlushLog(outDir, turnLog);
 

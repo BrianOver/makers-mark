@@ -719,6 +719,10 @@ public partial class Town2D : Control
         World.AddChild(DuskModulate);
         _dayTint = new DayPhaseTint(startingTint);
 
+        // Whatever the camera does not cover (an interior room is smaller than the window at
+        // integer zoom) shows the clear colour. The engine default is mid-grey, which read as an
+        // unfinished void around every room; the theme's own void colour reads as shadow.
+        RenderingServer.SetDefaultClearColor(GodotClient.Ui.GameTheme.VoidColor);
         Cam = new Camera2D
         {
             Name = "Cam",
