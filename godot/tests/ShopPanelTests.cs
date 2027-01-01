@@ -453,6 +453,38 @@ public class ShopPanelTests
         }
     }
 
+    /// <summary>A slot labelled "+ shelve here" reads as a button. Found 2027-01-01 by clicking for
+    /// real: the click did nothing (drag target only) while the Stock button the tutorial names
+    /// was below the bottom of the 648px window.</summary>
+    [TestCase]
+    public void ClickingAnEmptyShelfSlot_QueuesTheIdenticalStockAction_TheStockButtonWouldProduce()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            var itemId = CraftDagger(ui);
+            const int price = 77;
+            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = price;
+
+            var slot = Find<Control>(ui.Shop, "EmptyShelfSlot_0");
+            slot._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
+            slot._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false });
+
+            var pending = ui.Adapter.AppliedThisPhase.OfType<StockAction>().ToList();
+            AssertThat(pending.Count)
+                .OverrideFailureMessage(
+                    "Clicking an empty '+ shelve here' slot with a finished craft waiting did not stock it. "
+                    + "The slot looks like a button; a click on it must shelve the next unshelved craft.")
+                .IsEqual(1);
+            AssertThat(pending[0].Item).IsEqual(itemId);
+            AssertThat(pending[0].Price).IsEqual(price);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     [TestCase]
     public void DragShelvedItemOffTheShelf_QueuesTheIdenticalUnstockAction_TheUnstockButtonWouldProduce()
     {

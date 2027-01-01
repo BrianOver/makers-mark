@@ -370,6 +370,7 @@ public sealed class AgentPlaytestBridge
             "press" => await ApplyPress(ui, command),
             "click" => await ApplyClick(ui, command),
             "probe" => await ApplyProbe(ui),
+            "scroll" => await ApplyScroll(ui, command),
             "move" => await ApplyMove(ui, command),
             "key" => await ApplyKey(ui, command),
             "set" => await ApplySet(ui, command),
@@ -729,6 +730,38 @@ public sealed class AgentPlaytestBridge
 
         var after = ui.Town.Player.GlobalPosition;
         return $"moved {command.Dir} {frames}f -> pos ({after.X:0},{after.Y:0}) from ({before.X:0},{before.Y:0})";
+    }
+
+    /// <summary>Turns the real mouse wheel at a point: <c>target</c> is <c>"x,y"</c>, <c>frames</c>
+    /// is the number of notches (positive scrolls down, negative up). This is how a player reaches
+    /// a button the probe reports as scrolled out of view, so it is how the playtest must reach it
+    /// too — pressing such a button by name would prove nothing about the scrolling.</summary>
+    private async Task<string> ApplyScroll(MainUi ui, AgentCommand command)
+    {
+        var parts = (command.Target ?? string.Empty).Split(',');
+        if (parts.Length != 2
+            || !float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x)
+            || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y))
+        {
+            return "refused: scroll needs target \"x,y\" (where the pointer is) and frames (notches, negative = up)";
+        }
+
+        var notches = command.Frames is { } f && f != 0 ? f : 3;
+        var at = new Vector2(x, y);
+        var viewport = ui.GetViewport();
+        viewport.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        await Settle(2);
+        var over = viewport.GuiGetHoveredControl();
+        var wheel = notches > 0 ? MouseButton.WheelDown : MouseButton.WheelUp;
+        for (var i = 0; i < System.Math.Abs(notches); i++)
+        {
+            viewport.PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = wheel, Pressed = true, Factor = 1f });
+            viewport.PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = wheel, Pressed = false, Factor = 1f });
+            await Settle(2);
+        }
+
+        await Settle(6);
+        return $"scrolled {notches} notch(es) at ({x:0},{y:0}), pointer over {(over is null ? "nothing" : over.Name.ToString())}";
     }
 
     /// <summary>
