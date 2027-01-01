@@ -123,10 +123,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      # A PR that changes only godot/, docs/ or .claude/tasks/ skips the suite: no balance test reads
+      # them, and sim/ does not reference them. docs/ and the task files are in the list because
+      # nearly every client PR carries one. The job still reports, so the required check is never
+      # missing. Fails closed: an unreadable or empty diff, or any other path, runs the full suite.
+      # A balance test that starts reading one of these folders must take it off the list.
+      # Pushes to main always run it. The checkout is the PR merge commit, so HEAD^1 is the base.
+      # --no-renames lists both ends of a move, so a file moved out of sim/ still counts as sim/.
+      - name: Decide whether the balance suite is needed
+        id: scope
+        run: |
+          run=true
+          if [ "${{ github.event_name }}" = "pull_request" ] \
+            && changed=$(git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD) \
+            && [ -n "$changed" ] \
+            && other=$(grep -Ev '^(godot|docs|\.claude/tasks)/' <<< "$changed" || [ $? -eq 1 ]) \
+            && [ -z "$other" ]; then
+            run=false
+            echo "::notice::balance suite skipped: this PR changes only godot/, docs/ or .claude/tasks/"
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-dotnet@v4
+        if: steps.scope.outputs.run == 'true'
         with:
           global-json-file: global.json
       - uses: actions/cache@v4
+        if: steps.scope.outputs.run == 'true'
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json', 'Directory.Build.props') }}
@@ -136,9 +160,10 @@ jobs:
       # Passed: 53 — identical to Debug, so no assertion moved and no Debug.Assert was load-bearing.
       # Locally 3m45s -> 2m03s; this job is CPU-bound on a 2-vCPU runner, so the win should be larger.
       - name: Balance gate — 100-day sim (placeholder until U10)
+        if: steps.scope.outputs.run == 'true'
         run: dotnet test sim/GameSim.Tests/GameSim.Tests.csproj -c Release --filter "Category=Balance" --logger "trx;LogFileName=balance-sim.trx"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.scope.outputs.run == 'true'
         with:
           name: balance-test-results
           path: sim/GameSim.Tests/TestResults/*.trx
