@@ -1277,91 +1277,7 @@ public partial class MainUi : Control
             LedgerDelayRemaining -= delta;
             if (LedgerDelayRemaining <= 0)
             {
-                LedgerDelayRemaining = 0;
-                _showForecastOnLedgerClose = true; // U10: the auto-revealed day-end Ledger chains to the forecast
-                // U7 (loop-legibility plan, R10): the ledger's own one-line tutorial explainer,
-                // wired ONLY to the automatic Return-Ritual reveal — ConsumeLedgerTip returns
-                // non-null exactly once per campaign, so a manual reopen (OpenLedger tray button,
-                // OnLedgerVisibilityChanged's forecast chain) never re-asks for it. §11.13 amendment
-                // (U6): ConsumeFirstLossBlock rides the SAME automatic-reveal-only wiring — it
-                // returns non-null exactly once, on the night of the campaign's first HeroDied.
-                var lossBlock = Tutorial.ConsumeFirstLossBlock(Adapter.CurrentState);
-                Ledger.ShowFor(_pendingLedgerDay, Tutorial.ConsumeLedgerTip(), lossBlock);
-
-                // U31 (§11.14.14): Bryn's own voice for the loss act — fires the SAME tick
-                // ConsumeFirstLossBlock actually commits (never re-asked independently, since her
-                // line is the same once-ever fact, just a second surface for it), anchored at the
-                // Legends tray the same way TutorialAnchorArbiter's own LossRow source already is.
-                if (lossBlock is not null && Tutorial.LossVoiceLine(Adapter.CurrentState) is { } lossVoice)
-                {
-                    Mentor.Show(
-                        MentorVoice.Speak(lossVoice), rank: MentorVoiceRank.Act,
-                        anchor: TutorialAnchor.ForHud("OpenLegends"));
-                }
-
-                // U30 (§11.14.14): the Proof act's own dormant voice — rides the SAME automatic-
-                // reveal-only wiring as ConsumeLedgerTip/ConsumeFirstLossBlock just above (all three
-                // facts land at the identical Evening-reveal moment). Bryn speaks at act rank,
-                // anchored into the ledger card she is naming: CurrentOpenSurfaceId() already reads
-                // "Ledger" here (Ledger.ShowFor just set Visible = true), so ProofBeatAnchor resolves
-                // straight to the card rather than the way-in.
-                if (Tutorial.ConsumeProofBeat(Adapter.CurrentState) is { } proofBeat)
-                {
-                    Mentor.Show(
-                        MentorVoice.Speak(proofBeat), rank: MentorVoiceRank.Act,
-                        anchor: TutorialFlow.ProofBeatAnchor(CurrentOpenSurfaceId()));
-                }
-
-                // P2-ONBOARD-07 (§11.15): "eating her rule" — rides the SAME automatic-reveal-only
-                // wiring as the three acts above (all land at the identical Evening-reveal moment).
-                // No anchor of her own to point at (this is a reflection, not a pointer to press) —
-                // Act rank still earns her the pulse-priority slot the teaching lease grants Act-rank
-                // voices (TutorialAnchorArbiter's own doc), it simply has nowhere it wants to spend it.
-                if (Tutorial.ConsumeRuleRevisedBeat(Adapter.CurrentState) is { } ruleRevisedBeat)
-                {
-                    Mentor.Show(MentorVoice.Speak(ruleRevisedBeat), rank: MentorVoiceRank.Act);
-                }
-
-                // U33 (§11.14.14, R24): her graduation goodbye — the last of her six arc lines, and
-                // the ONLY producer ActVoiceKind.Graduation has ever had (it was declared by U29 and
-                // left with none, so TutorialFlow.Complete fired silently and a quick-travel tooltip
-                // was her de facto last word). Rides the SAME automatic-reveal-only wiring as the
-                // four acts above it, deliberately: the course's own end is written by
-                // TutorialFlow.Advance, which runs on every HUD tick wherever the player happens to
-                // be standing, and a farewell that can arrive mid-walk is the stray-toast shape U30
-                // already removed from the proof. The reveal is the one moment the day is over.
-                // No anchor — like "eating her rule" above, this is a reflection, not a pointer.
-                if (Tutorial.ConsumeGraduationBeat(Adapter.CurrentState) is { } graduationBeat)
-                {
-                    Mentor.Show(MentorVoice.Speak(graduationBeat), rank: MentorVoiceRank.Act);
-                }
-
-                // Only the automatic Return-Ritual reveal speaks. Reopening the ledger from the tray
-                // re-reads the same night, and a narrator that recites on every re-read is the
-                // repetition that kills the whole feature.
-                if (_pendingLedgerVoice is { } trigger)
-                {
-                    // Rng.Inc is the campaign's identity everywhere flavor is picked (GossipSystem
-                    // passes exactly this as campaignId) — one notion of "which campaign", not two.
-                    //
-                    // U-T5-6 (register #159, second half): SpeakNarrator's own doc promises the screen
-                    // is the source of truth — Ledger.ShowFor already rendered above, BEFORE the
-                    // director had picked a line, so the text can only reach it here, after the fact.
-                    var narratorLine = Audio?.SpeakNarrator(
-                        trigger, Adapter.CurrentState.Rng.Inc, (ulong)_pendingLedgerDay,
-                        Math.Max(1, _pendingLedgerLosses));
-                    Ledger.SetNarratorLine(narratorLine);
-
-                    // U-audio-3: a hero's death gets its own quiet toll, distinct from the ordinary
-                    // day's Bell — see DeathNoticeCueFor's own doc. Fires alongside the narrator
-                    // line, at the same once-per-reveal moment, never on its own separate gate.
-                    if (DeathNoticeCueFor(trigger) is { } cue)
-                    {
-                        Audio?.Play(cue);
-                    }
-
-                    _pendingLedgerVoice = null;
-                }
+                RevealPendingLedger();
             }
         }
 
@@ -3616,6 +3532,19 @@ public partial class MainUi : Control
                 return;
             }
 
+            // Playtest finding (day 1): snuffing the lanterns and pressing on within the Return
+            // Ritual's few seconds moved the day forward first, and "Evening Ledger — Day 1" then
+            // opened on day 2, over the HUD, under the pointer of the next press. The night's
+            // ledger comes first: a press while its reveal is pending opens it now and does not
+            // move the day. The press after the ledger closes advances as usual.
+            if (LedgerDelayRemaining > 0)
+            {
+                RevealPendingLedger();
+                PlaytestLog.Note("press AdvancePhase while the day-end ledger was pending — revealed it instead");
+                UpdateClockLabel();
+                return;
+            }
+
             // U1 (KTD-A): while the conductor owns the rest of the span (Expedition/
             // Camp-with-nobody-parked/ExpeditionDeep), this SAME control renders "Hurry the day
             // along" (PhaseVocab.BellVerb) and does exactly that — skip to the next stop — instead
@@ -5441,6 +5370,99 @@ public partial class MainUi : Control
         {
             ReaskTutorial();
             GetViewport()?.SetInputAsHandled();
+        }
+    }
+
+    /// <summary>The Return Ritual's reveal: opens the day-end Ledger for <see cref="_pendingLedgerDay"/>
+    /// and speaks whatever lines ride on that one moment. Runs when the delay after the Evening tick
+    /// elapses, or straight away when the player rings the bell again before it has (see the advance
+    /// button's handler): the night's ledger is read before the next day moves on, never after.</summary>
+    private void RevealPendingLedger()
+    {
+        LedgerDelayRemaining = 0;
+        _showForecastOnLedgerClose = true; // U10: the auto-revealed day-end Ledger chains to the forecast
+        // U7 (loop-legibility plan, R10): the ledger's own one-line tutorial explainer,
+        // wired ONLY to the automatic Return-Ritual reveal — ConsumeLedgerTip returns
+        // non-null exactly once per campaign, so a manual reopen (OpenLedger tray button,
+        // OnLedgerVisibilityChanged's forecast chain) never re-asks for it. §11.13 amendment
+        // (U6): ConsumeFirstLossBlock rides the SAME automatic-reveal-only wiring — it
+        // returns non-null exactly once, on the night of the campaign's first HeroDied.
+        var lossBlock = Tutorial.ConsumeFirstLossBlock(Adapter.CurrentState);
+        Ledger.ShowFor(_pendingLedgerDay, Tutorial.ConsumeLedgerTip(), lossBlock);
+
+        // U31 (§11.14.14): Bryn's own voice for the loss act — fires the SAME tick
+        // ConsumeFirstLossBlock actually commits (never re-asked independently, since her
+        // line is the same once-ever fact, just a second surface for it), anchored at the
+        // Legends tray the same way TutorialAnchorArbiter's own LossRow source already is.
+        if (lossBlock is not null && Tutorial.LossVoiceLine(Adapter.CurrentState) is { } lossVoice)
+        {
+            Mentor.Show(
+                MentorVoice.Speak(lossVoice), rank: MentorVoiceRank.Act,
+                anchor: TutorialAnchor.ForHud("OpenLegends"));
+        }
+
+        // U30 (§11.14.14): the Proof act's own dormant voice — rides the SAME automatic-
+        // reveal-only wiring as ConsumeLedgerTip/ConsumeFirstLossBlock just above (all three
+        // facts land at the identical Evening-reveal moment). Bryn speaks at act rank,
+        // anchored into the ledger card she is naming: CurrentOpenSurfaceId() already reads
+        // "Ledger" here (Ledger.ShowFor just set Visible = true), so ProofBeatAnchor resolves
+        // straight to the card rather than the way-in.
+        if (Tutorial.ConsumeProofBeat(Adapter.CurrentState) is { } proofBeat)
+        {
+            Mentor.Show(
+                MentorVoice.Speak(proofBeat), rank: MentorVoiceRank.Act,
+                anchor: TutorialFlow.ProofBeatAnchor(CurrentOpenSurfaceId()));
+        }
+
+        // P2-ONBOARD-07 (§11.15): "eating her rule" — rides the SAME automatic-reveal-only
+        // wiring as the three acts above (all land at the identical Evening-reveal moment).
+        // No anchor of her own to point at (this is a reflection, not a pointer to press) —
+        // Act rank still earns her the pulse-priority slot the teaching lease grants Act-rank
+        // voices (TutorialAnchorArbiter's own doc), it simply has nowhere it wants to spend it.
+        if (Tutorial.ConsumeRuleRevisedBeat(Adapter.CurrentState) is { } ruleRevisedBeat)
+        {
+            Mentor.Show(MentorVoice.Speak(ruleRevisedBeat), rank: MentorVoiceRank.Act);
+        }
+
+        // U33 (§11.14.14, R24): her graduation goodbye — the last of her six arc lines, and
+        // the ONLY producer ActVoiceKind.Graduation has ever had (it was declared by U29 and
+        // left with none, so TutorialFlow.Complete fired silently and a quick-travel tooltip
+        // was her de facto last word). Rides the SAME automatic-reveal-only wiring as the
+        // four acts above it, deliberately: the course's own end is written by
+        // TutorialFlow.Advance, which runs on every HUD tick wherever the player happens to
+        // be standing, and a farewell that can arrive mid-walk is the stray-toast shape U30
+        // already removed from the proof. The reveal is the one moment the day is over.
+        // No anchor — like "eating her rule" above, this is a reflection, not a pointer.
+        if (Tutorial.ConsumeGraduationBeat(Adapter.CurrentState) is { } graduationBeat)
+        {
+            Mentor.Show(MentorVoice.Speak(graduationBeat), rank: MentorVoiceRank.Act);
+        }
+
+        // Only the automatic Return-Ritual reveal speaks. Reopening the ledger from the tray
+        // re-reads the same night, and a narrator that recites on every re-read is the
+        // repetition that kills the whole feature.
+        if (_pendingLedgerVoice is { } trigger)
+        {
+            // Rng.Inc is the campaign's identity everywhere flavor is picked (GossipSystem
+            // passes exactly this as campaignId) — one notion of "which campaign", not two.
+            //
+            // U-T5-6 (register #159, second half): SpeakNarrator's own doc promises the screen
+            // is the source of truth — Ledger.ShowFor already rendered above, BEFORE the
+            // director had picked a line, so the text can only reach it here, after the fact.
+            var narratorLine = Audio?.SpeakNarrator(
+                trigger, Adapter.CurrentState.Rng.Inc, (ulong)_pendingLedgerDay,
+                Math.Max(1, _pendingLedgerLosses));
+            Ledger.SetNarratorLine(narratorLine);
+
+            // U-audio-3: a hero's death gets its own quiet toll, distinct from the ordinary
+            // day's Bell — see DeathNoticeCueFor's own doc. Fires alongside the narrator
+            // line, at the same once-per-reveal moment, never on its own separate gate.
+            if (DeathNoticeCueFor(trigger) is { } cue)
+            {
+                Audio?.Play(cue);
+            }
+
+            _pendingLedgerVoice = null;
         }
     }
 
