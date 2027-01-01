@@ -61,6 +61,40 @@ public class MentorBannerObjectiveClearanceTests
         finally { banner.Free(); }
     }
 
+    /// <summary>Live replay, first forge entry with no drawer open: the objective card sat at
+    /// y 185..355 in the left column and the lesson was too tall to fit under it, so it kept its full
+    /// box and still covered the card's buttons. It now moves to the right of the card.</summary>
+    [TestCase]
+    public async System.Threading.Tasks.Task ALessonTooTallToFitUnderTheCard_MovesBesideIt_WhenNoDrawerIsOpen()
+    {
+        var objective = new Rect2(16f, 185f, 320f, 170f);
+        var tall = string.Join(" ", Enumerable.Repeat("Strike while the metal glows and watch the heat.", 8));
+        var banner = Built(tall);
+        var tree = (SceneTree)Engine.GetMainLoop();
+        try
+        {
+            tree.Root.AddChild(banner);
+            banner.Size = new Vector2(1152f, 648f);
+            for (var i = 0; i < 3; i++)
+            {
+                banner.PositionDock(null, reserveAboveBottom: 44f, drawerOpen: false, keepClearBelow: objective);
+                await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            }
+
+            var card = (Control)banner.FindChild("MentorBannerCard", recursive: true, owned: false)!;
+            var cardRect = card.GetGlobalRect();
+            AssertThat(648f - 16f - 44f - (objective.End.Y + 24f) < cardRect.Size.Y)
+                .OverrideFailureMessage($"Setup check: this lesson ({cardRect.Size.Y:0}px) fits under the card, so it does not test the fallback.")
+                .IsTrue();
+            AssertThat(cardRect.Intersects(objective))
+                .OverrideFailureMessage(
+                    $"The lesson card spans {cardRect}; the objective card is {objective}. It still covers "
+                    + "the More / Again / Skip buttons.")
+                .IsFalse();
+        }
+        finally { banner.Free(); }
+    }
+
     [TestCase]
     public void AnObjectiveCardOnTheRight_ChangesNothing()
     {
