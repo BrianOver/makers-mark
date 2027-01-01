@@ -250,7 +250,11 @@ public sealed partial class AlchemyBrewPuzzle : PanelContainer
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop; // an open overlay owns clicks (same idiom as ForgeMinigame)
 
+        // Pinned to the overlay, and the canvas floor lowered with it: see ForgeMinigame's own body
+        // comment. Unpinned, with a 340px canvas floor, this column was taller than the drawer on the
+        // 648px floor window and its button row was pushed off the bottom edge, out of a mouse's reach.
         var body = new VBoxContainer { Name = "AlchemyBrewBody" };
+        body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(body);
 
         _titleLabel = new Label { Name = "AlchemyBrewTitle" };
@@ -268,7 +272,7 @@ public sealed partial class AlchemyBrewPuzzle : PanelContainer
         // usual once this is actually in the tree.
         _canvas = new BrewCanvas
         {
-            Name = "BrewCanvas", CustomMinimumSize = new Vector2(0, 340), Size = new Vector2(600, 340),
+            Name = "BrewCanvas", CustomMinimumSize = new Vector2(0, ForgeMinigame.CanvasMinHeight), Size = new Vector2(600, 340),
         };
         _canvas.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _canvas.SizeFlagsVertical = SizeFlags.ExpandFill;

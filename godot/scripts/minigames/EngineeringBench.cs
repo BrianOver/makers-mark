@@ -386,7 +386,11 @@ public sealed partial class EngineeringBench : PanelContainer
         // (which override _GuiInput on the overlay itself), this bench's key handler lives on
         // BenchCanvas — so focusing the overlay would leave the keys just as dead as no focus at all.
 
+        // Pinned to the overlay, and the canvas floor lowered with it: see ForgeMinigame's own body
+        // comment. Unpinned, with a 340px canvas floor, this column was taller than the drawer on the
+        // 648px floor window and its button row was pushed off the bottom edge, out of a mouse's reach.
         var body = new VBoxContainer { Name = "EngineeringBenchBody" };
+        body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(body);
 
         _titleLabel = new Label { Name = "EngineeringBenchTitle" };
@@ -404,7 +408,7 @@ public sealed partial class EngineeringBench : PanelContainer
 
         // Fills the drawer's real footprint (matches DrawerHost.DrawerWidth) so hit-tests are
         // meaningful even on an unmounted node with no live container layout pass yet.
-        _canvas = new BenchCanvas { Name = "BenchCanvas", CustomMinimumSize = new Vector2(0, 340), Size = new Vector2(600, 340) };
+        _canvas = new BenchCanvas { Name = "BenchCanvas", CustomMinimumSize = new Vector2(0, ForgeMinigame.CanvasMinHeight), Size = new Vector2(600, 340) };
         _canvas.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _canvas.SizeFlagsVertical = SizeFlags.ExpandFill;
         UiKit.ClaimKeyboard(_canvas); // the canvas owns OnGuiInput's key cases, so the canvas needs focus

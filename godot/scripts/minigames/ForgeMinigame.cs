@@ -76,6 +76,10 @@ public sealed partial class ForgeMinigame : PanelContainer
     public const double SampleIntervalSeconds = 0.1;
     public const int MaxSamples = 256;
 
+    /// <summary>The least height the shaping canvas will accept. It expands past this whenever the
+    /// drawer has room; it must never be so tall that the button row below it leaves the window.</summary>
+    public const float CanvasMinHeight = 200f;
+
     public const int HeatDrainPermillePerSecond = 70;
     public const int BellowsRaisePermillePerSecond = 260;
 
@@ -872,7 +876,15 @@ public sealed partial class ForgeMinigame : PanelContainer
         // bare FocusMode assignment alone left the craft unplayable from the keyboard.
         UiKit.ClaimKeyboard(this);
 
+        // Pinned to the overlay's own rect. Left unanchored, this box sized itself to its CONTENT's
+        // minimum instead of to the room it has — and the canvas below used to ask for 340px, so on
+        // the 648px floor window the column was taller than the drawer and the Hammer, Bellows and
+        // Cancel buttons were pushed past the bottom edge: their rects sat at y=631..666 with only a
+        // sliver showing, and a real mouse click at their centre landed outside the window. The
+        // keyboard still worked, which is how every scripted playtest kept passing (they pressed by
+        // signal or by key). Found 2027-01-01 by a playtest that clicks for real.
         var body = new VBoxContainer { Name = "ForgeMinigameBody" };
+        body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(body);
 
         _titleLabel = new Label { Name = "ForgeMinigameTitle" };
@@ -882,7 +894,10 @@ public sealed partial class ForgeMinigame : PanelContainer
 
         // Fill the drawer: a short strip left most of the panel empty, which made the forge read as
         // a widget rather than a room.
-        _canvas = new AnvilMapCanvas { Name = "AnvilMapCanvas", CustomMinimumSize = new Vector2(0, 340) };
+        // A FLOOR, not the size: ExpandFill below gives the canvas every pixel the title, readout
+        // and button row do not need, so it still fills the drawer on a tall window. 340 was a floor
+        // the drawer could not pay at 648px (see the body's own comment above).
+        _canvas = new AnvilMapCanvas { Name = "AnvilMapCanvas", CustomMinimumSize = new Vector2(0, CanvasMinHeight) };
         _canvas.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _canvas.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddChild(_canvas);

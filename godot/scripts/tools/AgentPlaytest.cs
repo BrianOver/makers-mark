@@ -368,13 +368,15 @@ public sealed class AgentPlaytestBridge
         return command.Action?.Trim().ToLowerInvariant() switch
         {
             "press" => await ApplyPress(ui, command),
+            "click" => await ApplyClick(ui, command),
+            "probe" => await ApplyProbe(ui),
             "move" => await ApplyMove(ui, command),
             "key" => await ApplyKey(ui, command),
             "set" => await ApplySet(ui, command),
             "advance" => ApplyAdvance(ui),
             "wait" => await ApplyWait(command),
             "stop" => "stopped",
-            _ => $"refused: unknown action '{command.Action}' (expected press/move/key/set/wait/advance/stop)",
+            _ => $"refused: unknown action '{command.Action}' (expected press/click/probe/move/key/set/wait/advance/stop)",
         };
     }
 
@@ -409,6 +411,179 @@ public sealed class AgentPlaytestBridge
         await Settle(6);
         var goldAfter = ui.Adapter.CurrentState.Player.Gold;
         return $"pressed {command.Target} -> gold {goldBefore} -> {goldAfter}{guardNote}";
+    }
+
+    /// <summary>
+    /// A REAL mouse click: motion, button down, button up, pushed through the root viewport the way
+    /// the OS delivers them, so the engine's own hit-testing decides what receives it.
+    ///
+    /// <para><b>Why this exists beside <c>press</c>.</b> <see cref="ApplyPress"/> emits the button's
+    /// <c>Pressed</c> signal directly. That proves the handler works and says nothing about whether
+    /// a player can reach it: a button covered by another control, sitting under a full-rect
+    /// <c>MouseFilter.Stop</c> layer, or scrolled out of view "presses" fine by signal and is dead to
+    /// a mouse. The owner's 2027-01-01 verdict on automated playtests was exactly that — the things
+    /// that are broken are interacting, objects and clicking, and a harness that never clicks
+    /// cannot see any of them.</para>
+    ///
+    /// <para><see cref="AgentCommand.Target"/> is either a control name (clicked at its own centre,
+    /// and the outcome says whether ITS <c>Pressed</c> actually fired) or <c>"x,y"</c> in window
+    /// pixels (for world objects, which are not controls). Either way the outcome names whatever
+    /// control the pointer was really over, so a blocked click says what blocked it.</para>
+    /// </summary>
+    private async Task<string> ApplyClick(MainUi ui, AgentCommand command)
+    {
+        if (string.IsNullOrWhiteSpace(command.Target))
+        {
+            return "refused: click requires a target (a control name, or \"x,y\" in window pixels)";
+        }
+
+        var viewport = ui.GetViewport();
+        var goldBefore = ui.Adapter.CurrentState.Player.Gold;
+
+        var parts = command.Target.Split(',');
+        if (parts.Length == 2
+            && float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var px)
+            && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var py))
+        {
+            var at = new Vector2(px, py);
+            var over = await PushRealClick(viewport, at);
+            return $"clicked ({px:0},{py:0}) -> pointer was over {over} -> gold {goldBefore} -> {ui.Adapter.CurrentState.Player.Gold}";
+        }
+
+        var button = ScreenObservation.FindVisibleButtonByName(ui, command.Target);
+        if (button is null)
+        {
+            return $"refused: no visible control named '{command.Target}' — it is not on screen right now";
+        }
+
+        var rect = button.GetGlobalRect();
+        var centre = rect.GetCenter();
+        var visible = viewport.GetVisibleRect();
+        if (!visible.HasPoint(centre))
+        {
+            return $"CLICK FAILED: '{command.Target}' is at {rect} but the window is only {visible.Size} — its centre is off screen, a player cannot click it";
+        }
+
+        var fired = false;
+        void OnPressed() => fired = true;
+        button.Pressed += OnPressed;
+        string hovered;
+        try
+        {
+            hovered = await PushRealClick(viewport, centre);
+        }
+        finally
+        {
+            if (GodotObject.IsInstanceValid(button))
+            {
+                button.Pressed -= OnPressed;
+            }
+        }
+
+        var goldAfter = ui.Adapter.CurrentState.Player.Gold;
+        if (fired)
+        {
+            return $"clicked {command.Target} at ({centre.X:0},{centre.Y:0}) -> it pressed -> gold {goldBefore} -> {goldAfter}";
+        }
+
+        var why = button.Disabled ? "it is disabled" : $"the pointer was over {hovered} instead";
+        return $"CLICK FAILED: a real click at the centre of '{command.Target}' ({centre.X:0},{centre.Y:0}) did not press it — {why}";
+    }
+
+    /// <summary>Motion, down, up at <paramref name="at"/>, with a frame between each so hover state
+    /// and any physics picking (world objects inside the town's SubViewport) get to run. Returns a
+    /// short description of the control the pointer was over after the motion event.</summary>
+    private async Task<string> PushRealClick(Viewport viewport, Vector2 at)
+    {
+        viewport.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        await Settle(2);
+        var hovered = DescribeControl(viewport.GuiGetHoveredControl());
+        viewport.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at });
+        await Settle(1);
+        viewport.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = at, GlobalPosition = at });
+        await Settle(6);
+        return hovered;
+    }
+
+    private static string DescribeControl(Control? control)
+    {
+        if (control is null)
+        {
+            return "nothing (no control — the world, or empty space)";
+        }
+
+        var parent = control.GetParent();
+        return $"{control.GetType().Name} '{control.Name}' (in '{parent?.Name}')";
+    }
+
+    /// <summary>
+    /// Reachability census with NO side effects: for every visible, enabled button, move the real
+    /// pointer to its centre and ask the engine what it is hovering. A button the pointer cannot
+    /// hover is a button a player cannot click, however healthy its handler is. Nothing is pressed.
+    /// </summary>
+    private async Task<string> ApplyProbe(MainUi ui)
+    {
+        var viewport = ui.GetViewport();
+        var visible = viewport.GetVisibleRect();
+        var blocked = new List<string>();
+        var checkedCount = 0;
+        var scrolledAway = 0;
+        await Settle(12); // let any drawer slide or tab fade finish before measuring anything
+
+        foreach (var node in ScreenObservation.Descendants(ui))
+        {
+            if (node is not Button button || !button.IsVisibleInTree() || button.Disabled)
+            {
+                continue;
+            }
+
+            var rect = button.GetGlobalRect();
+            var centre = rect.GetCenter();
+
+            // A button scrolled out of its own ScrollContainer (or clipped by a ClipContents
+            // ancestor) is not broken — the player scrolls to it. Counted apart, never as blocked.
+            if (IsClippedAway(button, centre))
+            {
+                scrolledAway++;
+                continue;
+            }
+
+            checkedCount++;
+            if (!visible.HasPoint(centre))
+            {
+                blocked.Add($"{button.Name}: OFF SCREEN at ({centre.X:0},{centre.Y:0}), window {visible.Size.X:0}x{visible.Size.Y:0}");
+                continue;
+            }
+
+            viewport.PushInput(new InputEventMouseMotion { Position = centre, GlobalPosition = centre });
+            await Settle(2);
+            var hovered = viewport.GuiGetHoveredControl();
+            if (hovered is null || (hovered != button && !button.IsAncestorOf(hovered)))
+            {
+                blocked.Add($"{button.Name} at ({centre.X:0},{centre.Y:0}): pointer is over {DescribeControl(hovered)}");
+            }
+        }
+
+        var scrollNote = scrolledAway == 0 ? string.Empty : $" ({scrolledAway} more are scrolled out of view)";
+        return blocked.Count == 0
+            ? $"probe: all {checkedCount} on-screen enabled buttons are reachable by the mouse{scrollNote}"
+            : $"probe: {blocked.Count} of {checkedCount} on-screen enabled buttons are NOT reachable by the mouse{scrollNote} :: " + string.Join(" || ", blocked);
+    }
+
+    /// <summary>True when <paramref name="point"/> falls outside an ancestor that clips its
+    /// children — a <see cref="ScrollContainer"/> or anything with <c>ClipContents</c>.</summary>
+    private static bool IsClippedAway(Control control, Vector2 point)
+    {
+        for (var node = control.GetParent(); node is not null; node = node.GetParent())
+        {
+            if (node is Control ancestor && (ancestor is ScrollContainer || ancestor.ClipContents)
+                && !ancestor.GetGlobalRect().HasPoint(point))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -513,6 +688,20 @@ public sealed class AgentPlaytestBridge
             : $" | GUARD: {string.Join("; ", unexercised)} — this decision was never exercised (no 'set' before the press).";
     }
 
+    /// <summary>Waits PHYSICS frames, not drawn frames. Movement is MoveAndSlide in
+    /// <c>_PhysicsProcess</c>, which ticks on the wall clock (60 Hz) however fast frames are drawn.
+    /// This tool launches with vsync off, so a wait counted in drawn frames can be a few
+    /// milliseconds: measured 2027-01-01, "move left 30" moved the smith ONE pixel and read as
+    /// "the player cannot walk inside the forge". Counting physics frames makes N frames mean
+    /// N/60 of a second of real walking on any machine.</summary>
+    private async Task SettlePhysics(int frames)
+    {
+        for (var i = 0; i < frames; i++)
+        {
+            await _pump.ToSignal(_pump.GetTree(), SceneTree.SignalName.PhysicsFrame);
+        }
+    }
+
     private async Task<string> ApplyMove(MainUi ui, AgentCommand command)
     {
         var dir = ParseDirection(command.Dir);
@@ -534,9 +723,9 @@ public sealed class AgentPlaytestBridge
         // _inputEnabled BEFORE reading _directInput) does the real MoveAndSlide work — this is
         // exactly what a player holding a direction key exercises, never a position write.
         ui.Town.Player.SetDirectInput(dir.Value);
-        await Settle(frames);
+        await SettlePhysics(frames);
         ui.Town.Player.SetDirectInput(null);
-        await Settle(2); // let velocity settle to zero before the next observation
+        await SettlePhysics(2); // let velocity settle to zero before the next observation
 
         var after = ui.Town.Player.GlobalPosition;
         return $"moved {command.Dir} {frames}f -> pos ({after.X:0},{after.Y:0}) from ({before.X:0},{before.Y:0})";
