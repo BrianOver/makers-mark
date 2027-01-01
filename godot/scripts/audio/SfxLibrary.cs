@@ -249,6 +249,15 @@ public static class SfxLibrary
 
     private static string SamplePath(Cue cue) => $"{SampleDir}/{cue}.wav";
 
+    /// <summary>The SOURCE level a sample is normalised to. Every budget number is effective loudness,
+    /// after the cue's bus; only the HeldLoop bus attenuates (see <see cref="HeldLoopTargetDbfs"/>), so
+    /// a HeldLoop cue — today only <see cref="Cue.Bellows"/> — takes that bus back out, or it lands
+    /// 3 dB under its own band exactly as the synthesized bellows once did.</summary>
+    private static float SourceTargetDbfs(Cue cue) =>
+        MixBudget.CategoryFor(cue) == MixBudget.Category.HeldLoop
+            ? HeldLoopTargetDbfs
+            : MixBudget.Budgets[MixBudget.CategoryFor(cue)].TargetRmsDbfs;
+
     /// <summary>
     /// Loads a cue's committed sample and puts it through the SAME tail every synthesized cue
     /// gets: level to the cue's own <see cref="MixBudget"/> category target, de-click, pack. The
@@ -262,15 +271,6 @@ public static class SfxLibrary
     /// not what this reads: 16-bit mono PCM at <see cref="Synth.SampleRate"/>. A wrong-format file
     /// is reported once and ignored rather than played at the wrong pitch.</para>
     /// </summary>
-    /// <summary>The SOURCE level a sample is normalised to. Every budget number is effective loudness,
-    /// after the cue's bus; only the HeldLoop bus attenuates (see <see cref="HeldLoopTargetDbfs"/>), so
-    /// a HeldLoop cue — today only <see cref="Cue.Bellows"/> — takes that bus back out, or it lands
-    /// 3 dB under its own band exactly as the synthesized bellows once did.</summary>
-    private static float SourceTargetDbfs(Cue cue) =>
-        MixBudget.CategoryFor(cue) == MixBudget.Category.HeldLoop
-            ? HeldLoopTargetDbfs
-            : MixBudget.Budgets[MixBudget.CategoryFor(cue)].TargetRmsDbfs;
-
     private static AudioStreamWav? LoadSample(Cue cue)
     {
         var path = SamplePath(cue);
