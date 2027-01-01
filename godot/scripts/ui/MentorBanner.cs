@@ -142,6 +142,17 @@ public partial class MentorBanner : PanelContainer
     /// caller laying something out beside it) reads instead of re-deriving the width rule.</summary>
     public float DockRightEdge => _dock.OffsetRight;
 
+    /// <summary>The shortest the docked box may be squeezed to when its top is clamped to the
+    /// window — room for the portrait, a few lines and the Dismiss button.</summary>
+    private const float MinDockHeight = 240f;
+
+    /// <summary>The docked box's current top and bottom edges in this control's own space
+    /// (y grows downward from the window's top).</summary>
+    public float DockTopEdge => _dock.OffsetTop + Size.Y;
+
+    /// <inheritdoc cref="DockTopEdge"/>
+    public float DockBottomEdge => _dock.OffsetBottom + Size.Y;
+
     /// <summary>Extra clearance (px) kept between the docked box and whatever live rect it was moved
     /// to avoid — enough that the pulsing outline's own glow never touches the card.</summary>
     private const float AvoidGap = 24f;
@@ -322,6 +333,20 @@ public partial class MentorBanner : PanelContainer
                 bottomY = Mathf.Min(bottomY, rect.Position.Y - AvoidGap);
                 topY = bottomY - DockHeight;
             }
+        }
+
+        // The box is a fixed 500px tall and hangs from its bottom edge, so anything that lifts that
+        // edge lifts the top with it — and nothing stopped the top leaving the window. With the
+        // docket expanded the reserve is 316px: on the 648px floor window the box spanned
+        // y=-184..316, its centre at y=66, and CenterContainer centres the card on that — so any
+        // card taller than ~130px (portrait, text and button always are) was drawn off the top of
+        // the screen. The avoid-target push did the same for a target in the left column. Clamp the
+        // top to the window and let the box be shorter; if that leaves less than MinDockHeight, the
+        // bottom edge gives way instead, because a lesson the player cannot read is the worse fault.
+        if (topY < DockMargin)
+        {
+            topY = DockMargin;
+            bottomY = Mathf.Max(bottomY, topY + MinDockHeight);
         }
 
         _dock.OffsetLeft = DockMargin;

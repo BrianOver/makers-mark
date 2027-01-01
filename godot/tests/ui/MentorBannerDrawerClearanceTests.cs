@@ -77,5 +77,46 @@ public class MentorBannerDrawerClearanceTests
         }
         finally { banner.Free(); }
     }
+
+    /// <summary>Found by an outside review of the drawer fix, and older than it: the box hangs a
+    /// fixed 500px from its bottom edge, so with the docket expanded (a 316px reserve) its top sat
+    /// at y=-184 on the 648px floor window and the card, centred on the box, was drawn off the top
+    /// of the screen.</summary>
+    [TestCase]
+    public void WithTheDocketExpanded_TheBoxStaysInsideTheWindow()
+    {
+        var banner = Built(1152f);
+        try
+        {
+            banner.PositionDock(avoidPointerTarget: null, reserveAboveBottom: 316f, drawerOpen: true);
+
+            AssertThat(banner.DockTopEdge >= 0f)
+                .OverrideFailureMessage($"The mentor box's top edge is at y={banner.DockTopEdge:0} — above the window.")
+                .IsTrue();
+            AssertThat(banner.DockBottomEdge <= 648f)
+                .OverrideFailureMessage($"The mentor box's bottom edge is at y={banner.DockBottomEdge:0} — below the window.")
+                .IsTrue();
+            AssertThat(banner.DockBottomEdge - banner.DockTopEdge >= 240f)
+                .OverrideFailureMessage("The clamp squeezed the box too short to hold a lesson.")
+                .IsTrue();
+        }
+        finally { banner.Free(); }
+    }
+
+    /// <summary>Same root cause through the other door: a pulsing target high in the left column
+    /// pushes the box's bottom edge up to clear it, which used to carry the top off-screen.</summary>
+    [TestCase]
+    public void AvoidingATargetNearTheTop_TheBoxStaysInsideTheWindow()
+    {
+        var banner = Built(1152f);
+        try
+        {
+            banner.PositionDock(new Rect2(40f, 200f, 120f, 40f), reserveAboveBottom: 0f, drawerOpen: false);
+            AssertThat(banner.DockTopEdge >= 0f)
+                .OverrideFailureMessage($"The mentor box's top edge is at y={banner.DockTopEdge:0} — above the window.")
+                .IsTrue();
+        }
+        finally { banner.Free(); }
+    }
 }
 #endif
