@@ -1105,14 +1105,30 @@ public partial class ShopPanel : SimPanel
         /// <summary>Optional: what a plain left click on the zone does.</summary>
         public System.Action? Clicked;
 
+        private bool _pressedInside;
+
         public override void _GuiInput(InputEvent @event)
         {
-            if (Clicked is not null
-                && @event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+            if (Clicked is null || @event is not InputEventMouseButton { ButtonIndex: MouseButton.Left } button)
+            {
+                return;
+            }
+
+            if (button.Pressed)
+            {
+                _pressedInside = true;
+                return;
+            }
+
+            // A click is a press and a release both inside the slot; dragging out cancels it.
+            var inside = new Rect2(Vector2.Zero, Size).Grow(0.5f).HasPoint(button.Position);
+            if (_pressedInside && inside)
             {
                 Clicked();
                 AcceptEvent();
             }
+
+            _pressedInside = false;
         }
 
         public override bool _CanDropData(Vector2 atPosition, Variant data) =>

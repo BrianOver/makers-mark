@@ -147,12 +147,18 @@ public sealed partial class QuenchMinigame : PanelContainer
     /// nothing is scored. The forge panel points this at its own lesson card, which covers the
     /// whole drawer — without it the gauge ran (and the grade was lost) while a first-time player
     /// was still reading what the gauge is. Scripted callers of <see cref="Advance"/> are
-    /// unaffected; only the engine's own per-frame tick waits.</summary>
+    /// unaffected; only the engine's own per-frame tick waits.
+    ///
+    /// <para>The wait ends at the player's first input as well as when the card closes. A lesson
+    /// is a toast, never a gate (law), so play is never refused; but the clock must then run, or
+    /// input behind a frozen clock would be free (every strike at time zero).</para></summary>
     public System.Func<bool>? HoldClock { get; set; }
+
+    private bool _holdReleased;
 
     public override void _Process(double delta)
     {
-        if (HoldClock?.Invoke() == true)
+        if (!_holdReleased && HoldClock?.Invoke() == true)
         {
             return;
         }
@@ -167,6 +173,7 @@ public sealed partial class QuenchMinigame : PanelContainer
         Recipe recipe, string materialKey, ProfessionDefinition profession, ImmutableSortedSet<string> unlockedTalents,
         ForgeMinigame.ShapingResult handoff)
     {
+        _holdReleased = false; // a fresh craft waits on its own lesson again
         EnsureBuilt();
 
         RecipeId = recipe.RecipeId;
@@ -243,6 +250,8 @@ public sealed partial class QuenchMinigame : PanelContainer
         {
             return;
         }
+
+        _holdReleased = true; // the player has started playing: the clock no longer waits on a lesson
 
         RecordSample();
         Quenched?.Invoke();

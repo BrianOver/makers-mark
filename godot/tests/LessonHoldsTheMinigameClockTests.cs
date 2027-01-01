@@ -61,6 +61,42 @@ public class LessonHoldsTheMinigameClockTests
         }
     }
 
+    /// <summary>From review: holding only the clock left the inputs live, so strikes behind the
+    /// lesson all landed at time zero. A lesson never blocks play (law), so the first input is
+    /// accepted and starts the clock instead.</summary>
+    [TestCase]
+    public void TheFirstInput_IsAccepted_AndStartsTheClock_EvenWithTheLessonUp()
+    {
+        var forge = new ForgeMinigame { HoldClock = () => true };
+        try
+        {
+            forge.Configure(
+                ProfessionRegistry.AllRecipes[ScriptedSession.CraftRecipeId], ScriptedSession.CraftMaterial,
+                ProfessionRegistry.Blacksmith, ImmutableSortedSet<string>.Empty, day: 0);
+
+            forge.ForgeStrike();
+            AssertThat(forge.StrikesLanded)
+                .OverrideFailureMessage("A strike thrown while the lesson was up did not register; a lesson must never block play.")
+                .IsEqual(1);
+
+            var heatAfterStrike = forge.HeatYPermille;
+            for (var i = 0; i < 120; i++)
+            {
+                forge._Process(1.0 / 60.0);
+            }
+
+            AssertThat(forge.HeatYPermille < heatAfterStrike)
+                .OverrideFailureMessage(
+                    $"Heat stayed at {forge.HeatYPermille} for two seconds after a strike with the lesson still up. "
+                    + "Once the player starts playing the clock must run, or every later strike is free.")
+                .IsTrue();
+        }
+        finally
+        {
+            forge.Free();
+        }
+    }
+
     [TestCase]
     public void Forge_DoesNotCool_WhileTheLessonIsUp()
     {

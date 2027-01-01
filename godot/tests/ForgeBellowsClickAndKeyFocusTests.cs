@@ -84,6 +84,7 @@ public class ForgeBellowsClickAndKeyFocusTests
             host.GetParent().AddChild(outside);
             outside.GrabFocus();
             AssertThat(forge.HasFocus()).IsFalse();
+            outside.Visible = false; // "Got it" was pressed and its card went away
 
             forge._Input(new InputEventKey { PhysicalKeycode = Key.Shift, Keycode = Key.Shift, Pressed = true });
 
@@ -98,6 +99,56 @@ public class ForgeBellowsClickAndKeyFocusTests
         finally
         {
             outside.QueueFree();
+            host.QueueFree();
+        }
+    }
+
+    /// <summary>The reverse case, from review: a visible button the player tabbed to (a lesson's
+    /// "Got it") must keep its key. Taking focus here would swallow the Enter that dismisses the
+    /// lesson, and in the quench could plunge instead.</summary>
+    [TestCase]
+    public async Task AKeyPress_LeavesAVisibleFocusedButtonAlone()
+    {
+        var (host, forge) = await Mount();
+        var gotIt = new Button { Name = "GotIt", Text = "Got it" };
+        try
+        {
+            host.GetParent().AddChild(gotIt);
+            gotIt.GrabFocus();
+
+            forge._Input(new InputEventKey { PhysicalKeycode = Key.Space, Keycode = Key.Space, Pressed = true });
+
+            AssertThat(gotIt.HasFocus())
+                .OverrideFailureMessage("The forge minigame took the keyboard from a visible button the player had focused.")
+                .IsTrue();
+        }
+        finally
+        {
+            gotIt.QueueFree();
+            host.QueueFree();
+        }
+    }
+
+    /// <summary>From review: hold the key, click the button, let go of the key. The key coming up
+    /// must not end a pump the mouse started.</summary>
+    [TestCase]
+    public async Task ReleasingTheKey_DoesNotStopAPumpTheButtonStarted()
+    {
+        var (host, forge) = await Mount();
+        try
+        {
+            forge.BellowsButtonDown();
+            forge.BellowsButtonUp();
+            AssertThat(forge.IsPumping).IsTrue();
+
+            forge._GuiInput(new InputEventKey { PhysicalKeycode = Key.Shift, Keycode = Key.Shift, Pressed = false });
+
+            AssertThat(forge.IsPumping)
+                .OverrideFailureMessage("Letting go of the bellows key stopped a pump that a click on the button had started.")
+                .IsTrue();
+        }
+        finally
+        {
             host.QueueFree();
         }
     }

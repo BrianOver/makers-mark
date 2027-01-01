@@ -143,7 +143,8 @@ public static class UiKit
     /// from then on Shift and Space did nothing for the rest of the craft: focus sat on a button
     /// that no longer existed. A player cannot know to click the anvil to wake the keys up.</para>
     ///
-    /// <para>Leaves focus alone while a text field has it, so typing never gets hijacked.</para></summary>
+    /// <para>Leaves focus alone while any visible control has it, so a key never gets taken from a
+    /// text field or from a button the player tabbed to.</para></summary>
     public static void ReclaimKeyboardOnKey(Control overlay, InputEvent @event)
     {
         if (@event is not InputEventKey { Pressed: true, Echo: false }
@@ -153,7 +154,10 @@ public static class UiKit
             return;
         }
 
-        if (overlay.GetViewport()?.GuiGetFocusOwner() is LineEdit or TextEdit or SpinBox)
+        // Only when the keyboard is pointed at nothing a player can see: no focus owner, or one
+        // that has since been hidden (the dismissed lesson's button). A visible control that holds
+        // focus, such as a lesson's "Got it" reached with Tab, or a text field, keeps its key.
+        if (overlay.GetViewport()?.GuiGetFocusOwner() is { } owner && owner.IsVisibleInTree())
         {
             return;
         }

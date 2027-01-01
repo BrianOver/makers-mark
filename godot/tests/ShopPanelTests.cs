@@ -485,6 +485,32 @@ public class ShopPanelTests
         }
     }
 
+    /// <summary>From review: press inside a slot, drag off it, release — that is a cancelled click
+    /// and must not stock anything.</summary>
+    [TestCase]
+    public void PressingAnEmptyShelfSlot_ThenReleasingOutsideIt_StocksNothing()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            CraftDagger(ui);
+            var slot = Find<Control>(ui.Shop, "EmptyShelfSlot_0");
+            slot._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
+            slot._GuiInput(new InputEventMouseButton
+            {
+                ButtonIndex = MouseButton.Left, Pressed = false, Position = new Vector2(-40f, -40f),
+            });
+
+            AssertThat(ui.Adapter.AppliedThisPhase.OfType<StockAction>().Count())
+                .OverrideFailureMessage("Releasing the mouse outside the shelf slot still stocked a craft.")
+                .IsEqual(0);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     [TestCase]
     public void DragShelvedItemOffTheShelf_QueuesTheIdenticalUnstockAction_TheUnstockButtonWouldProduce()
     {

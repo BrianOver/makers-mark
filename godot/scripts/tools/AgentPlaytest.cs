@@ -755,12 +755,13 @@ public sealed class AgentPlaytestBridge
             return "refused: scroll needs target \"x,y\" (where the pointer is) and frames (notches, negative = up)";
         }
 
-        var notches = command.Frames is { } f && f != 0 ? f : 3;
+        var notches = Math.Clamp(command.Frames is { } f && f != 0 ? f : 3, -300, 300);
         var at = new Vector2(x, y);
         var viewport = ui.GetViewport();
         viewport.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
         await Settle(2);
-        var over = viewport.GuiGetHoveredControl();
+        var hoveredNow = viewport.GuiGetHoveredControl();
+        var overName = hoveredNow is null ? "nothing" : hoveredNow.Name.ToString(); // read now: it may be freed by the scroll
         var wheel = notches > 0 ? MouseButton.WheelDown : MouseButton.WheelUp;
         for (var i = 0; i < System.Math.Abs(notches); i++)
         {
@@ -770,7 +771,7 @@ public sealed class AgentPlaytestBridge
         }
 
         await Settle(6);
-        return $"scrolled {notches} notch(es) at ({x:0},{y:0}), pointer over {(over is null ? "nothing" : over.Name.ToString())}";
+        return $"scrolled {notches} notch(es) at ({x:0},{y:0}), pointer over {overName}";
     }
 
     /// <summary>

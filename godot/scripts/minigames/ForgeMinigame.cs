@@ -410,12 +410,18 @@ public sealed partial class ForgeMinigame : PanelContainer
     /// nothing is scored. The forge panel points this at its own lesson card, which covers the
     /// whole drawer — without it the gauge ran (and the grade was lost) while a first-time player
     /// was still reading what the gauge is. Scripted callers of <see cref="Advance"/> are
-    /// unaffected; only the engine's own per-frame tick waits.</summary>
+    /// unaffected; only the engine's own per-frame tick waits.
+    ///
+    /// <para>The wait ends at the player's first input as well as when the card closes. A lesson
+    /// is a toast, never a gate (law), so play is never refused; but the clock must then run, or
+    /// input behind a frozen clock would be free (every strike at time zero).</para></summary>
     public System.Func<bool>? HoldClock { get; set; }
+
+    private bool _holdReleased;
 
     public override void _Process(double delta)
     {
-        if (HoldClock?.Invoke() == true)
+        if (!_holdReleased && HoldClock?.Invoke() == true)
         {
             return;
         }
@@ -435,6 +441,7 @@ public sealed partial class ForgeMinigame : PanelContainer
         Recipe recipe, string materialKey, ProfessionDefinition profession, ImmutableSortedSet<string> unlockedTalents, int day,
         int demonstratedAccuracyPermille = 0)
     {
+        _holdReleased = false; // a fresh craft waits on its own lesson again
         EnsureBuilt();
 
         RecipeId = recipe.RecipeId;
@@ -534,6 +541,8 @@ public sealed partial class ForgeMinigame : PanelContainer
             return;
         }
 
+        _holdReleased = true; // the player has started playing: the clock no longer waits on a lesson
+
         if (IsPumping)
         {
             BellowsStop();
@@ -575,6 +584,8 @@ public sealed partial class ForgeMinigame : PanelContainer
             return;
         }
 
+        _holdReleased = true; // the player has started playing: the clock no longer waits on a lesson
+
         IsPumping = true;
         BellowsPumped?.Invoke();
         RepaintUi();
@@ -599,6 +610,7 @@ public sealed partial class ForgeMinigame : PanelContainer
         _bellowsPressedAtMsec = Time.GetTicksMsec();
         _bellowsGesture = BellowsGesture.AwaitingRelease;
         BellowsStart();
+        _bellowsStartedByButton = IsPumping; // set after BellowsStart, which may refuse
     }
 
     /// <summary>The on-screen Bellows button coming up — see <see cref="BellowsButtonDown"/>.</summary>
@@ -622,6 +634,11 @@ public sealed partial class ForgeMinigame : PanelContainer
 
     private bool _bellowsButtonSwallowUp;
 
+    /// <summary>True while the running pump was started from the on-screen button. The key's own
+    /// release must not end a gesture the mouse began (hold Shift, click Bellows, let go of Shift
+    /// used to undo the click). Cleared by <see cref="BellowsStop"/>.</summary>
+    private bool _bellowsStartedByButton;
+
     /// <summary>Release the bellows. The single owner of clearing <see cref="_bellowsGesture"/> back
     /// to <see cref="BellowsGesture.Idle"/> — every stop, from whichever input, goes through here.
     /// Before this, the mouse bellows button's <c>ButtonUp</c> called this method directly without
@@ -633,6 +650,7 @@ public sealed partial class ForgeMinigame : PanelContainer
     {
         IsPumping = false;
         _bellowsGesture = BellowsGesture.Idle;
+        _bellowsStartedByButton = false;
         RepaintUi();
     }
 
@@ -647,6 +665,8 @@ public sealed partial class ForgeMinigame : PanelContainer
         {
             return;
         }
+
+        _holdReleased = true; // the player has started playing: the clock no longer waits on a lesson
 
         // The heat-clamp guard belongs here too, and its absence is what CI caught: a fully-shaped
         // billet still unwound 571 -> 531 across ninety seconds of pumping at full heat, because
@@ -776,6 +796,11 @@ public sealed partial class ForgeMinigame : PanelContainer
 
         if (@event.IsActionReleased("bellows"))
         {
+            if (_bellowsStartedByButton)
+            {
+                return; // the mouse owns this pump; a key coming up does not end it
+            }
+
             if (_bellowsGesture != BellowsGesture.AwaitingRelease)
             {
                 BellowsStop(); // plain hold (IsProcessing() was false at press time) — stop as always
