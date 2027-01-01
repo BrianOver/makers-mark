@@ -98,6 +98,51 @@ public class WorldInput2DNoTargetInteractTests
     }
 
     /// <summary>
+    /// Playtest finding: "Too far from the Shop — move closer." stayed on screen after the player
+    /// walked up and entered the Shop, because the toast ran its full four seconds regardless. The
+    /// hint is only true while the player is out of reach, so reaching a building takes it down.
+    /// </summary>
+    [TestCase]
+    public async Task DistanceHint_IsTakenDown_WhenThePlayerThenEntersABuilding()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            await SettleLayout(ui);
+            var spawn = ui.Town.Player.GlobalPosition;
+            var bridge = new AgentPlaytestBridge(ui);
+
+            ui.Town.Player.GlobalPosition = new Vector2(-2000f, -2000f);
+            await PumpWorldFrames(ui, 4);
+            await bridge.Apply(ui, new AgentCommand("key", "interact", Why: "pilot: pressing E with nothing nearby"));
+
+            AssertThat(ui.VisibleToastText)
+                .OverrideFailureMessage($"Setup check: the distance hint never showed. Toast: '{ui.VisibleToastText}'.")
+                .Contains("move closer");
+
+            ui.Town.Player.GlobalPosition = spawn; // the forge doorstep, InRange at spawn
+            await PumpWorldFrames(ui, 4);
+            await bridge.Apply(ui, new AgentCommand("key", "interact", Why: "pilot: entering Forge"));
+
+            var player = new HumanPlayer(ui);
+            var entered = await player.WaitUntil(() => ui.Drawer.IsOpen || ui.Town.InteriorActive);
+            AssertThat(entered)
+                .OverrideFailureMessage("Setup check: the in-range press at spawn entered nothing.")
+                .IsTrue();
+
+            AssertThat(ui.VisibleToastText.Contains("move closer", StringComparison.OrdinalIgnoreCase))
+                .OverrideFailureMessage(
+                    $"The 'move closer' hint is still on screen after the player entered the forge: " +
+                    $"'{ui.VisibleToastText}'. It stopped being true the moment they arrived.")
+                .IsFalse();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>
     /// The regression risk: an in-range press must keep behaving exactly as before — same shape as
     /// <c>AgentPlaytestBridgeTests.KeyInteract_AtForgeDoorAtSpawn_EntersTheForge</c> (the forge is 8px
     /// away and InRange at spawn), plus the one new assertion that matters here — the no-target path

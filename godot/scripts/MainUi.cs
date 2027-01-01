@@ -3240,9 +3240,13 @@ public partial class MainUi : Control
     /// cref="ItemSold"/> events, never a value this method invents. Null (no tail part at all) only
     /// when nobody marched this tick — <see cref="DepartureOmen"/> already covers that silence.</para>
     /// </summary>
-    private string? SendOffSaleBeat(GameState state)
+    private string? SendOffSaleBeat(GameState state) => SendOffSaleBeatFor(state, Adapter.LastEvents);
+
+    /// <summary>Pure core of <see cref="SendOffSaleBeat"/>: the roster comes from the departure
+    /// tick's own <paramref name="lastEvents"/>, the purchases from the whole day's event log.</summary>
+    public static string? SendOffSaleBeatFor(GameState state, IEnumerable<GameEvent> lastEvents)
     {
-        var roster = Adapter.LastEvents.OfType<PartiesFormed>().LastOrDefault()?.Parties
+        var roster = lastEvents.OfType<PartiesFormed>().LastOrDefault()?.Parties
             .SelectMany(party => party.Roster)
             .ToImmutableHashSet();
         if (roster is null || roster.Count == 0)
@@ -3250,8 +3254,22 @@ public partial class MainUi : Control
             return null; // nobody marched this tick — DepartureOmen already says so
         }
 
-        var boughtFromShelf = Adapter.LastEvents.OfType<ItemSold>()
-            .Where(sale => sale.FromPlayerShop && roster.Contains(sale.Buyer))
+        // Everything a marching hero bought from the player TODAY, not only in the departure tick.
+        // Real-click playtest, 2027-01-01: Torvald bought the Buckler at the counter for 7g that
+        // morning (gold 92 -> 99), and the send-off still said "nobody marching today bought
+        // anything off your shelf" — a counter sale lands on its own earlier tick, as
+        // CounterSaleClosed rather than ItemSold, so reading LastEvents alone never saw it.
+        var boughtFromShelf = state.EventLog
+            .Where(e => e.Day == state.Day)
+            .Select(e => e switch
+            {
+                ItemSold { FromPlayerShop: true } sale => (Buyer: sale.Buyer, Item: sale.Item, Price: sale.Price),
+                CounterSaleClosed deal => (Buyer: deal.Hero, Item: deal.Item, Price: deal.Price),
+                _ => ((HeroId Buyer, ItemId Item, int Price)?)null,
+            })
+            .OfType<(HeroId Buyer, ItemId Item, int Price)>()
+            .Where(sale => roster.Contains(sale.Buyer))
+            .DistinctBy(sale => sale.Item)
             .ToImmutableList();
 
         if (boughtFromShelf.Count == 0)
@@ -3429,6 +3447,34 @@ public partial class MainUi : Control
             TutorialAnchorKind.Station => Town.FindStation(anchor.Key!, anchor.StationId!).GlobalPosition,
             _ => null,
         };
+
+    /// <summary>The "Too far from the X — move closer." line currently on the toast banner, or null.
+    /// Kept so the hint can be taken down the moment the player actually reaches a station: it is
+    /// only true while they stand out of reach, and leaving it up for its full four seconds after
+    /// they have walked into the Shop tells them something that is no longer so.</summary>
+    private string? _distanceHint;
+
+    /// <summary>Shows a no-target "interact" press's distance hint (<see cref="Town2d.WorldInput2D.NoTargetInteract"/>).</summary>
+    private void ShowDistanceHint(string message)
+    {
+        ShowBellToast(message);
+        _distanceHint = message;
+    }
+
+    /// <summary>Takes a still-showing distance hint down once the player has reached a building or
+    /// station. Any other toast that has since replaced it is left alone.</summary>
+    private void ClearStaleDistanceHint()
+    {
+        if (_distanceHint is not null && _toastBanner.Visible && _toast.Text == _distanceHint)
+        {
+            ClearToast();
+        }
+
+        _distanceHint = null;
+    }
+
+    /// <summary>Test seam: the text the toast banner shows right now, empty when it is hidden.</summary>
+    public string VisibleToastText => _toastBanner.Visible ? _toast.Text : string.Empty;
 
     /// <summary>U5: a transient bell-action notice (reuses the rejection-toast banner).</summary>
     private void ShowBellToast(string message)
@@ -4033,7 +4079,7 @@ public partial class MainUi : Control
         // to produce nothing at all — no sound, no prompt, no screen change (verified-good playtest
         // log, seven of these in one 700-turn run). Reuses the same rejection-toast banner every other
         // transient one-liner in this class shows, exactly like OnStationActivated's flavor toast above.
-        Town.NoTargetInteract += ShowBellToast;
+        Town.NoTargetInteract += ShowDistanceHint;
         // U4: replaces the deleted InteriorStage.Exited wiring — fires on EITHER room-exit path
         // (Esc or the door), re-syncing the engaged latch/deferred focus beat the same way every
         // other modal-close path already does (see Town2D.InteriorExited's own doc).
@@ -5012,6 +5058,7 @@ public partial class MainUi : Control
     /// </summary>
     private void OnTownBuildingClicked(string building)
     {
+        ClearStaleDistanceHint();
         var venueKey = building switch
         {
             "forge" or "Forge" => "forge",
@@ -5182,6 +5229,7 @@ public partial class MainUi : Control
     /// </summary>
     private void OnStationActivated(InteriorLayout2D.StationSpec station)
     {
+        ClearStaleDistanceHint();
         // R14.5 (Wave A substrate, §11.14.4): Bryn's own station toasts her LIVE voice — whatever
         // the apprenticeship is teaching right now, in her own words — rather than the fixed
         // MentorVoice.Greeting every other flavor station's static FlavorLine would otherwise show.

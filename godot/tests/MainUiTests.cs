@@ -1146,7 +1146,9 @@ public class MainUiTests
         // resolves IMMEDIATELY (ActionTiming) — the feedback says it happened, not that it is
         // still waiting on the Evening bell.
         Press(ui.Forge, $"Craft_{ScriptedSession.CraftRecipeId}");
-        AssertThat(RenderedText(ui.Forge)).Contains($"Crafted {ScriptedSession.CraftRecipeId}");
+        // The feedback names the recipe as a player reads it ("Crafted a dagger"), not by its id.
+        var recipeName = GameSim.Professions.ProfessionRegistry.AllRecipes[ScriptedSession.CraftRecipeId].Name.ToLowerInvariant();
+        AssertThat(RenderedText(ui.Forge)).Contains($"Crafted a {recipeName}");
 
         ui.Adapter.AdvancePhase(); // day 2 Evening: buys then craft apply in order
         ui.Ledger.CloseModal();    // day-2 reveal is timer-gated (U12); close if a frame opened it
