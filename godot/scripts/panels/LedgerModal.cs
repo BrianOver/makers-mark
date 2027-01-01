@@ -390,6 +390,7 @@ public partial class LedgerModal : SimPanel
 
         // U-T5: a fresh wrapping grid every render — see _cardGrid's own doc for why cards/tip/
         // first-loss-block live here while THE RETELLING stays a direct _cards child added below.
+        _cardColumnWidth = ColumnWidthFor(cards.Count);
         _cardGrid = new HFlowContainer { Name = "LedgerCardGrid" };
         _cards!.AddChild(_cardGrid);
 
@@ -462,7 +463,7 @@ public partial class LedgerModal : SimPanel
                 // only renders on the campaign's first death, so no fixture caught it collapsing;
                 // it would have arrived as a ransom note on the single most important night the
                 // game has.
-                lossLabel.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+                lossLabel.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
                 lossLabel.AddThemeColorOverride("font_color", GameTheme.WarnColor);
             }
         }
@@ -825,7 +826,7 @@ public partial class LedgerModal : SimPanel
             var name = memorial?.HeroName ?? HeroNameOf(state, died.Hero);
 
             var wrap = Card($"WakeLead_{died.Hero.Value}");
-            wrap.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+            wrap.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
             wrap.AddThemeStyleboxOverride("panel", CardAccentStyle(survived: false));
             var body = new VBoxContainer();
             wrap.AddChild(body);
@@ -911,7 +912,7 @@ public partial class LedgerModal : SimPanel
         {
             var line = AddLabel(_cardGrid!, text);
             line.Name = "FollowedItemNightLine";
-            line.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+            line.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
             line.AddThemeColorOverride("font_color", GameTheme.AccentColor);
         }
     }
@@ -925,7 +926,7 @@ public partial class LedgerModal : SimPanel
 
         var line = AddLabel(_cardGrid!, _narratorLine);
         line.Name = "LedgerNarratorLine";
-        line.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+        line.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
         line.AddThemeColorOverride("font_color", GameTheme.AccentColor);
     }
 
@@ -991,7 +992,7 @@ public partial class LedgerModal : SimPanel
             line.Name = $"GateHeldStreakLine_{result.VenueId}";
             // Same width floor as every other loose label in this HFlowContainer grid (AddNarratorLine's
             // own note explains why an autowrapping Label needs it here).
-            line.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+            line.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
             line.AddThemeColorOverride("font_color", GameTheme.WarnColor);
         }
     }
@@ -1016,7 +1017,7 @@ public partial class LedgerModal : SimPanel
             line.Name = $"RivalSaleLine_{match.Buyer.Value}_{match.RivalItem.Value}";
             // Same width floor as every other loose label in this HFlowContainer grid (AddNarratorLine's
             // own note explains why an autowrapping Label needs it here).
-            line.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+            line.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
             line.AddThemeColorOverride("font_color", GameTheme.WarnColor);
         }
     }
@@ -1039,7 +1040,7 @@ public partial class LedgerModal : SimPanel
 
             var line = AddLabel(_cardGrid!, text);
             line.Name = $"EarmarkSaleLine_{sale.Hero.Value}_{sale.Item.Value}";
-            line.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+            line.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
             line.AddThemeColorOverride("font_color", GameTheme.HeaderColor);
         }
 
@@ -1051,7 +1052,7 @@ public partial class LedgerModal : SimPanel
 
             var line = AddLabel(_cardGrid!, text);
             line.Name = $"EarmarkWaitLine_{waiting.Item.Value}_{waiting.Hero.Value}";
-            line.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+            line.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
             line.AddThemeColorOverride("font_color", GameTheme.HeaderColor);
         }
 
@@ -1077,7 +1078,7 @@ public partial class LedgerModal : SimPanel
 
             var line = AddLabel(_cardGrid!, text);
             line.Name = $"EarmarkReleasedLine_{released.Item.Value}_{released.Hero.Value}";
-            line.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+            line.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
             line.AddThemeColorOverride("font_color", GameTheme.WarnColor);
         }
     }
@@ -1125,7 +1126,7 @@ public partial class LedgerModal : SimPanel
                 .FirstOrDefault(sd => report.Party.Contains(sd.To));
 
             var wrap = Card($"CampReceipt_{report.Party[0].Value}_{report.CampedBelowFloor}");
-            wrap.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+            wrap.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
             var body = new VBoxContainer();
             wrap.AddChild(body);
 
@@ -1180,7 +1181,7 @@ public partial class LedgerModal : SimPanel
         // width is its narrowest word — so a loose Label dropped straight into the grid collapses to
         // one character per line. BuildReturnCard guards the cards; this and the first-loss block are
         // the two labels that go in beside them, and they need the floor just as much.
-        tip.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+        tip.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
         tip.AddThemeColorOverride("font_color", GameTheme.HeaderColor);
     }
 
@@ -1219,7 +1220,7 @@ public partial class LedgerModal : SimPanel
         // the card would shrink toward its narrowest wrapped word (the same 1-char-per-line R7
         // collapse LayoutTests already hunts), so this is the width floor that makes the grid read
         // as readable tiles instead of a jumble of ransom-note columns.
-        wrap.CustomMinimumSize = new Vector2(CardGridColumnWidth, 0);
+        wrap.CustomMinimumSize = new Vector2(_cardColumnWidth, 0);
         wrap.AddThemeStyleboxOverride("panel", CardAccentStyle(card.Survived));
         var body = new VBoxContainer();
         wrap.AddChild(body);
@@ -1617,6 +1618,29 @@ public partial class LedgerModal : SimPanel
     /// scroll-forever column, satisfying this unit's "at least 3 at the design floor, all 6 with
     /// no scrolling at 1080p" target.</summary>
     private const float CardGridColumnWidth = 300f;
+
+    /// <summary>Column width for a night with ONE return — most of the fitted card at the design
+    /// floor (1152×648). With the fixed 300px column a single hero's whole night sat in a narrow
+    /// strip down the left of a window that was two-thirds empty, wrapped to four words a line:
+    /// the modal had been made big and its one card had not.</summary>
+    private const float SingleCardColumnWidth = 640f;
+
+    /// <summary>Column width for a night with TWO returns — both side by side at the design floor.</summary>
+    private const float PairCardColumnWidth = 460f;
+
+    /// <summary>The column width THIS render uses: wide when there are one or two returns to show,
+    /// the compact <see cref="CardGridColumnWidth"/> once three or more have to share a row. Set
+    /// once per render, before anything is added to the grid, so every card and loose line in one
+    /// night agrees on it.</summary>
+    private float _cardColumnWidth = CardGridColumnWidth;
+
+    /// <summary>Pure width rule, public so a test can pin it without rendering a night.</summary>
+    public static float ColumnWidthFor(int returnCount) => returnCount switch
+    {
+        <= 1 => SingleCardColumnWidth,
+        2 => PairCardColumnWidth,
+        _ => CardGridColumnWidth,
+    };
 
     /// <summary>Left-border accent width (px) marking survivor vs death (below).</summary>
     private const int CardAccentBorderWidth = 4;
