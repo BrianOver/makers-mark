@@ -3446,6 +3446,34 @@ public partial class MainUi : Control
             _ => null,
         };
 
+    /// <summary>The "Too far from the X — move closer." line currently on the toast banner, or null.
+    /// Kept so the hint can be taken down the moment the player actually reaches a station: it is
+    /// only true while they stand out of reach, and leaving it up for its full four seconds after
+    /// they have walked into the Shop tells them something that is no longer so.</summary>
+    private string? _distanceHint;
+
+    /// <summary>Shows a no-target "interact" press's distance hint (<see cref="Town2d.WorldInput2D.NoTargetInteract"/>).</summary>
+    private void ShowDistanceHint(string message)
+    {
+        ShowBellToast(message);
+        _distanceHint = message;
+    }
+
+    /// <summary>Takes a still-showing distance hint down once the player has reached a building or
+    /// station. Any other toast that has since replaced it is left alone.</summary>
+    private void ClearStaleDistanceHint()
+    {
+        if (_distanceHint is not null && _toastBanner.Visible && _toast.Text == _distanceHint)
+        {
+            ClearToast();
+        }
+
+        _distanceHint = null;
+    }
+
+    /// <summary>Test seam: the text the toast banner shows right now, empty when it is hidden.</summary>
+    public string VisibleToastText => _toastBanner.Visible ? _toast.Text : string.Empty;
+
     /// <summary>U5: a transient bell-action notice (reuses the rejection-toast banner).</summary>
     private void ShowBellToast(string message)
     {
@@ -4049,7 +4077,7 @@ public partial class MainUi : Control
         // to produce nothing at all — no sound, no prompt, no screen change (verified-good playtest
         // log, seven of these in one 700-turn run). Reuses the same rejection-toast banner every other
         // transient one-liner in this class shows, exactly like OnStationActivated's flavor toast above.
-        Town.NoTargetInteract += ShowBellToast;
+        Town.NoTargetInteract += ShowDistanceHint;
         // U4: replaces the deleted InteriorStage.Exited wiring — fires on EITHER room-exit path
         // (Esc or the door), re-syncing the engaged latch/deferred focus beat the same way every
         // other modal-close path already does (see Town2D.InteriorExited's own doc).
@@ -5028,6 +5056,7 @@ public partial class MainUi : Control
     /// </summary>
     private void OnTownBuildingClicked(string building)
     {
+        ClearStaleDistanceHint();
         var venueKey = building switch
         {
             "forge" or "Forge" => "forge",
@@ -5198,6 +5227,7 @@ public partial class MainUi : Control
     /// </summary>
     private void OnStationActivated(InteriorLayout2D.StationSpec station)
     {
+        ClearStaleDistanceHint();
         // R14.5 (Wave A substrate, §11.14.4): Bryn's own station toasts her LIVE voice — whatever
         // the apprenticeship is teaching right now, in her own words — rather than the fixed
         // MentorVoice.Greeting every other flavor station's static FlavorLine would otherwise show.
