@@ -226,16 +226,72 @@ public static class SfxLibrary
 
     private static readonly Dictionary<Cue, AudioStreamWav> Cache = new();
 
-    /// <summary>The stream for <paramref name="cue"/>, synthesized on first request.</summary>
+    /// <summary>The stream for <paramref name="cue"/>, built on first request: a committed sample
+    /// when one exists (<see cref="LoadSample"/>), otherwise the synthesized recipe.</summary>
     public static AudioStreamWav Get(Cue cue)
     {
         if (!Cache.TryGetValue(cue, out var stream))
         {
-            stream = Build(cue);
+            stream = LoadSample(cue) ?? Build(cue);
             Cache[cue] = stream;
         }
 
         return stream;
+    }
+
+    /// <summary>Folder of committed one-shot samples, one file per cue, named for the enum member
+    /// (<c>HammerOnBeat.wav</c>). A cue with no file keeps its synthesized recipe.</summary>
+    public const string SampleDir = "res://assets/audio/sfx";
+
+    /// <summary>Whether <paramref name="cue"/> plays a committed sample rather than its synth
+    /// recipe. Public so tests can tell the two populations apart without guessing.</summary>
+    public static bool HasSample(Cue cue) => ResourceLoader.Exists(SamplePath(cue));
+
+    private static string SamplePath(Cue cue) => $"{SampleDir}/{cue}.wav";
+
+    /// <summary>
+    /// Loads a cue's committed sample and puts it through the SAME tail every synthesized cue
+    /// gets: level to the cue's own <see cref="MixBudget"/> category target, de-click, pack. The
+    /// owner's verdict on the synthesized set was that the sounds were bad, and no amount of
+    /// retuning partials makes a sine stack sound like a hammer on iron — so the sound now comes
+    /// from a recording-style sample and only the LEVEL stays this file's business. Levelling here
+    /// rather than trusting the file means a sample can never ship louder than its category, which
+    /// is the whole lesson of the mix budget.
+    ///
+    /// <para>Returns null (and the caller synthesizes) when there is no file, or when the file is
+    /// not what this reads: 16-bit mono PCM at <see cref="Synth.SampleRate"/>. A wrong-format file
+    /// is reported once and ignored rather than played at the wrong pitch.</para>
+    /// </summary>
+    private static AudioStreamWav? LoadSample(Cue cue)
+    {
+        var path = SamplePath(cue);
+        if (!ResourceLoader.Exists(path))
+        {
+            return null;
+        }
+
+        var wav = GD.Load<AudioStreamWav>(path);
+        if (wav is null
+            || wav.Format != AudioStreamWav.FormatEnum.Format16Bits
+            || wav.Stereo
+            || wav.MixRate != Synth.SampleRate)
+        {
+            GD.PushWarning(
+                $"[SfxLibrary] '{path}' is not 16-bit mono PCM at {Synth.SampleRate} Hz — ignoring it and "
+                + $"synthesizing {cue} instead. Re-encode it and set compress/mode=0 in its .import.");
+            return null;
+        }
+
+        var data = wav.Data;
+        var buffer = new float[data.Length / 2];
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            buffer[i] = (short)(data[i * 2] | (data[i * 2 + 1] << 8)) / (float)short.MaxValue;
+        }
+
+        Synth.NormaliseRms(buffer, MixBudget.Budgets[MixBudget.CategoryFor(cue)].TargetRmsDbfs);
+        Synth.DeClick(buffer);
+        return Synth.ToStream(buffer);
     }
 
     private static AudioStreamWav Build(Cue cue) => cue switch
