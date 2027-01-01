@@ -54,7 +54,7 @@ public sealed partial class QuenchMinigame : PanelContainer
     public const double QuenchDurationSeconds = 4.0;
 
     /// <summary>Heat falls far faster here than Act 1's ambient drain (<see
-    /// cref="ForgeMinigame.HeatDrainPermillePerSecond"/>, 70/s) — this act has no bellows to fight
+    /// cref="ForgeMinigame.HeatDrainPermillePerSecond"/>, 50/s) — this act has no bellows to fight
     /// it, and the whole point is a SHORT, decisive cool-down into the trough rather than a long wait.</summary>
     public const int QuenchHeatDrainPermillePerSecond = 180;
 
