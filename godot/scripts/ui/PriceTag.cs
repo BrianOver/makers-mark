@@ -55,7 +55,10 @@ public partial class PriceTag : Control, IHarnessValueControl
     {
         CustomMinimumSize = new Vector2(58f, 34f);
         FocusMode = FocusModeEnum.All;
-        MouseFilter = MouseFilterEnum.Stop;
+        // Pass, not Stop: a wheel turn this control does not take (it only takes one while it has
+        // focus, see _GuiInput) must carry on up to the drawer's ScrollContainer. Under Stop it died
+        // here, so a player scrolling the shop drawer changed a price instead of the page.
+        MouseFilter = MouseFilterEnum.Pass;
         _value = MinValue;
     }
 
@@ -101,10 +104,11 @@ public partial class PriceTag : Control, IHarnessValueControl
                 GrabFocus();
                 AcceptEvent();
                 break;
-            case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true }:
+            // As CoinStack: the wheel nudges the tag only once it has focus; otherwise it scrolls.
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true } when HasFocus():
                 Nudge(1); _typedRun = 0; AcceptEvent();
                 break;
-            case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true }:
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true } when HasFocus():
                 Nudge(-1); _typedRun = 0; AcceptEvent();
                 break;
             case InputEventKey { Pressed: true, Echo: false } key:

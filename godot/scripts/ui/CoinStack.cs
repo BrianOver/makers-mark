@@ -76,7 +76,10 @@ public partial class CoinStack : Control, IHarnessValueControl
     {
         CustomMinimumSize = new Vector2(Denominations.Length * (StackWidth + StackGap) + 56f, 62f);
         FocusMode = FocusModeEnum.All;   // keyboard parity (KTD-C)
-        MouseFilter = MouseFilterEnum.Stop;
+        // Pass, not Stop: a wheel turn this control does not take (it only takes one while it has
+        // focus, see _GuiInput) must carry on up to the drawer's ScrollContainer. Under Stop it died
+        // here, so a player scrolling the haggle drawer changed the offer instead of the page.
+        MouseFilter = MouseFilterEnum.Pass;
         _value = MinValue;
     }
 
@@ -151,13 +154,15 @@ public partial class CoinStack : Control, IHarnessValueControl
                 break;
             }
 
-            case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true }:
+            // The wheel adjusts the stack only once the player has picked it (clicked or tabbed to
+            // it). Passing over it while scrolling the drawer must scroll the drawer.
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true } when HasFocus():
                 AddCoins(10);
                 _typedRun = 0;
                 AcceptEvent();
                 break;
 
-            case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true }:
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true } when HasFocus():
                 RemoveCoins(10);
                 _typedRun = 0;
                 AcceptEvent();
