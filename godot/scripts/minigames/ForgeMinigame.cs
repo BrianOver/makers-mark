@@ -282,7 +282,14 @@ public sealed partial class ForgeMinigame : PanelContainer
             if (Completed) return "Shaped! Quenching next...";
 
             var state = IsPumping ? "pumping" : "idle";
-            var head = $"Strike {StrikesLanded}/{RequiredStrikes} — Heat {HeatYPermille} — {state}";
+            // The finish line is SHAPE, not the strike count: a cold blow moves the shape a fraction of
+            // a hot one, so a player can be at "Strike 24/21" with the billet a third shaped. Read
+            // alone, that count says "past the target and nothing happened" — the owner's own words
+            // were "how is it possible we cannot complete". Lead with the number that actually ends
+            // the act. The rest of the line keeps its shape: tools/agent-playtest/pilot.ps1 parses
+            // "Strike X/Y ... Heat Z ... pumping|idle" from it.
+            var shapedPercent = Math.Clamp(ShapeXPermille * 100 / Math.Max(1, ShapingFinishPermille), 0, 100);
+            var head = $"Shaped {shapedPercent}% — Strike {StrikesLanded}/{RequiredStrikes} — Heat {HeatYPermille} — {state}";
 
             // Cold beats overrun: a player at zero heat needs the bellows, and telling them the
             // billet is "yielding" while it is stone cold is worse than saying nothing.
