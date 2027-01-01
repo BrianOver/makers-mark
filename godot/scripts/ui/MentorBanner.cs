@@ -60,6 +60,7 @@ public enum MentorVoiceRank
 public partial class MentorBanner : PanelContainer
 {
     private Label _label = null!;
+    private VBoxContainer? _body;
 
     /// <summary>U10 (§11.14.14): raised whenever <see cref="Show"/> or <see cref="Dismiss"/> changes
     /// what is actually on screen — a new line taking over, the queue draining into the next one, or
@@ -125,13 +126,21 @@ public partial class MentorBanner : PanelContainer
     /// <para>Widened alongside <see cref="DockHeight"/> (P2-ONBOARD-06, §11.15): beat 0's own five
     /// paragraphs measured taller than even the raised <see cref="DockHeight"/> could clear at the
     /// old 440px wrap width, so this trades some of that extra height back for width — fewer, longer
-    /// lines — rather than growing <see cref="DockHeight"/> alone toward the header bar above. Still
-    /// well clear of the drawer at this program's floor window size (1152×648): the docked box rests
-    /// at <see cref="DockMargin"/>..<c>DockMargin+DockWidth</c> = 16..656px, and nothing else ever
-    /// claims bottom-left screen space while this box is resting there (<see cref="PositionDock"/>'s
-    /// own doc).</para>
+    /// lines — rather than growing <see cref="DockHeight"/> alone toward the header bar above. At
+    /// this program's floor window size (1152×648) the docked box rests at <see cref="DockMargin"/>..
+    /// <c>DockMargin+DockWidth</c> = 16..656px, which is NOT clear of an open drawer (it starts at
+    /// 552px) — <see cref="PositionDock"/> narrows both this and the box while one is open.</para>
     /// </summary>
     private const float CardBodyWidth = 600f;
+
+    /// <summary>The narrowest the docked box is allowed to get beside an open drawer. Below this a
+    /// lesson wraps into a column too tall for <see cref="DockHeight"/>; a window that small is
+    /// under this program's own floor, and overlapping the drawer there is the lesser fault.</summary>
+    private const float MinDockWidth = 360f;
+
+    /// <summary>The docked box's current right edge in this control's own space — what a test (or a
+    /// caller laying something out beside it) reads instead of re-deriving the width rule.</summary>
+    public float DockRightEdge => _dock.OffsetRight;
 
     /// <summary>Extra clearance (px) kept between the docked box and whatever live rect it was moved
     /// to avoid — enough that the pulsing outline's own glow never touches the card.</summary>
@@ -224,6 +233,7 @@ public partial class MentorBanner : PanelContainer
         // a dead click on the one control that gets the player OUT of the lesson. Same fixed-width
         // idiom CommissionBoard/RaidForecastBoard already use for their own modal cards.
         var body = new VBoxContainer { Name = "MentorBannerBody", CustomMinimumSize = new Vector2(CardBodyWidth, 0) };
+        _body = body;
         card.AddChild(body);
 
         // U36 (§11, R27, "her lines arrive with a face"): a small portrait above her words, the
@@ -259,7 +269,8 @@ public partial class MentorBanner : PanelContainer
     /// drawer (<see cref="DrawerHost"/>) is right-anchored <see cref="DrawerHost.DrawerWidth"/>px
     /// wide, and every full-rect modal this class already draws above (<c>MainUi.BuildUi</c>'s
     /// comment, preserved above) is a <see cref="SurfaceRegion.FullScreenModal"/> sibling — so
-    /// bottom-left is clear of both BY CONSTRUCTION. The one surface that could have made that false
+    /// bottom-left is clear of the modals. It is NOT clear of an open drawer on a window narrower
+    /// than 1256px, which is why <paramref name="drawerOpen"/> narrows the box. The one other surface that could have made that false
     /// is <see cref="Ui.CompanionDock"/>, which P2-SCREEN-10 already flagged: its own
     /// <see cref="SurfaceArbiter"/> claim is <see cref="SurfaceRegion.HudDock"/> with
     /// <c>OwnsScreen: false</c>, but that claim answers "does it own the SCREEN," not "does it own
@@ -279,14 +290,33 @@ public partial class MentorBanner : PanelContainer
     /// the docket both already live. <see langword="null"/> (nothing is pulsing right now, or the
     /// current anchor is not a screen-space one) leaves the box at its resting position.</para>
     /// </summary>
-    public void PositionDock(Rect2? avoidPointerTarget, float reserveAboveBottom = 0f)
+    public void PositionDock(Rect2? avoidPointerTarget, float reserveAboveBottom = 0f, bool drawerOpen = false)
     {
         var bottomY = Size.Y - DockMargin - reserveAboveBottom;
         var topY = bottomY - DockHeight;
 
+        // The drawer is DrawerHost.DrawerWidth (600px) wide and right-anchored, so at this
+        // program's floor window (1152px) it starts at x=552 — and this box rests at 16..656. The
+        // "clear of the drawer by construction" claim this class carried was arithmetic nobody ran:
+        // every lesson that fired with a drawer open covered its left 104px, the recipe icons and
+        // the first tab included (seen on a rendered ForgeAnvil frame, 2027-01-01). While a drawer
+        // is open the box and the card's wrap width both narrow to the space actually left of it,
+        // trading width for a few more lines; on a window wide enough for both, nothing changes.
+        var dockWidth = drawerOpen
+            ? Mathf.Clamp(Size.X - DrawerHost.DrawerWidth - (2f * DockMargin), MinDockWidth, DockWidth)
+            : DockWidth;
+        var bodyWidth = dockWidth - (DockWidth - CardBodyWidth);
+        // Build() calls this once for the resting position BEFORE the card body exists, so the
+        // body is null on that first call and is sized by its own constructor instead.
+        if (_body is not null && !Mathf.IsEqualApprox(_body.CustomMinimumSize.X, bodyWidth))
+        {
+            _body.CustomMinimumSize = new Vector2(bodyWidth, 0);
+            _label.CustomMinimumSize = new Vector2(bodyWidth, 0);
+        }
+
         if (avoidPointerTarget is { } rect)
         {
-            var resting = new Rect2(DockMargin, topY, DockWidth, DockHeight);
+            var resting = new Rect2(DockMargin, topY, dockWidth, DockHeight);
             if (rect.Intersects(resting))
             {
                 bottomY = Mathf.Min(bottomY, rect.Position.Y - AvoidGap);
@@ -295,7 +325,7 @@ public partial class MentorBanner : PanelContainer
         }
 
         _dock.OffsetLeft = DockMargin;
-        _dock.OffsetRight = DockMargin + DockWidth;
+        _dock.OffsetRight = DockMargin + dockWidth;
         _dock.OffsetTop = topY - Size.Y;
         _dock.OffsetBottom = bottomY - Size.Y;
     }
