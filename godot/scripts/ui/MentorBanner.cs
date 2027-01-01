@@ -150,6 +150,10 @@ public partial class MentorBanner : PanelContainer
     /// (y grows downward from the window's top).</summary>
     public float DockTopEdge => _dock.OffsetTop + Size.Y;
 
+    /// <summary>The box's left edge in this control's space: <see cref="DockMargin"/> at rest, or
+    /// just right of an objective card the lesson could not fit under (see <see cref="PositionDock"/>).</summary>
+    public float DockLeftEdge { get; private set; } = DockMargin;
+
     /// <inheritdoc cref="DockTopEdge"/>
     public float DockBottomEdge => _dock.OffsetBottom + Size.Y;
 
@@ -356,21 +360,38 @@ public partial class MentorBanner : PanelContainer
         // live rect: when it shares this box's columns, the box's top stops AvoidGap below it. Only
         // when the card still fits there — a lesson squeezed too short to read is the worse fault,
         // the same priority the window clamp above already takes.
+        //
+        // Live replay of the same first forge entry (no drawer open) showed that was not enough:
+        // that lesson is taller than the space under the card, so the box kept its full height and
+        // still covered the buttons. When it will not fit below, the box moves to the right of the
+        // card instead, at full width, if the window has that room left of any open drawer and the
+        // pointer's target is not there. Otherwise it stays where it was.
+        var left = DockMargin;
         if (keepClearBelow is { } hud
-            && hud.Position.X < DockMargin + dockWidth && DockMargin < hud.End.X)
+            && hud.Position.X < DockMargin + dockWidth && DockMargin < hud.End.X
+            && hud.Position.Y < bottomY && topY < hud.End.Y)
         {
             var ceiling = hud.End.Y + AvoidGap;
             var cardHeight = _dock.GetChildCount() > 0 && _dock.GetChild(0) is Control card
                 ? card.GetCombinedMinimumSize().Y
                 : 0f;
-            if (ceiling > topY && bottomY - ceiling >= Mathf.Max(cardHeight, 1f))
+            var roomRight = Size.X - DockMargin - (drawerOpen ? DrawerHost.DrawerWidth : 0f) - (hud.End.X + AvoidGap);
+            if (bottomY - ceiling >= Mathf.Max(cardHeight, 1f))
             {
                 topY = ceiling;
             }
+            else if (roomRight >= dockWidth
+                && !(avoidPointerTarget is { } target
+                     && target.Intersects(new Rect2(hud.End.X + AvoidGap, topY, dockWidth, bottomY - topY))))
+            {
+                // Never onto the thing the pointer is showing the player: that is worse than the card.
+                left = hud.End.X + AvoidGap;
+            }
         }
 
-        _dock.OffsetLeft = DockMargin;
-        _dock.OffsetRight = DockMargin + dockWidth;
+        DockLeftEdge = left;
+        _dock.OffsetLeft = left;
+        _dock.OffsetRight = left + dockWidth;
         _dock.OffsetTop = topY - Size.Y;
         _dock.OffsetBottom = bottomY - Size.Y;
     }
