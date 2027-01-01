@@ -69,6 +69,41 @@ public class StuckPlayerMainUiTests
         }
     }
 
+    /// <summary>Playtest finding (day 1): a lesson drew over the open Scrying Mirror, covering the
+    /// scene and the party tabs, because reading the mirror counted as idling. A player reading an
+    /// overlay is not stuck; once it closes, a full idle window still brings the lesson.</summary>
+    [TestCase]
+    public void ReadingTheScryingMirror_IsNotIdling_AndNoLessonOpensOverIt()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            var step = ui.Tutorial.Step;
+            ui.Mirror.ShowMirror();
+            AssertThat(ui.Mirror.Visible)
+                .OverrideFailureMessage("Setup check: the Scrying Mirror did not open.")
+                .IsTrue();
+
+            ui._Process(MainUi.StuckIdleThresholdSeconds + 0.1);
+
+            AssertThat(ui.Mentor.Visible)
+                .OverrideFailureMessage($"A lesson opened over the Scrying Mirror: \"{BannerText(ui)}\".")
+                .IsFalse();
+
+            ui.Mirror.Visible = false;
+            ui._Process(MainUi.StuckIdleThresholdSeconds + 0.1);
+
+            AssertThat(ui.Mentor.Visible)
+                .OverrideFailureMessage("After the mirror closed, a full idle window no longer offered the lesson.")
+                .IsTrue();
+            AssertThat(BannerText(ui)).IsEqual(ObjectiveTracker.Plain(MentorVoice.CurrentLesson(step)));
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     [TestCase]
     public void RealAction_ResetsTheIdleClock_SoThePreResetElapsedTimeDoesNotCount()
     {

@@ -1653,6 +1653,16 @@ public partial class MainUi : Control
             _stuck.ResetIdle();
         }
 
+        // Playtest finding (day 1): watching the Scrying Mirror counted as idling, so after 45
+        // seconds of a player reading the journey feed a lesson drew over the mirror, covering the
+        // scene and the party tabs. A player reading an overlay is busy, not stuck, and a lesson
+        // must never open over one. The clock starts fresh when the overlay closes.
+        if (AnOverlayOwnsTheScreen())
+        {
+            _stuck.ResetIdle();
+            return;
+        }
+
         if (_stuck.TickIdle(delta, StuckIdleThresholdSeconds))
         {
             Mentor.ShowFirstTouch(Tutorial.ConsumeFirstTouch(
