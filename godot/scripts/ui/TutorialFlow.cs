@@ -1243,7 +1243,7 @@ public sealed partial class TutorialFlow : PanelContainer
                 $"{StepPrefix(def)}: " +
                 (suggestions.FirstOrDefault(s => s.Action is StockAction)?.Reason
                     ?? "Shelve your finished item so heroes can buy it.") +
-                " Under **Unshelved Crafts**, press **Stock**.",
+                " **Shop** → **Unshelved Crafts** → **Stock**.",
             // P2-SCREEN-31: trimmed — "set the reward on the coins" and the full stake clause
             // collapse to a shorter warning that still names the irreversible spend (MustName only
             // requires "POST BOUNTY"/"Post").
