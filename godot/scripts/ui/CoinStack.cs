@@ -151,13 +151,15 @@ public partial class CoinStack : Control, IHarnessValueControl
                 break;
             }
 
-            case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true }:
+            // The wheel adjusts the stack only once the player has picked it (clicked or tabbed to
+            // it). Passing over it while scrolling the drawer must scroll the drawer.
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true } when HasFocus():
                 AddCoins(10);
                 _typedRun = 0;
                 AcceptEvent();
                 break;
 
-            case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true }:
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true } when HasFocus():
                 RemoveCoins(10);
                 _typedRun = 0;
                 AcceptEvent();

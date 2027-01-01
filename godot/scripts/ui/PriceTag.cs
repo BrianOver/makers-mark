@@ -101,10 +101,11 @@ public partial class PriceTag : Control, IHarnessValueControl
                 GrabFocus();
                 AcceptEvent();
                 break;
-            case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true }:
+            // As CoinStack: the wheel nudges the tag only once it has focus; otherwise it scrolls.
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true } when HasFocus():
                 Nudge(1); _typedRun = 0; AcceptEvent();
                 break;
-            case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true }:
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true } when HasFocus():
                 Nudge(-1); _typedRun = 0; AcceptEvent();
                 break;
             case InputEventKey { Pressed: true, Echo: false } key:
