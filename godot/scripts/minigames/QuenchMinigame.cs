@@ -315,7 +315,11 @@ public sealed partial class QuenchMinigame : PanelContainer
         MouseFilter = MouseFilterEnum.Stop;
         UiKit.ClaimKeyboard(this);
 
+        // Pinned to the overlay, and the canvas floor lowered with it: see ForgeMinigame's own body
+        // comment. Unpinned, with a 340px canvas floor, this column was taller than the drawer on the
+        // 648px floor window and its button row was pushed off the bottom edge, out of a mouse's reach.
         var body = new VBoxContainer { Name = "QuenchMinigameBody" };
+        body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(body);
 
         _titleLabel = new Label { Name = "QuenchMinigameTitle" };
@@ -323,7 +327,7 @@ public sealed partial class QuenchMinigame : PanelContainer
         _titleLabel.ThemeTypeVariation = GameTheme.HeaderThemeType;
         body.AddChild(_titleLabel);
 
-        _canvas = new QuenchCanvas { Name = "QuenchCanvas", CustomMinimumSize = new Vector2(0, 340) };
+        _canvas = new QuenchCanvas { Name = "QuenchCanvas", CustomMinimumSize = new Vector2(0, ForgeMinigame.CanvasMinHeight) };
         _canvas.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _canvas.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddChild(_canvas);

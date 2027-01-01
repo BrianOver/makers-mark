@@ -333,7 +333,11 @@ public sealed partial class TanningFrame : PanelContainer
         MouseFilter = MouseFilterEnum.Stop; // an open overlay owns clicks — never passes through
         UiKit.ClaimKeyboard(this); // FocusMode alone never focuses anything — see its doc
 
+        // Pinned to the overlay, and the canvas floor lowered with it: see ForgeMinigame's own body
+        // comment. Unpinned, with a 340px canvas floor, this column was taller than the drawer on the
+        // 648px floor window and its button row was pushed off the bottom edge, out of a mouse's reach.
         var body = new VBoxContainer { Name = "TanningFrameBody" };
+        body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(body);
 
         _titleLabel = new Label { Name = "TanningFrameTitle" };
@@ -341,7 +345,7 @@ public sealed partial class TanningFrame : PanelContainer
         _titleLabel.ThemeTypeVariation = GameTheme.HeaderThemeType;
         body.AddChild(_titleLabel);
 
-        _canvas = new HideCanvas { Name = "HideCanvas", CustomMinimumSize = new Vector2(0, 340), Size = new Vector2(600, 340) };
+        _canvas = new HideCanvas { Name = "HideCanvas", CustomMinimumSize = new Vector2(0, ForgeMinigame.CanvasMinHeight), Size = new Vector2(600, 340) };
         _canvas.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _canvas.SizeFlagsVertical = SizeFlags.ExpandFill;
         _canvas.ScrapeRequested += ScrapeCell;   // KTD-A: the drag recognizer's ONE seam
