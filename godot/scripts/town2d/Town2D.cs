@@ -2557,7 +2557,7 @@ public partial class Town2D : Control
         var windowGlowPositions = new List<Vector2>
         {
             WindowAnchor(_forgeBuilding, -0.22f, -0.60f, 72f, 81f),
-            WindowAnchor(marketBuilding, -0.05f, -0.55f, 76f, 62f),
+            WindowAnchor(marketBuilding, -0.21f, -0.65f, 132f, 124f),
             WindowAnchor(tavernBuilding, -0.28f, -0.62f, 84f, 88f),
             WindowAnchor(mineBuilding, 0f, -0.45f, 48f, 48f),
             WindowAnchor(noticeboardBuilding, -0.30f, -0.55f, 44f, 50f),

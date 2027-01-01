@@ -189,22 +189,21 @@ public class AssetProvenanceTests
     }
 
     /// <summary>
-    /// <c>tavern</c> and <c>mine-gate</c> left this theory's InlineData on 2026-08-15 (§11.12 U3):
-    /// both were rebuilt against the U3 Building clause and now carry a real seed/model/sampler
-    /// record (<c>Status: "locked"</c>), so asserting <c>unreproducible-legacy</c> on them would be
-    /// a false claim about art that no longer exists. <c>market</c> is untouched (the owner's own
-    /// style anchor — U3 does not re-render it) and stays unreproducible-legacy.
+    /// The market was the last id recorded as <c>unreproducible-legacy</c> among the venues (the
+    /// owner's own style anchor, kept under R14.10). It was replaced on his word on 2027-01-01 and
+    /// now carries a real record: <c>locked</c>, with the model that rendered it and the script that
+    /// fitted it. No seed, because the hosted service returns none — and none is invented.
     /// </summary>
-    [Theory]
-    [InlineData("market")]
-    public void U9BackfilledIds_AreHonestlyMarkedUnreproducibleLegacy(string id)
+    [Fact]
+    public void Market_IsLockedWithItsModelAndFitScript_AndNoInventedSeed()
     {
-        var path = Path.Combine(RepoRoot(), "art", "build", $"{id}.build.json");
+        var path = Path.Combine(RepoRoot(), "art", "build", "market.build.json");
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
 
-        Assert.Equal("unreproducible-legacy", doc.RootElement.GetProperty("Status").GetString());
+        Assert.Equal("locked", doc.RootElement.GetProperty("Status").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("Model").GetString()));
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("Seed").ValueKind);
-        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("Model").ValueKind);
+        Assert.Contains("fit-market.py", doc.RootElement.GetProperty("Provenance").GetProperty("paintoverNote").GetString());
     }
 
     /// <summary>

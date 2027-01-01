@@ -3350,7 +3350,7 @@ Made this session, in response to costed options. Do not re-litigate.
 | R14.7 | **The tutorial names the six dilemmas out loud** — one sentence each, both sides, no recommendation, pinned by corpus tests. |
 | R14.8 | **Buildings grow role-ranked, 3.5×–5.5× the character body.** Not a uniform multiplier: a uniform 2× would leave the market and the Bounties hall still undersized, i.e. both complaints still open. |
 | R14.9 | **The world grows to 64×44 tiles** (1024×704 px, 3.87 screens of area, from 1.55). Larger was rejected on content grounds — the cap is what can credibly fill it, not what the grid allows. |
-| R14.10 | **`market.png` is not re-rendered.** The owner named it as art he likes and there is no fallback copy on disk. Accepted consequence: at 1.94× it becomes the smallest building in a town whose tavern is 5.5×. A candidate render may be produced for side-by-side review only; it merges on his word or not at all. |
+| R14.10 | **`market.png` was replaced on the owner's word, 2027-01-01.** It had been held back as art he liked, with a candidate allowed for side-by-side review only; shown two, he said to make the change and that he could always change it later. The new sprite is 132×124 (3.65×), front-on like the other four. The old stall is in git history at the same path. |
 | R14.11 | **All three causes of the legs-in-grass defect are fixed, including the 244-PNG silhouette pass** over the AI cast approved on 2026-08-15. |
 
 Standing rulings from §11.7 and earlier that constrain this program: venues are a forward ladder;
