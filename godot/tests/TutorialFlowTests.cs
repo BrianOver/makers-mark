@@ -206,21 +206,103 @@ public class TutorialFlowTests
             var craftedItem = ScriptedSession.CraftedItem(ui.Adapter.CurrentState);
             ui.Adapter.Queue(new StockAction(craftedItem, 50));
 
-            // U28 (§11.14.14): PostBounty's own MinDay rose 1 -> 3, so a day-1 post no longer
-            // advances the chain off THIS row by itself — Step now lands on PostBounty (not
-            // WatchDeparture) and stays there until either a real party departs (the
-            // anti-stranding sweep, unconditional across the whole day-1 ladder) or day 3 arrives.
-            // The credit itself is still banked, not lost: BountyPosted stays in the durable
-            // EventLog, so the day-3 (or the sooner departure) transition still finds it true —
-            // the original regression this test protects (an out-of-order post is never dropped)
-            // still holds, just gated on the row's own new day, same as the row is for everyone.
+            // 2027-01-01 (real-click playtest; a reversible call, see TutorialFlow.DeferredSteps):
+            // a day-gated step no longer parks the chain. PostBounty (MinDay 3) is skipped straight
+            // to WatchDeparture on day 1. The protection this test exists for still holds: the
+            // early post is banked in the durable EventLog, so PostBounty is credited on the spot,
+            // never deferred, and never asks for a second post on day 3.
             AssertThat(ui.Tutorial.Step)
                 .OverrideFailureMessage(
-                    "Shelve just completed with a bounty already posted earlier — Step should be " +
-                    "PostBounty, banked and ready to advance the moment its own Day-3 gate (or a " +
-                    "real departure) lets it, never stranded further back.")
-                .IsEqual(TutorialStep.PostBounty);
+                    "Shelve just completed on day 1 — the chain should hand past the day-3 bounty step "
+                    + "to the send-off, not park on \"nothing to do here yet\".")
+                .IsEqual(TutorialStep.WatchDeparture);
+            AssertThat(ui.Tutorial.DeferredSteps.Contains(TutorialStep.PostBounty))
+                .OverrideFailureMessage(
+                    "The bounty was already posted, so PostBounty must be credited, not held back to be "
+                    + "taught again on day 3.")
+                .IsFalse();
             AssertThat(ui.Tutorial.Completed).IsFalse(); // the party hasn't departed yet
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>
+    /// 2027-01-01 (real-click playtest; reversible, see TutorialFlow.DeferredSteps): a day-gated
+    /// step the chain reaches early is skipped to its available successor, held, and recalled as the
+    /// current step on its own day — then hands back to where the player was, never rewinding the
+    /// chain down its own AdvancesTo. And the rule itself: the card never says "nothing to do here
+    /// yet" while the step after the current one is already open.
+    /// </summary>
+    [TestCase]
+    public void DayGatedStep_IsSkippedOnDayOne_RecalledOnItsOwnDay_AndHandsBack()
+    {
+        var campaign = GameComposition.NewCampaign(ScriptedSession.Seed, ProfessionRegistry.BlacksmithId);
+        var ui = MountMainUi(new SimAdapter(campaign));
+        try
+        {
+            ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
+            ui.Adapter.Queue(new StockAction(ScriptedSession.CraftedItem(ui.Adapter.CurrentState), 50));
+
+            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.WatchDeparture);
+            AssertThat(ui.Tutorial.DeferredSteps.Contains(TutorialStep.PostBounty)).IsTrue();
+
+            var recalled = false;
+            var interrupted = ui.Tutorial.Step;
+            for (var tick = 0; tick < 40 && !recalled; tick++)
+            {
+                var state = ui.Adapter.CurrentState;
+                var text = ui.Tutorial.Active ? ui.Tutorial.TopSlotText(state) ?? string.Empty : string.Empty;
+                if (text.Contains("nothing to do here yet"))
+                {
+                    var current = TutorialFlow.Registry.First(d => d.Step == ui.Tutorial.Step);
+                    var onwardOpen = current.AdvancesTo is { } next
+                        && state.Day >= TutorialFlow.Registry.First(d => d.Step == next).MinDay;
+                    AssertThat(onwardOpen)
+                        .OverrideFailureMessage(
+                            $"Day {state.Day}, {ui.Tutorial.Step}: the card says \"nothing to do here yet\" while "
+                            + $"the next step ({current.AdvancesTo}) is already open.")
+                        .IsFalse();
+                }
+
+                recalled = ui.Tutorial.Step == TutorialStep.PostBounty;
+                if (!recalled)
+                {
+                    interrupted = ui.Tutorial.Step;
+                    ui.Adapter.AdvancePhase();
+                }
+            }
+
+            AssertThat(recalled)
+                .OverrideFailureMessage("The skipped bounty step never came back as the current step on its own day.")
+                .IsTrue();
+            AssertThat(ui.Adapter.CurrentState.Day)
+                .OverrideFailureMessage("The bounty step came back, but not on its own day (3).")
+                .IsEqual(3);
+
+            var before = ui.Adapter.CurrentState.Phase;
+            ui.Adapter.Queue(new PostBountyAction(ScriptedSession.BountyFloor, ScriptedSession.BountyReward));
+            if (ui.Tutorial.Step == TutorialStep.PostBounty)
+            {
+                ui.Adapter.AdvancePhase(); // a post queued outside Morning/Evening lands on the next tick
+            }
+
+            AssertThat(ui.Tutorial.Step)
+                .OverrideFailureMessage(
+                    $"Posting the recalled bounty (queued in {before}) left the chain on PostBounty.")
+                .IsNotEqual(TutorialStep.PostBounty);
+            // One legal hop is allowed: the chain's own rows may carry the handed-back step on in the
+            // same tick (MeetHeroes accepts OpenCounter as a source on day 3, for one).
+            var oneLegalHop = TutorialFlow.Registry.Any(d => d.AdvanceFrom.Contains(interrupted) && d.AdvancesTo == ui.Tutorial.Step);
+            AssertThat(ui.Tutorial.Step == interrupted || oneLegalHop)
+                .OverrideFailureMessage(
+                    $"The recalled step was interrupting {interrupted}; after it was done the chain is on "
+                    + $"{ui.Tutorial.Step} — it should hand back to {interrupted} (or one legal hop on from it), "
+                    + "never rewind or jump.")
+                .IsTrue();
+            AssertThat(ui.Tutorial.DeferredSteps.Count).IsEqual(0);
         }
         finally
         {
@@ -236,10 +318,8 @@ public class TutorialFlowTests
         // or-Evening gate) must cascade every step this SAME tick regardless of the kernel's own
         // internal event ordering (the ladder-of-ifs contract, see TutorialFlow.Advance).
         //
-        // U28 (§11.14.14): the cascade now stops one row earlier than it used to. PostBounty's own
-        // MinDay rose 1 -> 3 (that row's own comment), so a day-1 post no longer satisfies its OWN
-        // row's advance check — Step lands on PostBounty, banked, rather than sailing straight
-        // through to WatchDeparture the way Buy/Craft/Stock still do in this same batch.
+        // 2027-01-01: PostBounty (MinDay 3) is skipped to WatchDeparture on day 1 rather than
+        // parked on; the same-batch post credits it, so nothing is deferred.
         var ui = MountMainUi();
         try
         {
@@ -254,7 +334,8 @@ public class TutorialFlowTests
             ui.Adapter.Queue(new PostBountyAction(ScriptedSession.BountyFloor, ScriptedSession.BountyReward));
             ui.Adapter.AdvancePhase(); // Morning -> Expedition: all four land in one tick
 
-            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.PostBounty);
+            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.WatchDeparture);
+            AssertThat(ui.Tutorial.DeferredSteps.Contains(TutorialStep.PostBounty)).IsFalse();
             AssertThat(ui.Tutorial.Completed).IsFalse(); // PartyDeparted needs the NEXT tick
         }
         finally
@@ -1661,14 +1742,14 @@ public class TutorialFlowTests
             ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
             var craftedItem = ScriptedSession.CraftedItem(ui.Adapter.CurrentState);
             ui.Adapter.Queue(new StockAction(craftedItem, 50));
-            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.PostBounty);
+            // 2027-01-01: skipped on day 1 and held for its own day, not parked on.
+            AssertThat(ui.Tutorial.DeferredSteps.Contains(TutorialStep.PostBounty)).IsTrue();
 
-            // U28 (§11.14.14): PostBounty's own MinDay rose 1 -> 3 (that row's own comment), so its
-            // live, actionable copy only renders once Day >= 3 — the SAME projection
+            // Its live, actionable copy renders once Day >= 3 — the SAME projection
             // TutorialCopyIsFollowableTests' own ActionableFor already uses for every day-3 row.
             var day3 = ui.Adapter.CurrentState with { Day = 3 };
 
-            var closed = ui.Tutorial.TopSlotText(day3, openPanelId: null)!;
+            var closed = ui.Tutorial.CopyFor(TutorialStep.PostBounty, day3, openPanelId: null);
             AssertThat(closed).NotContains("Gate");
             AssertThat(closed).NotContains("Bounties");
             AssertThat(closed).NotContains("You're at");
@@ -1732,7 +1813,7 @@ public class TutorialFlowTests
             ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
             ui.Adapter.Queue(new StockAction(craftedItemId, 50));
             ui.Adapter.AdvancePhase(); // Morning -> Expedition
-            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.PostBounty);
+            AssertThat(ui.Tutorial.DeferredSteps.Contains(TutorialStep.PostBounty)).IsTrue();
 
             // U28 (§11.14.14): PostBounty's own MinDay rose 1 -> 3, so at the real Day-1 state this
             // test is otherwise driving, the day gate would dominate WaitText's own precedence
@@ -1740,7 +1821,7 @@ public class TutorialFlowTests
             // own comment. This test is specifically about the PHASE gate (F6's own gap), so project
             // Day 3 the same way TutorialCopyIsFollowableTests' ActionableFor already does, isolating
             // the one dimension this test means to exercise.
-            var duringExpedition = ui.Tutorial.TopSlotText(ui.Adapter.CurrentState with { Day = 3 })!;
+            var duringExpedition = ui.Tutorial.CopyFor(TutorialStep.PostBounty, ui.Adapter.CurrentState with { Day = 3 });
             // U21 (§11.14.14): The Dark now totals 2 beats (PostBounty, WatchDeparture) — LookIn
             AssertThat(duringExpedition).StartsWith("The Dark · 1/3:");
             AssertThat(duringExpedition).Contains("Morning or Evening");

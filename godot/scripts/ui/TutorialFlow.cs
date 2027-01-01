@@ -1093,6 +1093,36 @@ public sealed partial class TutorialFlow : PanelContainer
     /// walked into this campaign).</para></summary>
     private readonly HashSet<int> _visitedAnchorForStep = new();
 
+    /// <summary>
+    /// Steps the chain moved past before their own <see cref="TutorialStepDef.MinDay"/> — by the
+    /// day-gate skip or by a sweep such as WatchDeparture's — and that were not yet done. Each is
+    /// recalled as the current step once its day arrives (see <see cref="Advance"/>); one already
+    /// done by then (a bounty posted early) is credited silently and never shown. Decided
+    /// 2027-01-01 from a real-click playtest: the old rule parked the chain on such a step, showing
+    /// "nothing to do here yet" while real day-1 steps went untold.
+    /// </summary>
+    private readonly List<TutorialStep> _deferredSteps = new();
+
+    /// <summary>Where a recalled step hands back to. Non-null exactly while a deferred step is
+    /// the current one.</summary>
+    private TutorialStep? _recallReturnTo;
+
+    /// <summary>A recalled step that the player leaves alone yields after this many days past its
+    /// own, so a lesson the player chooses to skip never strands the chain.</summary>
+    private const int RecallGraceDays = 1;
+
+    /// <summary>Read-only view of <see cref="_deferredSteps"/> for tests.</summary>
+    public IReadOnlyList<TutorialStep> DeferredSteps => _deferredSteps;
+
+    private void DeferIfSkippedBeforeItsDay(TutorialStep step, GameState state)
+    {
+        var def = ByStep[step];
+        if (state.Day < def.MinDay && !def.IsDone(state) && !_deferredSteps.Contains(step))
+        {
+            _deferredSteps.Add(step);
+        }
+    }
+
     /// <summary>U1 (§11.13): true once <see cref="NotifyCampCardShown"/> has fired at least once
     /// this campaign — persisted alongside <see cref="Step"/>. Read ONLY by <see cref="Checklist"/>
     /// (via <see cref="VigilAnswered"/>) to tell a genuinely answered Vigil row from one the
@@ -1243,7 +1273,7 @@ public sealed partial class TutorialFlow : PanelContainer
                 $"{StepPrefix(def)}: " +
                 (suggestions.FirstOrDefault(s => s.Action is StockAction)?.Reason
                     ?? "Shelve your finished item so heroes can buy it.") +
-                " Under **Unshelved Crafts**, press **Stock**.",
+                " **Shop** → **Unshelved Crafts** → **Stock**.",
             // P2-SCREEN-31: trimmed — "set the reward on the coins" and the full stake clause
             // collapse to a shorter warning that still names the irreversible spend (MustName only
             // requires "POST BOUNTY"/"Post").
@@ -1994,8 +2024,36 @@ public sealed partial class TutorialFlow : PanelContainer
         }
 
         var startingStep = Step;
+        var startingDeferred = string.Join(',', _deferredSteps);
 
-        foreach (var def in Registry)
+        // Day-gated steps (real-click playtest, 2027-01-01). See DeferredSteps' doc: a step the
+        // chain skipped because its day had not come is recalled here once it has, and a recalled
+        // step hands back to where the player was, never down its own AdvancesTo (which would
+        // rewind the chain to a step long since finished).
+        // A deferred step done in the meantime (a bounty posted on day 1) is credited and never shown.
+        _deferredSteps.RemoveAll(d => ByStep[d].IsDone(state));
+
+        if (_recallReturnTo is { } returnTo)
+        {
+            var recalled = ByStep[Step];
+            if (recalled.IsDone(state) || state.Day > recalled.MinDay + RecallGraceDays)
+            {
+                Step = returnTo;
+                _recallReturnTo = null;
+            }
+        }
+        else if (_deferredSteps.FindIndex(d => state.Day >= ByStep[d].MinDay) is var dueAt && dueAt >= 0)
+        {
+            var due = _deferredSteps[dueAt];
+            _deferredSteps.RemoveAt(dueAt);
+            if (!ByStep[due].IsDone(state))
+            {
+                _recallReturnTo = Step;
+                Step = due;
+            }
+        }
+
+        foreach (var def in _recallReturnTo is null ? Registry : [])
         {
             if (!def.AdvanceFrom.Contains(Step))
             {
@@ -2007,6 +2065,7 @@ public sealed partial class TutorialFlow : PanelContainer
                 continue;
             }
 
+            DeferIfSkippedBeforeItsDay(Step, state);
             if (def.AdvancesTo is { } to)
             {
                 Step = to;
@@ -2015,6 +2074,18 @@ public sealed partial class TutorialFlow : PanelContainer
             {
                 Complete(); // saves Completed + Step together
             }
+        }
+
+        // A step that cannot open today, whose successor already can AND already accepts it as a
+        // source, hands straight on and is remembered for its own day. Before this, Shelve handed to
+        // PostBounty (MinDay 3) and day 1 parked on "Posting a bounty is a Day 3 lesson — nothing to
+        // do here yet" while send-off, look-in, the counter and the vigil went untold.
+        while (!Completed && _recallReturnTo is null && ByStep[Step] is var parked && state.Day < parked.MinDay
+               && parked.AdvancesTo is { } onward && state.Day >= ByStep[onward].MinDay
+               && ByStep[onward].AdvanceFrom.Contains(Step))
+        {
+            DeferIfSkippedBeforeItsDay(Step, state);
+            Step = onward;
         }
 
         if (!Completed && state.Day >= ChainBackstopDay)
@@ -2040,7 +2111,7 @@ public sealed partial class TutorialFlow : PanelContainer
         // Completed/Dismissed, so quitting mid-chain silently rewound Step to whatever Advance
         // could re-derive from the campaign's own event log next launch (which stalls forever on
         // the two UI-only steps). One write per call at most, only when something actually moved.
-        if (!Completed && Step != startingStep)
+        if (!Completed && (Step != startingStep || string.Join(',', _deferredSteps) != startingDeferred))
         {
             Save();
         }
@@ -3808,6 +3879,13 @@ public sealed partial class TutorialFlow : PanelContainer
             }
 
             PendingMentorLines = data.PendingMentorLines ?? new List<MentorBanner.MentorBannerLine>();
+            _deferredSteps.Clear();
+            if (data.DeferredSteps is not null)
+            {
+                _deferredSteps.AddRange(data.DeferredSteps);
+            }
+
+            _recallReturnTo = data.RecallReturnTo;
         }
         catch (System.Text.Json.JsonException)
         {
@@ -3840,6 +3918,8 @@ public sealed partial class TutorialFlow : PanelContainer
                 // both fields' own docs (_visitedAnchorForStep, PendingMentorLines).
                 VisitedAnchorForStep = _visitedAnchorForStep.ToArray(),
                 PendingMentorLines = new List<MentorBanner.MentorBannerLine>(PendingMentorLines),
+                DeferredSteps = _deferredSteps.ToArray(),
+                RecallReturnTo = _recallReturnTo,
             }));
     }
 
@@ -4078,6 +4158,10 @@ public sealed partial class TutorialFlow : PanelContainer
 
     private sealed class PersistedData
     {
+        public TutorialStep[]? DeferredSteps { get; set; }
+
+        public TutorialStep? RecallReturnTo { get; set; }
+
         public bool Completed { get; set; }
         public bool Dismissed { get; set; }
         public bool HasSeenLedgerTip { get; set; }
