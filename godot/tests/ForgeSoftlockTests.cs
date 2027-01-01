@@ -47,9 +47,9 @@ public class ForgeSoftlockTests
 
         act1.BellowsStart();
 
-        // 50 steps of 0.1s is 5s of simulated pumping at BellowsRaisePermillePerSecond=260 —
+        // 50 steps of 0.1s is 5s of simulated pumping at BellowsRaisePermillePerSecond=250 —
         // enough to clamp heat to 1000 from ANY starting point on the path, well inside the loop
-        // bound (worst case, starting at heat 0, needs roughly 1000/260/0.1 ~= 38 steps).
+        // bound (worst case, starting at heat 0, needs roughly 1000/250/0.1 = 40 steps).
         for (var i = 0; i < 50 && act1.HeatYPermille < 1000; i++)
         {
             act1.Advance(0.1);

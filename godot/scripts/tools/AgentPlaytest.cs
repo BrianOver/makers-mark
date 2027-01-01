@@ -462,7 +462,8 @@ public sealed class AgentPlaytestBridge
         var visible = viewport.GetVisibleRect();
         if (!visible.HasPoint(centre))
         {
-            return $"CLICK FAILED: '{command.Target}' is at {rect} but the window is only {visible.Size} — its centre is off screen, a player cannot click it";
+            var how = visible.Intersects(rect) ? "its centre is off screen (only part of it shows)" : "it is entirely off screen";
+            return $"CLICK FAILED: '{command.Target}' is at {rect} but the window is only {visible.Size} — {how}, so this click cannot land on its centre";
         }
 
         var fired = false;
@@ -518,9 +519,13 @@ public sealed class AgentPlaytestBridge
     }
 
     /// <summary>
-    /// Reachability census with NO side effects: for every visible, enabled button, move the real
-    /// pointer to its centre and ask the engine what it is hovering. A button the pointer cannot
-    /// hover is a button a player cannot click, however healthy its handler is. Nothing is pressed.
+    /// Reachability census: for every visible, enabled button, move the real pointer onto the part
+    /// of it a player can see and ask the engine what it is hovering. A button the pointer cannot
+    /// reach is a button a player cannot click, however healthy its handler is. Nothing is pressed,
+    /// but the pointer really moves: hover effects fire, a panel may rebuild in answer, and the
+    /// pointer is left over the last button checked. A button hanging off the window's edge is
+    /// reported (PARTLY OFF SCREEN) even when the part that shows could be clicked: that is a layout
+    /// fault to fix, not a reachable button.
     /// </summary>
     private async Task<string> ApplyProbe(MainUi ui)
     {
@@ -542,22 +547,26 @@ public sealed class AgentPlaytestBridge
             }
 
             var rect = button.GetGlobalRect();
-            var centre = rect.GetCenter();
 
-            // A button scrolled out of its own ScrollContainer (or clipped by a ClipContents
-            // ancestor) is not broken — the player scrolls to it. Counted apart, never as blocked.
-            if (IsClippedAway(button, centre))
+            // A button scrolled wholly out of its own ScrollContainer (or a ClipContents ancestor)
+            // is not broken — the player scrolls to it. Counted apart, never as blocked. One that is
+            // only partly clipped is probed at the part that shows, which is where a player clicks.
+            if (VisiblePartOf(button, rect) is not { } shown)
             {
                 scrolledAway++;
                 continue;
             }
 
             checkedCount++;
-            if (!visible.HasPoint(centre))
+            var onScreen = shown.Intersection(visible);
+            if (!visible.HasPoint(rect.GetCenter()) || onScreen.Area <= 0)
             {
-                blocked.Add($"{button.Name}: OFF SCREEN at ({centre.X:0},{centre.Y:0}), window {visible.Size.X:0}x{visible.Size.Y:0}");
+                var where = onScreen.Area > 0 ? "PARTLY OFF SCREEN" : "OFF SCREEN";
+                blocked.Add($"{button.Name}: {where} at {rect.Position.X:0},{rect.Position.Y:0} size {rect.Size.X:0}x{rect.Size.Y:0}, window {visible.Size.X:0}x{visible.Size.Y:0}");
                 continue;
             }
+
+            var centre = onScreen.GetCenter();
 
             viewport.PushInput(new InputEventMouseMotion { Position = centre, GlobalPosition = centre });
             await Settle(2);
@@ -568,7 +577,7 @@ public sealed class AgentPlaytestBridge
             }
 
             var hovered = viewport.GuiGetHoveredControl();
-            if (hovered is null || (hovered != button && !button.IsAncestorOf(hovered)))
+            if (!ClickReaches(button, hovered))
             {
                 blocked.Add($"{button.Name} at ({centre.X:0},{centre.Y:0}): pointer is over {DescribeControl(hovered)}");
             }
@@ -580,20 +589,58 @@ public sealed class AgentPlaytestBridge
             : $"probe: {blocked.Count} of {checkedCount} on-screen enabled buttons are NOT reachable by the mouse{scrollNote} :: " + string.Join(" || ", blocked);
     }
 
-    /// <summary>True when <paramref name="point"/> falls outside an ancestor that clips its
-    /// children — a <see cref="ScrollContainer"/> or anything with <c>ClipContents</c>.</summary>
-    private static bool IsClippedAway(Control control, Vector2 point)
+    /// <summary>The part of <paramref name="rect"/> left after every ancestor that clips its
+    /// children (a <see cref="ScrollContainer"/> or anything with <c>ClipContents</c>) has cut it,
+    /// or null when nothing of it is left.</summary>
+    private static Rect2? VisiblePartOf(Control control, Rect2 rect)
     {
+        var shown = rect;
         for (var node = control.GetParent(); node is not null; node = node.GetParent())
         {
-            if (node is Control ancestor && (ancestor is ScrollContainer || ancestor.ClipContents)
-                && !ancestor.GetGlobalRect().HasPoint(point))
+            if (node is Control ancestor && (ancestor is ScrollContainer || ancestor.ClipContents))
             {
-                return true;
+                shown = shown.Intersection(ancestor.GetGlobalRect());
+                if (shown.Area <= 0)
+                {
+                    return null;
+                }
             }
         }
 
-        return false;
+        return shown;
+    }
+
+    /// <summary>True when a click on <paramref name="hovered"/> reaches <paramref name="button"/>:
+    /// it IS the button, or it sits inside the button and no control between them stops the click
+    /// on its way up (Godot walks an unaccepted click up the parents until one is set to <c>Stop</c>
+    /// or is top-level). A child set to <c>Stop</c> keeps the click for itself, so the button under
+    /// it is never pressed even though the pointer is over its rectangle.</summary>
+    private static bool ClickReaches(Button button, Control? hovered)
+    {
+        if (hovered is null)
+        {
+            return false;
+        }
+
+        if (hovered == button)
+        {
+            return true;
+        }
+
+        if (!button.IsAncestorOf(hovered))
+        {
+            return false;
+        }
+
+        for (Node? node = hovered; node is not null && node != button; node = node.GetParent())
+        {
+            if (node is Control c && (c.MouseFilter == Control.MouseFilterEnum.Stop || c.TopLevel))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

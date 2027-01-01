@@ -80,8 +80,14 @@ public sealed partial class ForgeMinigame : PanelContainer
     /// drawer has room; it must never be so tall that the button row below it leaves the window.</summary>
     public const float CanvasMinHeight = 200f;
 
-    public const int HeatDrainPermillePerSecond = 70;
-    public const int BellowsRaisePermillePerSecond = 260;
+    /// <summary>Heat lost per second while the bellows rest, and gained per second while they pump.
+    /// These are the rates the pinned pacing runs in <c>ForgeTwoActTests</c> actually played at (their
+    /// 0.02 s step): the old per-frame rounding turned the nominal 70 and 260 into 50 and 250 there,
+    /// and into something different at every other frame rate. Now every frame rate plays at these.</summary>
+    public const int HeatDrainPermillePerSecond = 50;
+
+    /// <inheritdoc cref="HeatDrainPermillePerSecond"/>
+    public const int BellowsRaisePermillePerSecond = 250;
 
     /// <summary>
     /// Shape lost per second while the bellows are held. <b>Was 50, which made the craft very nearly
@@ -377,6 +383,14 @@ public sealed partial class ForgeMinigame : PanelContainer
     private double _elapsed;
     private double _sampleAccumulator;
 
+    // Fractions of a permille carried between frames. Advance used to round each frame's change on
+    // its own, so the real rate depended on the frame rate: at 600 fps the bellows' 0.43 a frame
+    // rounded to zero and raised no heat at all, and at 144 fps the drain never moved. Carrying the
+    // remainder makes the per-second rates hold at any frame rate. (Drift-back still rounds per
+    // frame and so stays at zero above ~16 fps, as it always has; changing that is a tuning call.)
+    private double _raiseCarry;
+    private double _drainCarry;
+
     private bool _pumpDragArmed;
     private double _pumpDragAccumulatorPixels;
 
@@ -468,9 +482,21 @@ public sealed partial class ForgeMinigame : PanelContainer
         _strikes.Clear();
         _elapsed = 0;
         _sampleAccumulator = 0;
+        _raiseCarry = 0;
+        _drainCarry = 0;
         _bellowsGesture = BellowsGesture.Idle;
 
         RepaintUi();
+    }
+
+    /// <summary>Adds <paramref name="amount"/> to <paramref name="carry"/> and takes out the whole
+    /// permilles, leaving the fraction for the next frame.</summary>
+    private static int TakeWhole(ref double carry, double amount)
+    {
+        carry += amount;
+        var whole = (int)Math.Floor(carry);
+        carry -= whole;
+        return whole;
     }
 
     /// <summary>Advance the run by <paramref name="delta"/> accumulated-clock seconds — public so
@@ -503,11 +529,11 @@ public sealed partial class ForgeMinigame : PanelContainer
                 ShapeXPermille = Math.Max(0, ShapeXPermille - (int)Math.Round(BellowsDriftBackPermillePerSecond * delta));
             }
 
-            HeatYPermille = Math.Min(1000, HeatYPermille + (int)Math.Round(BellowsRaisePermillePerSecond * delta));
+            HeatYPermille = Math.Min(1000, HeatYPermille + TakeWhole(ref _raiseCarry, BellowsRaisePermillePerSecond * delta));
         }
         else
         {
-            HeatYPermille = Math.Max(0, HeatYPermille - (int)Math.Round(HeatDrainPermillePerSecond * delta));
+            HeatYPermille = Math.Max(0, HeatYPermille - TakeWhole(ref _drainCarry, HeatDrainPermillePerSecond * delta));
         }
 
         _sampleAccumulator += delta;
