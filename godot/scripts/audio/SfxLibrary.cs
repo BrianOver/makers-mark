@@ -249,6 +249,15 @@ public static class SfxLibrary
 
     private static string SamplePath(Cue cue) => $"{SampleDir}/{cue}.wav";
 
+    /// <summary>The SOURCE level a sample is normalised to. Every budget number is effective loudness,
+    /// after the cue's bus; only the HeldLoop bus attenuates (see <see cref="HeldLoopTargetDbfs"/>), so
+    /// a HeldLoop cue — today only <see cref="Cue.Bellows"/> — takes that bus back out, or it lands
+    /// 3 dB under its own band exactly as the synthesized bellows once did.</summary>
+    private static float SourceTargetDbfs(Cue cue) =>
+        MixBudget.CategoryFor(cue) == MixBudget.Category.HeldLoop
+            ? HeldLoopTargetDbfs
+            : MixBudget.Budgets[MixBudget.CategoryFor(cue)].TargetRmsDbfs;
+
     /// <summary>
     /// Loads a cue's committed sample and puts it through the SAME tail every synthesized cue
     /// gets: level to the cue's own <see cref="MixBudget"/> category target, de-click, pack. The
@@ -289,7 +298,7 @@ public static class SfxLibrary
             buffer[i] = (short)(data[i * 2] | (data[i * 2 + 1] << 8)) / (float)short.MaxValue;
         }
 
-        Synth.NormaliseRms(buffer, MixBudget.Budgets[MixBudget.CategoryFor(cue)].TargetRmsDbfs);
+        Synth.NormaliseRms(buffer, SourceTargetDbfs(cue));
         Synth.DeClick(buffer);
         return Synth.ToStream(buffer);
     }

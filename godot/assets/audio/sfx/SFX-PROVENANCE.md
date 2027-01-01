@@ -1,6 +1,6 @@
 # Sampled sound effects — provenance
 
-Twelve cues play a committed sample instead of their synthesized recipe. `SfxLibrary.Get` loads
+Thirteen cues play a committed sample instead of their synthesized recipe. `SfxLibrary.Get` loads
 `<Cue>.wav` from this folder when it exists and synthesizes otherwise, so every cue not listed here
 is still made in code (`Synth.cs`).
 
@@ -18,6 +18,7 @@ is still made in code (`Synth.cs`).
 | `Rejected.wav` | two quick dull knocks on wood | 0.40 s | none |
 | `PanelOpen.wav` | a wooden drawer sliding open | 0.35 s | none |
 | `PanelClose.wav` | a wooden drawer pushed shut | 0.35 s | none |
+| `Bellows.wav` | one stroke of a leather forge bellows, a soft low breathy whoosh | 0.44 s | 40 ms fade-in |
 
 **Origin.** Generated 2027-01-01 on a hosted sound-effect model (`mirelo_text_to_sfx_2`), one
 take each. No third-party sample content. The service returns no seed, so none is recorded.
@@ -32,6 +33,11 @@ applies the attack ramp, fades the tail and writes 16-bit mono PCM at 22050 Hz.
 "sounded like a fault" and a softer attack fixed it;
 `AudioTests.HammerAndQuenchCues_RiseSlowerThanAnInstantAttackCue` pins that. The ramp is squared,
 not linear: a hit that opens on one sharp click still peaks inside a linear ramp.
+
+**The bellows is the one-shot pump stroke only.** The held loop (`SfxLibrary.GetLooping`) stays
+synthesized: its seam and sustained-level tests assume an exactly periodic buffer. The file has the
+same two-pole 320 Hz low-pass as the synthesized recipe baked in, so `TheBellows_ReadsAsBreath_NotHiss`
+still reads breath, not hiss. It was cut from 0.20–0.64 s of its take with a 100 ms fade-out.
 
 **Level is not in the file.** The loader levels every sample to its cue's mix-budget category
 (`MixBudget.CategoryFor`), the same step every synthesized cue ends with, so a sample cannot ship
