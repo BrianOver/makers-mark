@@ -1,20 +1,20 @@
 {
-  "Seed": 715020,
-  "Model": "sd_xl_base_1.0.safetensors",
-  "Lora": "pixel-art-xl.safetensors",
-  "Steps": 30,
-  "CfgMilli": 7000,
-  "SamplerResolved": "dpmpp_2m",
-  "SchedulerResolved": "karras",
+  "Seed": null,
+  "Model": "hosted:nano_banana_3",
+  "Lora": null,
+  "Steps": null,
+  "CfgMilli": null,
+  "SamplerResolved": null,
+  "SchedulerResolved": null,
   "PaletteSha256": null,
-  "DiffuseSha256": "e032951256a2679e774d34d988dec74bae4531bd99df5530ee0e98ae43bbaaad",
+  "DiffuseSha256": "7a035bda8c38aea118da98e5e12c36a11745f998196d9bc1dc8b74416722d86e",
   "NormalSha256": null,
   "Uid": "uid://c38bcxbo56w3k",
   "HandFinished": false,
   "Status": "locked",
   "Provenance": {
-    "drafts": "Seed 715020, batch of 4. All four were usable; #4 has the most even tree distribution across the full width, which matters because the strip scrolls and a strong focal point becomes a visible repeat.",
-    "paintoverNote": "Winner taken as-is; no inpaint.",
-    "aiDisclosure": "AI-generated (SDXL base 1.0 + pixel-art-xl LoRA at 0.8/0.8) diffuse, one ComfyUI KSampler pass at 1536x640, seed 715020, dpmpp_2m/karras, 30 steps, cfg 7.0, batch of 4. IPAdapter (vit-h, style transfer, weight 0.85) referenced THIS venue's own previously committed backdrop, so each depth keeps its established palette and mood rather than converging on one look. Composed WIDE from the start rather than cropped from a square: the strip is 1024x260 and the defect being fixed was a 160x160 square stretched to fill it, so authoring at a square aspect and cropping would have reproduced the same loss from the other direction. Post: lanczos 1536x640 -> 1024x427 (aspect preserved, no horizontal squeeze), then a 1024x260 band taken at y=110 - low enough to keep the floor the figures stand on, high enough to keep the ceiling that gives each venue its identity - then eq=brightness=-0.10:saturation=0.75:contrast=0.9 so the backdrop recedes behind the hero and monster sprites drawn over it. No runtime scale: the committed PNG is exactly MineWatch.BackdropTileWidth x MineWatch.StripHeight, which BackdropArtContractTests.EveryVenueBackdrop_IsAuthoredAtTheSizeTheStripDrawsIt now pins. DEVIATION from cutout.py: none needed - a backdrop is opaque to its own edges and has no alpha to cut."
+    "drafts": "2027-01-01: one render, asked for as a wide side-view pixel-art background of an ancient haunted forest: a flat dirt path, gnarled mossy trees, glowing teal mushrooms, standing stones, mist, with clear depth and the walkable floor in the lower third. The hosted service returns no seed, so none is recorded.",
+    "paintoverNote": "No hand pixels. art/pipeline/hosted/fit-backdrop.py cuts a full-width band (top fraction 0.62) that keeps the floor in frame and resamples it to the watch strip's 1024x260.",
+    "aiDisclosure": "AI-generated on a hosted image model, not the local SDXL pipeline: the workstation GPU that pipeline was pinned to is no longer installed. Replaces the earlier strip at the same id and size; the owner's note on the watch scene was that it should read like a cutscene, and the old strips were murky and low in detail. Diffuse only, no normal map, as before."
   }
 }
