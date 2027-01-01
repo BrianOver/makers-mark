@@ -2024,6 +2024,7 @@ public sealed partial class TutorialFlow : PanelContainer
         }
 
         var startingStep = Step;
+        var startingDeferred = string.Join(',', _deferredSteps);
 
         // Day-gated steps (real-click playtest, 2027-01-01). See DeferredSteps' doc: a step the
         // chain skipped because its day had not come is recalled here once it has, and a recalled
@@ -2110,7 +2111,7 @@ public sealed partial class TutorialFlow : PanelContainer
         // Completed/Dismissed, so quitting mid-chain silently rewound Step to whatever Advance
         // could re-derive from the campaign's own event log next launch (which stalls forever on
         // the two UI-only steps). One write per call at most, only when something actually moved.
-        if (!Completed && Step != startingStep)
+        if (!Completed && (Step != startingStep || string.Join(',', _deferredSteps) != startingDeferred))
         {
             Save();
         }

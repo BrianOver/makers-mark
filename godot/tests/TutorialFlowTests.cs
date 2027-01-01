@@ -250,6 +250,7 @@ public class TutorialFlowTests
             AssertThat(ui.Tutorial.DeferredSteps.Contains(TutorialStep.PostBounty)).IsTrue();
 
             var recalled = false;
+            var interrupted = ui.Tutorial.Step;
             for (var tick = 0; tick < 40 && !recalled; tick++)
             {
                 var state = ui.Adapter.CurrentState;
@@ -269,6 +270,7 @@ public class TutorialFlowTests
                 recalled = ui.Tutorial.Step == TutorialStep.PostBounty;
                 if (!recalled)
                 {
+                    interrupted = ui.Tutorial.Step;
                     ui.Adapter.AdvancePhase();
                 }
             }
@@ -276,7 +278,9 @@ public class TutorialFlowTests
             AssertThat(recalled)
                 .OverrideFailureMessage("The skipped bounty step never came back as the current step on its own day.")
                 .IsTrue();
-            AssertThat(ui.Adapter.CurrentState.Day).IsGreaterEqual(3);
+            AssertThat(ui.Adapter.CurrentState.Day)
+                .OverrideFailureMessage("The bounty step came back, but not on its own day (3).")
+                .IsEqual(3);
 
             var before = ui.Adapter.CurrentState.Phase;
             ui.Adapter.Queue(new PostBountyAction(ScriptedSession.BountyFloor, ScriptedSession.BountyReward));
@@ -289,9 +293,15 @@ public class TutorialFlowTests
                 .OverrideFailureMessage(
                     $"Posting the recalled bounty (queued in {before}) left the chain on PostBounty.")
                 .IsNotEqual(TutorialStep.PostBounty);
-            AssertThat(ui.Tutorial.Step)
-                .OverrideFailureMessage("A finished recalled step rewound the chain to the send-off it was skipped to.")
-                .IsNotEqual(TutorialStep.WatchDeparture);
+            // One legal hop is allowed: the chain's own rows may carry the handed-back step on in the
+            // same tick (MeetHeroes accepts OpenCounter as a source on day 3, for one).
+            var oneLegalHop = TutorialFlow.Registry.Any(d => d.AdvanceFrom.Contains(interrupted) && d.AdvancesTo == ui.Tutorial.Step);
+            AssertThat(ui.Tutorial.Step == interrupted || oneLegalHop)
+                .OverrideFailureMessage(
+                    $"The recalled step was interrupting {interrupted}; after it was done the chain is on "
+                    + $"{ui.Tutorial.Step} — it should hand back to {interrupted} (or one legal hop on from it), "
+                    + "never rewind or jump.")
+                .IsTrue();
             AssertThat(ui.Tutorial.DeferredSteps.Count).IsEqual(0);
         }
         finally
