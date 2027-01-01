@@ -295,12 +295,8 @@ public static class MixBudget
     /// </summary>
     public static readonly IReadOnlySet<string> PendingExemptions = new HashSet<string>(StringComparer.Ordinal)
     {
-        // ---- Music beds: all 4 sit far QUIETER than the −32 ±1.5 target once each track's own
-        //      active-window RMS, its ComposedTrack.TrimDb, and the new AudioBuses.MusicBusDb
-        //      (−20 dB) are added together — the exact stacking nobody had computed end-to-end
-        //      before U-T4-2. See that unit's PR body for the full per-track arithmetic. ----
-        "Track.night-still",     // −45.84 dBFS effective
-        "Track.quest-wait",      // −45.99 dBFS effective
+        // ---- Music beds: none. All four were replaced and mastered to the −32 ±1.5 band
+        //      (godot/assets/audio/MUSIC-PROVENANCE.md), so no bed carries an exemption. ----
 
         // ---- Narrator lines: peak-limited (see this field's own doc above) — each mastered to the
         //      loudest safe gain under the −1.5 dBTP ceiling, landing quieter than the −21.0 floor. ----
