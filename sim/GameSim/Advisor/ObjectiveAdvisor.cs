@@ -671,6 +671,13 @@ public static class ObjectiveAdvisor
         ProfessionRegistry.AllRecipes.Values
             .Where(r => r.Tier == 1 && player.IsSelected(r.Profession) && r.MaterialKey == materialKey)
             .OrderBy(r => r.MaterialQuantity)
+            // Among equally cheap recipes a weapon comes first. Measured over seeds 1-40 on a fresh
+            // blacksmith campaign (2027-01-02): the old alphabetical tie-break recommended the
+            // Buckler, which no hero bought on day 1 (0 of 40: only the two vanguards carry shields
+            // and both buy a rival's), so the guided first craft could not sell or reach the mine.
+            // A Dagger was bought in 40 of 40 and earned a kill on night 1 in 40 of 40.
+            .ThenBy(r => r.Slot == ItemSlot.Weapon ? 0 : 1)
+            .ThenBy(r => r.RecipeId, StringComparer.Ordinal)
             .FirstOrDefault();
 
     /// <summary>

@@ -687,6 +687,21 @@ public class ObjectiveAdvisorTests
 
     // ---------------------------------------------------------------- P2-HONEST-36: fallback fires only as news
 
+    /// <summary>Measured 2027-01-02 over seeds 1-40: the alphabetical tie-break recommended the
+    /// Buckler as a new smith's first piece, and no hero bought it on day 1 in any seed. Among the
+    /// equally cheap first recipes the advice names a weapon.</summary>
+    [Fact]
+    public void CraftFallback_OnAFreshCampaign_RecommendsAWeaponFirst()
+    {
+        var state = GameComposition.NewCampaign(Seed, GameSim.Professions.ProfessionRegistry.BlacksmithId);
+
+        var line = ObjectiveAdvisor.Suggest(state)
+            .First(s => s.Action is CraftAction && s.Reason.Contains("already have enough", StringComparison.Ordinal));
+        var recipe = GameSim.Professions.ProfessionRegistry.AllRecipes[((CraftAction)line.Action).RecipeId];
+
+        Assert.Equal(ItemSlot.Weapon, recipe.Slot);
+    }
+
     /// <summary>Playtest, 2027-01-01: the objective line read "enough copper to craft 'buckler'" —
     /// the recipe's raw id in quotes. It names the recipe as the player reads it.</summary>
     [Fact]

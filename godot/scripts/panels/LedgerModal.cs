@@ -1704,21 +1704,27 @@ public partial class LedgerModal : SimPanel
 
         var groups = incidentalKills
             .GroupBy(beat => beat.Item)
-            .Select(g => (Item: g.Key, Count: g.Count()))
+            .Select(g => (Item: g.Key, Count: g.Count(), Deepest: g.Max(beat => beat.Floor)))
             .OrderByDescending(g => g.Count)
             .ThenBy(g => ItemNameOf(state, g.Item), StringComparer.Ordinal);
 
-        foreach (var (item, count) in groups)
+        foreach (var (item, count, deepest) in groups)
         {
             var row = AddRow(body);
             row.Name = $"IncidentalKillsFold_{item.Value}";
             AddIcon(row, ResolveItemIcon(state, item));
-            var label = AddLabel(row, $"{ItemNameOf(state, item)} added {count} more kill{(count == 1 ? "" : "s")} tonight.");
+            // Wave 7 (#1011): this line is often the only thing a new smith's work earns on night 1
+            // (measured: a day-1 dagger's kill is ordinary in 27 of 40 seeds), and it used to read
+            // "added 1 more kill" in dim text — "more" than nothing, and easy to miss. It now says
+            // what the sim recorded (the piece, the count, the floor) in the card's normal colour.
+            // Still one line, still no claim that the kill needed this piece.
+            var label = AddLabel(row, count == 1
+                ? $"{ItemNameOf(state, item)} made a kill on floor {deepest} tonight."
+                : $"{ItemNameOf(state, item)} made {count} kills tonight, the deepest on floor {deepest}.");
             // Named per item, not a shared literal — a card with two+ folded items would otherwise
             // hand Godot two same-named siblings, and Godot silently renames the second (the exact
             // GoldChip_Purse/GoldChip_Earned trap this file's own header comment already documents).
             label.Name = $"IncidentalKillsFoldLine_{item.Value}";
-            label.AddThemeColorOverride("font_color", GameTheme.TextDim);
         }
     }
 
