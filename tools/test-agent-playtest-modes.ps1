@@ -2610,14 +2610,14 @@ Check ($sawDecline -eq $true) 'across 40 seeded draws, the commission decision m
 
 # Forge minigame reading: parses ForgeMinigame's/QuenchMinigame's own on-screen readout text, never
 # an internal gauge value -- proven with the exact label shapes those two classes actually render.
-$forgePumpingLowHeatState = [pscustomobject]@{ screenText = @('Strike 3/21 -- Heat 200 -- pumping') }
+$forgePumpingLowHeatState = [pscustomobject]@{ screenText = @("Cold, pumping $([char]0x2014) wait for the gold.") }
 $forgeCmdLowHeat = Get-PilotForgeMinigameCommand -State $forgePumpingLowHeatState -Memory (New-PilotMemory) -Random (New-Object System.Random(1))
 Check ($null -ne $forgeCmdLowHeat) 'a Strike/Heat readout must be recognized as an open Act 1 overlay'
 if ($forgeCmdLowHeat) {
     $parsedForge = $forgeCmdLowHeat | ConvertFrom-Json
-    Check ($parsedForge.action -eq 'key' -and $parsedForge.target -eq 'forge_strike') 'while pumping and heat is still low, the pilot must wait (tap forge_strike, a Quench-safe no-op here) rather than toggle bellows off early'
+    Check ($parsedForge.action -eq 'wait') 'while pumping and heat is still low, the pilot must wait, pressing nothing, rather than strike or toggle the bellows off early'
 }
-$forgeIdleHotState = [pscustomobject]@{ screenText = @('Strike 5/21 -- Heat 900 -- idle') }
+$forgeIdleHotState = [pscustomobject]@{ screenText = @("Too hot $([char]0x2014) swing now to cool it.") }
 $forgeCmdHot = Get-PilotForgeMinigameCommand -State $forgeIdleHotState -Memory (New-PilotMemory) -Random (New-Object System.Random(1))
 if ($forgeCmdHot) {
     $parsedForgeHot = $forgeCmdHot | ConvertFrom-Json
@@ -2632,30 +2632,30 @@ if ($forgeCmdHot) {
 # pumping, landing 10 real strikes -- so the bridge mechanism is proven sound. This pins the POLICY
 # side of that same story: the pilot must actually ASK for a pump start/stop at the right heat, not
 # just handle the no-op branches already covered above.
-$forgeIdleColdState = [pscustomobject]@{ screenText = @('Strike 0/21 -- Heat 100 -- idle') }
+$forgeIdleColdState = [pscustomobject]@{ screenText = @("Cold $([char]0x2014) work the bellows (Shift).") }
 $forgeCmdCold = Get-PilotForgeMinigameCommand -State $forgeIdleColdState -Memory (New-PilotMemory) -Random (New-Object System.Random(1))
 if ($forgeCmdCold) {
     $parsedForgeCold = $forgeCmdCold | ConvertFrom-Json
     Check ($parsedForgeCold.action -eq 'key' -and $parsedForgeCold.target -eq 'bellows') 'idle with cold heat (below the strike floor) must start pumping, not strike into a wasted blow'
 }
-$forgePumpingHotEnoughState = [pscustomobject]@{ screenText = @('Strike 5/21 -- Heat 800 -- pumping') }
+$forgePumpingHotEnoughState = [pscustomobject]@{ screenText = @("Good, pumping $([char]0x2014) strike now.") }
 $forgeCmdStopPump = Get-PilotForgeMinigameCommand -State $forgePumpingHotEnoughState -Memory (New-PilotMemory) -Random (New-Object System.Random(1))
 if ($forgeCmdStopPump) {
     $parsedForgeStopPump = $forgeCmdStopPump | ConvertFrom-Json
     Check ($parsedForgeStopPump.action -eq 'key' -and $parsedForgeStopPump.target -eq 'bellows') 'pumping past the ceiling must tap bellows again to stop, not keep wasting turns pumping higher'
 }
-$quenchPlungeNowState = [pscustomobject]@{ screenText = @('Heat 512 (target 500 +/-140) -- PLUNGE NOW') }
+$quenchPlungeNowState = [pscustomobject]@{ screenText = @('Now! Press Space.') }
 $quenchCmd = Get-PilotForgeMinigameCommand -State $quenchPlungeNowState -Memory (New-PilotMemory) -Random (New-Object System.Random(1))
-Check ($null -ne $quenchCmd) 'a Heat/target readout must be recognized as an open Act 2 (quench) overlay'
+Check ($null -ne $quenchCmd) 'the quench line must be recognized as an open Act 2 (quench) overlay'
 if ($quenchCmd) {
     $parsedQuench = $quenchCmd | ConvertFrom-Json
-    Check ($parsedQuench.action -eq 'key' -and $parsedQuench.target -eq 'plunge') 'PLUNGE NOW on screen must produce a plunge key press'
+    Check ($parsedQuench.action -eq 'key' -and $parsedQuench.target -eq 'plunge') '"Now!" on screen must produce a plunge key press'
 }
-$quenchWaitState = [pscustomobject]@{ screenText = @('Heat 800 (target 500 +/-140) -- wait for it...') }
+$quenchWaitState = [pscustomobject]@{ screenText = @('Let it cool to the gold...') }
 $quenchWaitCmd = Get-PilotForgeMinigameCommand -State $quenchWaitState -Memory (New-PilotMemory) -Random (New-Object System.Random(1))
 if ($quenchWaitCmd) {
     $parsedQuenchWait = $quenchWaitCmd | ConvertFrom-Json
-    Check ($parsedQuenchWait.target -ne 'plunge') 'wait for it... on screen must never plunge early'
+    Check ($parsedQuenchWait.target -ne 'plunge') '"Let it cool" on screen must never plunge early'
 }
 $noOverlayState = [pscustomobject]@{ screenText = @('Just standing in town.') }
 Check ($null -eq (Get-PilotForgeMinigameCommand -State $noOverlayState -Memory (New-PilotMemory) -Random (New-Object System.Random(1)))) 'ordinary screen text with neither readout must return null (caller falls through to its own next choice)'

@@ -161,7 +161,10 @@ internal abstract partial class ForgeSceneCanvas : Control
         var textX = x + w + 9f * u;
         DrawWords("Too hot", new Vector2(textX, hotY), font, TooHotColor.Lightened(0.15f));
         DrawWords("Good", new Vector2(textX, goodY), font, GoodColor.Lightened(0.15f));
-        DrawWords("Cold", new Vector2(textX, coldY), font, ColdColor.Lightened(0.15f));
+        if (bottom - goodBottom > 1f) // a soft quench's band can reach the very bottom: then nothing is too cold
+        {
+            DrawWords("Cold", new Vector2(textX, coldY), font, ColdColor.Lightened(0.15f));
+        }
     }
 
     private static int LabelSize(float u) => Math.Max(15, Mathf.RoundToInt(17f * u));
@@ -188,7 +191,7 @@ internal abstract partial class ForgeSceneCanvas : Control
 
     /// <summary>The billet as the heat it holds: a glow, the bar itself, and its four shapes from
     /// blank to finished piece.</summary>
-    protected void DrawBillet(Texture2D?[] frames, Vector2 at, float shapeFraction, float u)
+    protected void DrawBillet(Texture2D?[] frames, Vector2 at, float shapeFraction, float u, float scale = 2.2f)
     {
         var heat = Math.Clamp(HeatPermille / 1000f, 0f, 1f);
         var body = HeatColor(heat);
@@ -201,7 +204,7 @@ internal abstract partial class ForgeSceneCanvas : Control
             return;
         }
 
-        var drawn = tex.GetSize() * 2.2f * u;
+        var drawn = tex.GetSize() * scale * u; // the default is as wide as the anvil's face
         DrawTextureRect(tex, new Rect2(at - drawn / 2f, drawn), false, body);
     }
 

@@ -1323,6 +1323,7 @@ public partial class MainUi : Control
         // own doc for why that distinction matters). Cheap (a handful of float comparisons); a no-op
         // in effect whenever the banner itself is not visible.
         LayoutNextStepLine(); // Wave 2 part 2: before the mentor card, which stands above it
+        Mentor.HeldBack = MinigameOnScreen;
         Mentor.PositionDock(
             Overlay.PulsingTargetRect(), Mathf.Max(Docket.ReservedFootprintHeight, NextStepReservedBottom()), Drawer.IsOpen,
             null);
@@ -1735,6 +1736,10 @@ public partial class MainUi : Control
     /// the day-timeline — refreshed together on every phase tick (never per frame; see
     /// <see cref="ObjectiveTracker.Refresh"/>/<see cref="DayTimeline.Refresh"/> remarks).
     /// </summary>
+    /// <summary>A forge, quench, brew, assembly or tanning run the player can see right now. Prompts
+    /// and lessons that are not about it wait until it closes (#1011 rules 2 and 3).</summary>
+    private bool MinigameOnScreen => Forge.MinigameOpen && Forge.IsVisibleInTree();
+
     /// <summary>
     /// Re-render just the objective/tutorial card — the ONLY thing that depends on which drawer is open.
     ///
@@ -1788,7 +1793,7 @@ public partial class MainUi : Control
                 // instant the banner closes, so no separate Visible check is needed here).
                 // P2-ONBOARD-01 (§11.15): paired with the rank that line is showing at — Resolve is
                 // the one place that decides whether a lesson's own anchor even gets to compete.
-                MentorBanner: Mentor.CurrentAnchor is { } mentorAnchor
+                MentorBanner: !MinigameOnScreen && Mentor.CurrentAnchor is { } mentorAnchor
                     ? new TutorialAnchorArbiter.MentorBannerVoice(mentorAnchor, Mentor.CurrentRank)
                     : null,
                 // U-T9-5: AnchorFor, not CurrentAnchor — a Station anchor points at the town building
@@ -6456,9 +6461,8 @@ public partial class MainUi : Control
         //
         // Wave 4 (#1011): a live minigame is its own instruction. The line still said "Press Work the
         // forge" over a forge already being worked, a second prompt competing with the one on the plaque.
-        var minigameOnScreen = Forge.MinigameOpen && Forge.IsVisibleInTree();
         var keepTutorialReadable = Tutorial.Active && (Drawer.IsOpen || inRoom) && !AnOverlayOwnsTheScreen()
-            && !minigameOnScreen;
+            && !MinigameOnScreen;
         Objective.Visible = !engaged || keepTutorialReadable;
         DockObjectiveHorizontally(toLeftEdge: keepTutorialReadable);
 

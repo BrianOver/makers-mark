@@ -1074,7 +1074,12 @@ public sealed partial class ForgeMinigame : PanelContainer
         // Everything the player reads or presses hangs on the canvas at a fixed anchor, over the
         // picture it belongs to. Nothing here is in the column with the canvas, so no text that
         // changes can move the room (note 9: the backdrop jumped sideways on a Shift press).
-        _canvas.AddChild(BuildShapePlaque());
+        var plaque = new ScenePlaque(
+            "ForgeShapePlaque", "ForgeShapeLabel", "ForgeShapeBar", "ForgeMinigameReadout", new Color(0.55f, 0.80f, 0.24f));
+        _shapeLabel = plaque.Title;
+        _shapeBar = plaque.Bar;
+        _readoutLabel = plaque.Line;
+        _canvas.AddChild(plaque.Root);
 
         // C2: the cap reads the LIVE InputMap binding instead of a hardcoded key name.
         _hammerButton = KeyCap.Cap("HammerStrike", MinigameInput.KeyLabelFor("forge_strike"), width: 190f);
@@ -1089,14 +1094,8 @@ public sealed partial class ForgeMinigame : PanelContainer
         _bellowsButton.ButtonUp += BellowsButtonUp;
         _canvas.AddChild(KeyCap.OnPlaque(_bellowsButton, "Bellows", anchorX: 0.18f));
 
-        _cancelButton = new Button { Name = "ForgeMinigameCancel", Text = "Cancel" };
+        _cancelButton = ScenePlaque.CornerCancel("ForgeMinigameCancel");
         _cancelButton.Pressed += Cancel;
-        _cancelButton.AnchorLeft = _cancelButton.AnchorRight = 1f;
-        _cancelButton.AnchorTop = _cancelButton.AnchorBottom = 1f;
-        _cancelButton.OffsetLeft = _cancelButton.OffsetRight = -8f;
-        _cancelButton.OffsetTop = _cancelButton.OffsetBottom = -8f;
-        _cancelButton.GrowHorizontal = GrowDirection.Begin;
-        _cancelButton.GrowVertical = GrowDirection.Begin;
         _canvas.AddChild(_cancelButton);
 
         // Control buttons must never hold the keyboard — a focused Button eats Space to press
@@ -1105,59 +1104,6 @@ public sealed partial class ForgeMinigame : PanelContainer
 
         _built = true;
         RepaintUi();
-    }
-
-    /// <summary>The wooden plaque at the top of the room: "Shaped 64%", its bar, and the one line
-    /// saying what to do now. Shape is the finish line, so it is the one number the forge shows.</summary>
-    private Control BuildShapePlaque()
-    {
-        var column = new VBoxContainer { Name = "ForgeShapePlaque", MouseFilter = MouseFilterEnum.Ignore };
-        column.AddThemeConstantOverride("separation", 3);
-        column.AnchorLeft = 0.2f;
-        column.AnchorRight = 0.8f;
-        column.OffsetTop = 6f;
-
-        var plaque = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        plaque.AddThemeStyleboxOverride("panel", KeyCap.PlaqueStyle());
-        _shapeLabel = new Label { Name = "ForgeShapeLabel", MouseFilter = MouseFilterEnum.Ignore };
-        _shapeLabel.AddThemeColorOverride("font_color", new Color("3a2010"));
-        _shapeLabel.AddThemeFontSizeOverride("font_size", 20);
-        plaque.AddChild(_shapeLabel);
-        column.AddChild(plaque);
-
-        _shapeBar = new ProgressBar
-        {
-            Name = "ForgeShapeBar",
-            MinValue = 0,
-            MaxValue = 100,
-            Step = 1,
-            ShowPercentage = false,
-            CustomMinimumSize = new Vector2(0, 18),
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        var track = new StyleBoxFlat { BgColor = new Color(0.10f, 0.08f, 0.12f, 0.95f), BorderColor = new Color(0.62f, 0.62f, 0.68f) };
-        track.SetBorderWidthAll(2);
-        track.SetCornerRadiusAll(3);
-        _shapeBar.AddThemeStyleboxOverride("background", track);
-        var fill = new StyleBoxFlat { BgColor = new Color(0.55f, 0.80f, 0.24f) };
-        fill.SetBorderWidthAll(2);
-        fill.BorderColor = Colors.Transparent;
-        fill.SetCornerRadiusAll(3);
-        _shapeBar.AddThemeStyleboxOverride("fill", fill);
-        column.AddChild(_shapeBar);
-
-        _readoutLabel = new Label
-        {
-            Name = "ForgeMinigameReadout",
-            ClipText = true,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        _readoutLabel.AddThemeFontSizeOverride("font_size", 18);
-        _readoutLabel.AddThemeColorOverride("font_outline_color", new Color(0.07f, 0.05f, 0.08f));
-        _readoutLabel.AddThemeConstantOverride("outline_size", 6);
-        column.AddChild(_readoutLabel);
-        return column;
     }
 
     // Last-rendered label state — so the per-frame RepaintUi (called from _Process→Advance every

@@ -296,12 +296,36 @@ public class ForgeTwoActTests
                 .OverrideFailureMessage("Act 2 opened but never actually took focus (focus-ABLE is not focused).")
                 .IsTrue();
 
+            // The blow after the last one: a player still hammering must not quench by accident.
+            player.Tap(Key.Space);
+            await player.Frames(1);
+            AssertThat(quench.Started || quench.Completed)
+                .OverrideFailureMessage("A Space press right on the heels of the last strike started or ended the quench.")
+                .IsFalse();
+
+            for (var i = 0; i < 600 && !quench.ReadyToStart; i++)
+            {
+                await player.Frames(1);
+            }
+
+            var heatAtHandoff = quench.HeatYPermille;
+            await player.Frames(5);
+            AssertThat(quench.HeatYPermille)
+                .OverrideFailureMessage("The billet cooled before the player said they were ready.")
+                .IsEqual(heatAtHandoff);
+
+            player.Tap(Key.Space);
+            await player.Frames(1);
+            AssertThat(quench.Started && !quench.Completed)
+                .OverrideFailureMessage("The ready press must start the cooling and do nothing else.")
+                .IsTrue();
+
             player.Tap(Key.Space);
             await player.Frames(1);
 
             AssertThat(quench.Completed)
                 .OverrideFailureMessage(
-                    "Space did not reach Act 2 the instant it opened — the exact PT1 shape (an overlay " +
+                    "Space did not reach Act 2 — the exact PT1 shape (an overlay " +
                     "that LOOKS open but the keyboard still points somewhere else, e.g. the 'Work the " +
                     "forge' button behind it).")
                 .IsTrue();
@@ -582,6 +606,8 @@ public class ForgeTwoActTests
                     ImmutableList<int>.Empty, ImmutableList<int>.Empty, PathSeed: 0, HeatYPermille: 500, StrikesLanded: 0);
                 quench.Configure(DaggerRecipe, ScriptedSession.CraftMaterial, ProfessionRegistry.Blacksmith, ImmutableSortedSet<string>.Empty, handoff);
 
+                quench.Advance(0.01); // cooling, so one press is the quench
+
                 // The keys this overlay used to hard-match (Space/Enter/KpEnter) must now be a no-op...
                 quench._GuiInput(new InputEventKey { PhysicalKeycode = Key.Space, Pressed = true, Echo = false });
                 AssertThat(quench.Completed).IsFalse();
@@ -595,6 +621,40 @@ public class ForgeTwoActTests
                 quench.Free();
             }
         });
+    }
+
+    /// <summary>#1018: the result says what the one press was, and a run nobody pressed says so.</summary>
+    [TestCase(900, 0.1, "Early")]
+    [TestCase(150, 0.1, "In range")]
+    [TestCase(400, 2.4, "Late")]
+    [TestCase(900, 9.0, "Timed out")]
+    public void TheQuench_NamesItsOwnResult(int heat, double wait, string expected)
+    {
+        var quench = new QuenchMinigame();
+        try
+        {
+            var handoff = new ForgeMinigame.ShapingResult(
+                ImmutableList<int>.Empty, ImmutableList<int>.Empty, PathSeed: 0, HeatYPermille: heat, StrikesLanded: 0);
+            // Tier 3: its narrow band is the only one with a cold side to miss on.
+            var recipe = ProfessionRegistry.AllRecipes.Values.First(r => r.Tier == 3 && ProfessionRegistry.Blacksmith.Recipes.ContainsKey(r.RecipeId));
+            quench.Configure(recipe, ScriptedSession.CraftMaterial, ProfessionRegistry.Blacksmith, ImmutableSortedSet<string>.Empty, handoff);
+            var finished = 0;
+            quench.Finished += _ => finished++;
+
+            for (var t = 0.0; t < wait && !quench.Completed; t += 0.1)
+            {
+                quench.Advance(0.1);
+                AssertThat(quench.StatusText.Any(char.IsDigit)).IsFalse();
+            }
+
+            quench.Plunge();
+            AssertThat(quench.ResultWord).IsEqual(expected);
+            AssertThat(finished).IsEqual(1);
+        }
+        finally
+        {
+            quench.Free();
+        }
     }
 
     [TestCase]
@@ -612,7 +672,7 @@ public class ForgeTwoActTests
                 // A prompt that hardcodes "(Space)" would lie the instant a rebind screen moves this
                 // key — this is the exact defect C2 exists to close before any rebind UI ships.
                 var plungeButton = Find<Button>(quench, "QuenchPlunge");
-                AssertThat(plungeButton.Text).IsEqual("Plunge! (F)");
+                AssertThat(plungeButton.Text).IsEqual("F");
             }
             finally
             {

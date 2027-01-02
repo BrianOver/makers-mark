@@ -13,6 +13,7 @@ internal static class KeyCap
     private static readonly Color CapSide = new("85858f");
     private static readonly Color CapInk = new("22202a");
     private static readonly Color PlaqueFace = new("e3c08a");
+    public static readonly Color PlaqueInk = new("3a2010");
     private static readonly Color PlaqueEdge = new("6e4526");
 
     public static Button Cap(string name, string key, float width)
@@ -65,13 +66,17 @@ internal static class KeyCap
             SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
         };
         plaque.AddThemeStyleboxOverride("panel", PlaqueStyle());
-        var label = new Label { Text = verb, MouseFilter = Control.MouseFilterEnum.Ignore };
-        label.AddThemeColorOverride("font_color", new Color("3a2010"));
+        var label = new Label { Name = "Verb", Text = verb, MouseFilter = Control.MouseFilterEnum.Ignore };
+        label.AddThemeColorOverride("font_color", PlaqueInk);
         label.AddThemeFontSizeOverride("font_size", 18);
         plaque.AddChild(label);
         stack.AddChild(plaque);
         return stack;
     }
+
+    /// <summary>Change what the plaque under <paramref name="cap"/> says its key does.</summary>
+    public static void SetVerb(Button cap, string verb) =>
+        cap.GetParent().GetNode<Label>($"{cap.Name}Plaque/Verb").Text = verb;
 
     public static StyleBoxFlat PlaqueStyle()
     {

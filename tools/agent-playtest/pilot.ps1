@@ -55,7 +55,7 @@
     not have.
 
     FORGE MINIGAME, PLAYED FOR REAL: ForgeMinigame's status label leads with a heat word ("Cold",
-    "Good", "Too hot", plus ", pumping" while they run) and QuenchMinigame's prints "Heat Z (target T +/-B) -- PLUNGE NOW|wait for it..." --
+    "Good", "Too hot", plus ", pumping" while they run) and QuenchMinigame's says "Press Space to start cooling.", "Let it cool...", "Now! Press Space." --
     both plain Label text, both already inside $State.screenText. MinigameInput.cs registers "bellows"/
     "forge_strike"/"plunge" as real InputMap actions (a held-key tap-to-toggle escape hatch exists for
     "bellows" specifically -- ForgeMinigame.cs's own BellowsTapMaxHoldSeconds comment), so the driver's
@@ -768,7 +768,9 @@ function Get-PilotForgeMinigameCommand {
             # forge_strike or bellows -- a property of the current binding table, not of the intent,
             # and revoked silently by the next binding change. The bridge's 'wait' verb presses
             # nothing at all, so it cannot be wrong about what a key does.
-            return (Build-PilotCommandJson -Action 'wait' -Frames 6 -Why ('pilot: forge still pumping, waiting out heat ' + $heat))
+            # 30 frames, not 6: cold to gold can take about three seconds on an unchanged screen,
+            # and the global stuck detector steps in after eight identical turns.
+            return (Build-PilotCommandJson -Action 'wait' -Frames 30 -Why ('pilot: forge still pumping, waiting out heat ' + $heat))
         }
         if ($heat -lt $strikeAbove) {
             return (Build-PilotCommandJson -Action 'key' -Target 'bellows' -Why ('pilot: forge heat ' + $heat + ' too low, start pumping'))
@@ -776,10 +778,11 @@ function Get-PilotForgeMinigameCommand {
         return (Build-PilotCommandJson -Action 'key' -Target 'forge_strike' -Why ('pilot: forge heat ' + $heat + ' good, strike'))
     }
 
-    $act2 = [regex]::Match($screen, 'Heat\s+(\d+)\s*\(target\s+(\d+)')
+    # Wave 4 (#1011): the quench waits for a ready press, then cools. Its line says what to do.
+    $act2 = [regex]::Match($screen, '(?<go>to start cooling\.|Now! Press|Gone cold\. Press)|(?<wait>Let it cool|Now the quench)')
     if ($act2.Success) {
-        if ($screen.Contains('PLUNGE NOW')) {
-            return (Build-PilotCommandJson -Action 'key' -Target 'plunge' -Why 'pilot: quench reads PLUNGE NOW')
+        if ($act2.Groups['go'].Success) {
+            return (Build-PilotCommandJson -Action 'key' -Target 'plunge' -Why ('pilot: quench reads ' + $act2.Value))
         }
         # Register #168, and it was NOT harmless. This sent 'forge_strike' on the reasoning that
         # QuenchMinigame._GuiInput only reads 'plunge' -- true, and irrelevant: 'plunge' binds
