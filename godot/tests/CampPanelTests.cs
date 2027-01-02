@@ -659,6 +659,56 @@ public class CampPanelTests
 
     // ── 5. Rejected camp action → reason rendered verbatim ────────────────────────────────────
 
+    /// <summary>Real-mouse playtest, 2027-01-01: the slate's title offers "bring them home", but
+    /// Recall sat below the fold of the scrolling body and only "Send them deeper" was in the
+    /// footer. The footer must carry the recall too, and it must be inside the window.</summary>
+    [TestCase]
+    public void BringThemHome_SitsInTheFooter_AndQueuesARecallForEveryPartyStillOut()
+    {
+        var ui = MountAtCamp();
+        try
+        {
+            var bringHome = Find<Button>(ui.Camp, "CampBringHome");
+            var deeper = Find<Button>(ui.Camp, "CampDeeper");
+            AssertThat(bringHome.IsVisibleInTree()).IsTrue();
+            AssertThat(bringHome.GetParent() == deeper.GetParent())
+                .OverrideFailureMessage("'Bring them home' is not in the same anchored action row as 'Send them deeper'.")
+                .IsTrue();
+
+            // Inside the window and enabled: the original defect was a Recall that existed but
+            // could not be seen.
+            var window = ui.GetViewportRect();
+            AssertThat(window.Encloses(bringHome.GetGlobalRect()))
+                .OverrideFailureMessage($"'Bring them home' at {bringHome.GetGlobalRect()} is not fully inside the window {window}.")
+                .IsTrue();
+            AssertThat(bringHome.Disabled).IsFalse();
+
+            var outBefore = ui.Adapter.CurrentState.InFlight
+                .Where(party => !party.Recalled).Select(party => party.Party[0].Value).ToList();
+            AssertThat(outBefore.Count > 0)
+                .OverrideFailureMessage("Setup check: no party is out at this camp, so there is nothing to bring home.")
+                .IsTrue();
+
+            Press(ui.Camp, "CampBringHome");
+
+            // The same press ends the stop, so the phase has moved on and AppliedThisPhase is empty
+            // again; the campaign's own event log is the durable record of who was rung home.
+            var recalledHeroes = ui.Adapter.CurrentState.EventLog.OfType<PartyRecalled>()
+                .SelectMany(recalled => recalled.Party.Select(hero => hero.Value)).ToList();
+            foreach (var lead in outBefore)
+            {
+                AssertThat(recalledHeroes.Contains(lead))
+                    .OverrideFailureMessage(
+                        $"'Bring them home' did not recall the party led by hero {lead}; heroes recalled: [{string.Join(", ", recalledHeroes)}].")
+                    .IsTrue();
+            }
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     [TestCase]
     public void RejectedSend_RendersKernelReasonVerbatim()
     {
