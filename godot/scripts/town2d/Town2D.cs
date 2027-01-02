@@ -67,7 +67,12 @@ public partial class Town2D : Control
     private const float CameraZoom = 1f;
 
     /// <summary>
-    /// How much of the world, in PIXELS OF WIDTH, should be on screen at once. 576px is 36 tiles.
+    /// How much of the world, in PIXELS OF WIDTH, should be on screen at once. 480px is 30 tiles.
+    ///
+    /// <para>Was 576 (36 tiles, the history below). The owner played that on a full-size window and
+    /// said "the zoom is far off so things look off". 480 is the step between the two values already
+    /// tried: a 1152px window still lands on shrink 2, and a 1920px one moves from shrink 3 (40 tiles)
+    /// to shrink 4 (30 tiles), so people and stations are a third larger where he actually plays.</para>
     ///
     /// <para>Was 384 (24 tiles), tuned against a single screenshot. The owner played it and said "world is
     /// a little... too zoomed in now" — which is the same complaint as the earlier "buildings are too
@@ -82,7 +87,7 @@ public partial class Town2D : Control
     /// <para>This, not the shrink factor, is the real design intent. Holding it fixed is what makes the
     /// framing resolution-independent. STILL NEEDS A HUMAN EYE: nobody has looked at 36 tiles yet.</para>
     /// </summary>
-    public const int TargetVisibleWorldWidth = 576;
+    public const int TargetVisibleWorldWidth = 480;
 
     /// <summary>
     /// The container's live <c>StretchShrink</c> — how many screen pixels one world pixel is drawn as.
