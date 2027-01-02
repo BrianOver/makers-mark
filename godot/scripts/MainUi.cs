@@ -105,6 +105,10 @@ public partial class MainUi : Control
     /// on the timeline/controls row.</summary>
     private const float ObjectiveDockOffsetTop = 108f;
 
+    /// <summary>Height reserved for the toast row under the header (one themed line; measured,
+    /// see the ToastWrap comment in BuildUi).</summary>
+    private const float ToastRowHeight = 47f;
+
     /// <summary>Menu-sizing fix (review): the smallest on-screen gap the objective chip's clamp
     /// math will ever collapse OffsetTop/OffsetBottom down to on a very short viewport — keeps
     /// the chip a sliver rather than zero/negative height instead of tuning the normal-case
@@ -2169,6 +2173,24 @@ public partial class MainUi : Control
         // yet, and the header sits flush at the layout's top (y=0), so its minimum height IS its
         // real bottom-edge Y coordinate.
         var headerBottom = _hudHeader.GetCombinedMinimumSize().Y + ObjectiveDockMargin;
+        // A live toast sits in the row straight under the header, which is where this card docks.
+        // The card used to cover part of the toast: its start when the card docks left during the
+        // tutorial ("...angs taut. It just raises the gate"), its end when it docks right,
+        // so while a toast is up the card docks one row lower and returns when the toast clears.
+        // Only when the whole card still fits lower down: a card pushed off the bottom of the
+        // window hides its own buttons, which is worse than a clipped toast.
+        if (_toastBanner.Visible)
+        {
+            // Its laid-out height, not its minimum: an autowrapping label's minimum is many lines
+            // tall until it has been given a width, which would read as "never fits".
+            var toastRow = Mathf.Max(ToastRowHeight, _toastBanner.Size.Y);
+            var cardHeight = Objective.GetCombinedMinimumSize().Y;
+            if (headerBottom + toastRow + cardHeight <= viewportHeight - ObjectiveDockMargin)
+            {
+                headerBottom += toastRow;
+            }
+        }
+
         var desiredTop = Mathf.Max(ObjectiveDockOffsetTop, headerBottom);
 
         // U2 (shell-and-audio plan, KTD-C): the world used to sit full-rect BEHIND this opaque
@@ -3928,7 +3950,7 @@ public partial class MainUi : Control
         var toastWrap = new Control
         {
             Name = "ToastWrap",
-            CustomMinimumSize = new Vector2(0, 47),
+            CustomMinimumSize = new Vector2(0, ToastRowHeight),
         };
         layout.AddChild(toastWrap);
         _toastBanner = new PanelContainer { Name = "ToastBanner", Visible = false };
@@ -4187,6 +4209,7 @@ public partial class MainUi : Control
         Objective.OffsetLeft = -ObjectiveDockWidth - ObjectiveDockMargin;
         Objective.OffsetRight = -ObjectiveDockMargin;
         UpdateObjectiveDock(); // initial content-height dock (see method doc)
+        _toastBanner.VisibilityChanged += UpdateObjectiveDock; // step aside for a live toast
         Objective.Expand.Pressed += UpdateObjectiveDock; // "More" toggles the ranked list's height
 
         // §11.13 amendment (U5, R12 ruled yes): the ✕ now arms a confirm instead of dismissing on

@@ -25,7 +25,7 @@ namespace GodotClient.Tests;
 [RequireGodotRuntime]
 public class CameraFollowTests
 {
-    /// <summary>Enough physics steps at <c>PlayerController2D.Speed</c> (90 px/s, 60Hz) to clear a
+    /// <summary>Enough physics steps at <c>PlayerController2D.Speed</c> (130 px/s, 60Hz) to clear a
     /// couple of tiles — far enough that a frozen camera is unambiguously wrong, short enough to
     /// stay inside the town and finish instantly.</summary>
     private const int WalkFrames = 20;

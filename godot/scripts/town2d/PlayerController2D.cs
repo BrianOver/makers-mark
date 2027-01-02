@@ -26,7 +26,7 @@ namespace GodotClient.Town2d;
 /// </summary>
 public partial class PlayerController2D : CharacterBody2D
 {
-    [Export] public float Speed = 90f;
+    [Export] public float Speed = 130f;
 
     /// <summary>Placeholder player art id (U6 supplies the real pixel sprite under this id —
     /// either a generated `assets/art/player_smith.png` or a hand-authored
