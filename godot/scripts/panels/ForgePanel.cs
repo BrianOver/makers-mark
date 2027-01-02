@@ -104,7 +104,6 @@ public partial class ForgePanel : SimPanel
     private Container? _laterRecipesRoot;
     private Label? _laterRecipesSummary;
     private Button? _laterRecipesToggle;
-    private bool _laterRecipesOpenedForPlayer;
     private VBoxContainer? _talentRows;
 
     // ── U3 (the Foundry, gold sink 1 + 3a): forge-tier chip, coal/flux stock chips, and the two
@@ -844,7 +843,6 @@ public partial class ForgePanel : SimPanel
         Clear(_recipeRows!);
         Clear(_laterRecipeRows!);
         var laterRecipeCount = 0;
-        var needsFromMainList = false;
         Clear(_talentRows!);
         Clear(_needsRows!);
         Clear(_needsVerbSlot!);
@@ -946,17 +944,7 @@ public partial class ForgePanel : SimPanel
                 var outOfReach = !affordable
                     && MaterialVendorHandlers.QuoteCost(material, needed - have) > state.Player.Gold;
 
-                // The needs row names the first recipe in plain view. With nothing in plain view
-                // (no material and no gold) it names the first unlocked one instead, so the shortfall
-                // and the refusal reason are still on screen when the player most needs them.
-                if (!outOfReach && !needsFromMainList)
-                {
-                    needsKey = material;
-                    needsQuantity = needed;
-                    needsRecipeName = recipe.Name;
-                    needsFromMainList = true;
-                }
-                else if (needsKey is null)
+                if (needsKey is null && !outOfReach)
                 {
                     needsKey = material;
                     needsQuantity = needed;
@@ -1315,18 +1303,9 @@ public partial class ForgePanel : SimPanel
             : $"{laterRecipeCount} recipes you cannot start today";
         // Nothing makeable at all (no material and no gold): open the fold, so the panel is never
         // an empty list with one closed line under it.
-        // Only an opening this code made is closed again once something is makeable; one the
-        // player made by pressing More is theirs and stays.
-        var nothingInView = laterRecipeCount > 0 && _recipeRows!.GetChildCount() == 0;
-        if (nothingInView && !_laterRecipesToggle!.ButtonPressed)
+        if (laterRecipeCount > 0 && _recipeRows!.GetChildCount() == 0 && !_laterRecipesToggle!.ButtonPressed)
         {
             _laterRecipesToggle.ButtonPressed = true;
-            _laterRecipesOpenedForPlayer = true;
-        }
-        else if (!nothingInView && _laterRecipesOpenedForPlayer)
-        {
-            _laterRecipesOpenedForPlayer = false;
-            _laterRecipesToggle!.ButtonPressed = false;
         }
 
         _needsSectionRoot!.Visible = craftSectionShowing && needsKey is not null;

@@ -101,12 +101,9 @@ public class CraftTabTests
             var inView = new List<(string Name, int Rank)>();
             Walk(main, inView);
             AssertThat(inView.Count > 0).OverrideFailureMessage("Day 1 shows no recipe at all.").IsTrue();
-            AssertThat(inView.Exists(r => r.Rank == 0))
-                .OverrideFailureMessage($"Day 1's open list has nothing the smith can make now: {string.Join(", ", inView)}")
+            AssertThat(inView.TrueForAll(r => r.Rank == 0))
+                .OverrideFailureMessage($"Day 1's open list holds recipes the smith cannot start: {string.Join(", ", inView)}")
                 .IsTrue();
-            AssertThat(inView.Exists(r => r.Rank == 2))
-                .OverrideFailureMessage($"Day 1's open list still holds locked rows: {string.Join(", ", inView)}")
-                .IsFalse();
 
             var folded = new List<(string Name, int Rank)>();
             Walk(later, folded);
