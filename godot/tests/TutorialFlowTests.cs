@@ -38,9 +38,11 @@ public class TutorialFlowTests
             // still pins the copy itself; it just compares through the same transformation the panel
             // applies, so this cannot drift from what the player actually reads.
             AssertThat(ui.Objective.Reason.Text)
-                .IsEqual(ObjectiveTracker.Plain(ui.Tutorial.TopSlotText(ui.Adapter.CurrentState)!));
-            // U-T2-1: act-scoped numbering — "The Mark · 1/1", not "Tutorial 1/10".
-            AssertThat(ui.Objective.Reason.Text).StartsWith("The Mark · 1/1:");
+                .IsEqual(ObjectiveTracker.LineText(ui.Tutorial.TopSlotText(ui.Adapter.CurrentState)!));
+            // U-T2-1: act-scoped numbering — "The Mark · 1/1", not "Tutorial 1/10". Wave 2 part 2:
+            // the next-step line drops the prefix; the copy and the folded title still carry it.
+            AssertThat(ui.Tutorial.TopSlotText(ui.Adapter.CurrentState)!).StartsWith("The Mark · 1/1:");
+            AssertThat(ui.Objective.TitleText).Contains("The Mark");
             AssertThat(ui.Objective.TutorialDismiss.Visible).IsTrue();
 
             AssertThat(ui.Tutorial.SecondProfessionButton.Visible).IsFalse();
@@ -2040,7 +2042,8 @@ public class TutorialFlowTests
                     .OverrideFailureMessage(
                         $"{professionId}: the tutorial's first step is not readable on screen in the ordinary " +
                         $"starting view. Rendered: \"{ui.Objective.Reason.Text}\"")
-                    .StartsWith("The Mark · 1/1:");
+                    .IsNotEmpty();
+                AssertThat(ui.Objective.TitleText).Contains("The Mark · 1 of"); // Wave 2 part 2: position lives in the title
 
                 var tracker = ui.FindChild("ObjectiveTracker", recursive: true, owned: false) as Control;
                 AssertThat(tracker)
@@ -2100,7 +2103,7 @@ public class TutorialFlowTests
                     .IsFalse();
                 AssertThat(ui.Tutorial.Active).IsTrue();
                 AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.BuyMaterial);
-                AssertThat(ui.Objective.Reason.Text).StartsWith("The Mark · 1/1:");
+                AssertThat(ui.Objective.TitleText).Contains("The Mark · 1 of"); // Wave 2 part 2: position lives in the title
             }
             finally
             {

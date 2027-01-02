@@ -95,6 +95,53 @@ public sealed partial class ObjectiveTracker : PanelContainer
     private const double ReasonFadeSeconds = 0.25;
 
     public Label Reason { get; private set; } = null!;
+
+    /// <summary>Wave 2 part 2: the small "?" at the end of the next-step line. Shows or hides the
+    /// folded title and its Lessons / More / Again / Skip row.</summary>
+    public Button HelpButton { get; private set; } = null!;
+
+    /// <summary>Wave 2 part 2: raised by the folded row's Lessons button; MainUi opens Lessons.</summary>
+    public event System.Action? LessonsRequested;
+
+    /// <summary>Wave 2 part 2 (#1011 rule 1): the next-step line's text size, "at least 20px".</summary>
+    public const int NextStepFontSize = 20;
+
+    private VBoxContainer _titleBar = null!;
+
+    /// <summary>Wave 2 part 2: sets the line's width (MainUi lays it out every frame against the
+    /// world area). The reason label takes the width minus the glyph and the "?".</summary>
+    public void SetLineWidth(float width)
+    {
+        CustomMinimumSize = new Vector2(width, 0);
+        var reasonWidth = Mathf.Max(120f, width - 88f);
+        if (!Mathf.IsEqualApprox(_reasonWidth, reasonWidth))
+        {
+            _reasonWidth = reasonWidth;
+            FitReasonHeight();
+        }
+    }
+
+    private float _reasonWidth = DockWidth - 24;
+    private bool _reasonClamped = true;
+
+    /// <summary>Wave 2 part 2: the line's height is its text's real wrapped height at the current
+    /// width and the 20px size — one line when it fits, more only when it must (a tutorial step is
+    /// never trimmed, an advisor reason stops at two lines). ClipText makes an explicit floor
+    /// mandatory (see <see cref="ReasonMinHeight"/>), so the floor is measured, not guessed.</summary>
+    private void FitReasonHeight()
+    {
+        var font = Reason.GetThemeFont("font");
+        var lineHeight = font.GetHeight(NextStepFontSize);
+        var measured = font.GetMultilineStringSize(
+            Reason.Text, HorizontalAlignment.Center, _reasonWidth, NextStepFontSize).Y;
+        var lines = Mathf.Max(1, Mathf.CeilToInt((measured - 0.5f) / lineHeight));
+        if (_reasonClamped)
+        {
+            lines = Mathf.Min(lines, ReasonMaxLines);
+        }
+
+        Reason.CustomMinimumSize = new Vector2(_reasonWidth, lines * lineHeight);
+    }
     public Button Expand { get; private set; } = null!;
     public VBoxContainer RankedList { get; private set; } = null!;
 
@@ -193,8 +240,13 @@ public sealed partial class ObjectiveTracker : PanelContainer
         // Two rows, not one: the title text alone on
         // top (room for "Today — {Act} · {position} of {total}" without fighting three buttons for
         // the same 320px), the controls right-aligned below it.
-        var titleBar = new VBoxContainer { Name = "ObjectiveTitleBar" };
+        // Wave 2 part 2 (#1011 rule 1): the card is now ONE next-step line at the bottom of the
+        // world. Its title and its More / Again / R / Skip row fold behind the small "?" at the end
+        // of the line (HelpButton); every control keeps its name and handler, so nothing a test or
+        // the playtest runner presses has moved out of reach, only out of sight.
+        var titleBar = new VBoxContainer { Name = "ObjectiveTitleBar", Visible = false };
         body.AddChild(titleBar);
+        _titleBar = titleBar;
 
         _titleLabel = new Label { Name = "ObjectiveTitleLabel", Text = "Today" };
         _titleLabel.AddThemeColorOverride("font_color", GameTheme.HeaderColor);
@@ -208,6 +260,10 @@ public sealed partial class ObjectiveTracker : PanelContainer
         // Pushes every control that follows to the right edge of the 320px dock — the title text
         // above already owns the left edge, so nothing needs to claim it here.
         controlsRow.AddChild(new Control { Name = "ObjectiveControlsSpacer", SizeFlagsHorizontal = SizeFlags.ExpandFill });
+
+        var lessons = new Button { Name = "ObjectiveLessons", Text = "Lessons", TooltipText = "Every lesson so far, in the Lessons book" };
+        lessons.Pressed += () => LessonsRequested?.Invoke();
+        controlsRow.AddChild(lessons);
 
         // Ranked-list expand toggle (U18 approach: "expandable to the ranked list") — worded now
         // (P2-SCREEN-06: "the controls move into a worded title bar"), not the old icon-only "▾".
@@ -296,11 +352,35 @@ public sealed partial class ObjectiveTracker : PanelContainer
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(DockWidth - 24, ReasonMinHeight),
             MaxLinesVisible = ReasonMaxLines,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
             ClipText = true,
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             Modulate = Colors.White, // belt-and-braces: never rely on the engine default alone
         };
         reasonRow.AddChild(Reason);
+        Reason.AddThemeFontSizeOverride("font_size", NextStepFontSize);
+        Reason.AddThemeColorOverride("font_color", Colors.White);
+
+        HelpButton = new Button
+        {
+            Name = "ObjectiveHelp", Text = "?", TooltipText = "Lessons, skip and the full list",
+            CustomMinimumSize = new Vector2(28, 28), SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        HelpButton.Pressed += () =>
+        {
+            _titleBar.Visible = !_titleBar.Visible;
+            if (!_titleBar.Visible)
+            {
+                // Folding closes what the row opened: the ranked list and an armed Skip confirm
+                // (cancelled, never confirmed; nothing is ended by folding).
+                Expand.ButtonPressed = false;
+                Expand.Text = "More";
+                RankedList.Visible = false;
+                HideDismissConfirm();
+            }
+        };
+        reasonRow.AddChild(HelpButton);
 
         RankedList = new VBoxContainer { Name = "ObjectiveRankedList", Visible = false };
         body.AddChild(RankedList);
@@ -343,7 +423,7 @@ public sealed partial class ObjectiveTracker : PanelContainer
         }
 
         _lastReasonText = text;
-        Reason.Text = Plain(text);
+        Reason.Text = tutorialOverride is not null ? LineText(text) : Plain(text);
 
         var isTutorial = tutorialOverride is not null;
         _titleLabel.Text = tutorialTitleSuffix is { } suffix ? $"Today — {suffix}" : "Today";
@@ -373,9 +453,8 @@ public sealed partial class ObjectiveTracker : PanelContainer
         Reason.TextOverrunBehavior = isTutorial
             ? TextServer.OverrunBehavior.NoTrimming
             : TextServer.OverrunBehavior.TrimEllipsis;
-        Reason.CustomMinimumSize = new Vector2(
-            DockWidth - 24,
-            isTutorial ? TutorialMinHeight : ReasonMinHeight);
+        _reasonClamped = !isTutorial;
+        FitReasonHeight();
 
         foreach (var child in RankedList.GetChildren())
         {
@@ -429,6 +508,15 @@ public sealed partial class ObjectiveTracker : PanelContainer
     /// wording).
     /// </summary>
     public static string Plain(string text) => text.Replace("**", string.Empty);
+
+    /// <summary>Wave 2 part 2: a tutorial step as the next-step line shows it — plain, and without
+    /// its "The Mark · 1/1: " position prefix, which the folded title (behind "?") already carries.
+    /// The line says only what to do.</summary>
+    public static string LineText(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(Plain(text), @"^[^:·]{1,40} · \d+/\d+: ", string.Empty);
+
+    /// <summary>Wave 2 part 2: the folded title ("Today — The Mark · 1 of 1"), readable for tests.</summary>
+    public string TitleText => _titleLabel.Text;
 
     /// <summary>UI-6: advance the body's dip-then-settle fade by one frame's delta — called from
     /// <c>MainUi._Process</c>, the same accumulated-delta place <c>TabFade</c>/the gold-chip pop

@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using GameSim.Contracts;
 using GdUnit4;
+using GodotClient.Ui;
 using Godot;
 using static GdUnit4.Assertions;
 using static GodotClient.Tests.UiTestSupport;
@@ -315,10 +316,22 @@ public class TutorialKeepsUpTests
                   $"window={ui.GetViewport().GetVisibleRect()}; its own labels read: " +
                   $"[{string.Join(" | ", tracker.FindChildren("*", "Label", recursive: true, owned: false).OfType<Label>().Select(l => l.Text))}]";
 
-            AssertThat(player.Sees(counter.Value))
+            // Wave 2 part 2 (#1011 rule 1): the next-step line shows only what to do; the act and its
+            // position moved into the title folded behind the line's "?". So: the line on screen is
+            // this step's own instruction, and one press of "?" shows where in the course the player is.
+            var line = ObjectiveTracker.LineText(expected!);
+            AssertThat(player.Sees(line))
                 .OverrideFailureMessage(
-                    $"The tutorial is on step \"{counter.Value}\" but that counter is not readable anywhere on " +
-                    $"screen, so the player cannot tell where they are.\nDiagnosis: {diagnosis}\n\n" +
+                    $"The tutorial is on step \"{counter.Value}\" but its instruction \"{line}\" is not readable " +
+                    $"on screen.\nDiagnosis: {diagnosis}\n\nOn screen:\n{player.Screen()}")
+                .IsTrue();
+
+            ui.Objective.HelpButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await player.Frames(2);
+            var act = expected!.Split(" · ")[0];
+            AssertThat(player.Sees($"{act} · {counter.Value.Replace("· ", string.Empty).Replace("/", " of ")}"))
+                .OverrideFailureMessage(
+                    $"After pressing \"?\", the course position ({act} {counter.Value}) is not readable.\n" +
                     $"On screen:\n{player.Screen()}")
                 .IsTrue();
         }

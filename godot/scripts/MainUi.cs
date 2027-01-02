@@ -1308,21 +1308,25 @@ public partial class MainUi : Control
         // nothing anchored — i.e. whenever the tutorial is inactive).
         Overlay.Tick(delta);
 
+        // U12 (§11.14.14, R13): mirror the world's own live prompt onto the HUD every frame —
+        // Town.WorldInputNode.PromptText changes on ANY WorldInput2D._PhysicsProcess tick (walking
+        // in or out of a station's Interact zone), not on a phase boundary, so this cannot be a
+        // once-per-tick Refresh() like ObjectiveTracker's.
+        UpdateInteractPrompt();
+        // Wave 2 part 2: the prompt above is placed first, so the next-step line below reads
+        // this frame's prompt, not last frame's, when it keeps clear of it.
+
         // P2-ONBOARD-02 (§11.15): reposition the docked mentor card every frame — clear of the
         // pointer's own live target rect (Overlay's current pulse, re-read fresh since Tick above
         // can move it every frame) and clear of the docket's own LIVE footprint (its real chip/card
         // pixels, not merely its SurfaceArbiter claim — see CompanionDock.ReservedFootprintHeight's
         // own doc for why that distinction matters). Cheap (a handful of float comparisons); a no-op
         // in effect whenever the banner itself is not visible.
+        LayoutNextStepLine(); // Wave 2 part 2: before the mentor card, which stands above it
         Mentor.PositionDock(
-            Overlay.PulsingTargetRect(), Docket.ReservedFootprintHeight, Drawer.IsOpen,
-            Objective.IsVisibleInTree() ? Objective.GetGlobalRect() : null);
+            Overlay.PulsingTargetRect(), Mathf.Max(Docket.ReservedFootprintHeight, NextStepReservedBottom()), Drawer.IsOpen,
+            null);
 
-        // U12 (§11.14.14, R13): mirror the world's own live prompt onto the HUD every frame —
-        // Town.WorldInputNode.PromptText changes on ANY WorldInput2D._PhysicsProcess tick (walking
-        // in or out of a station's Interact zone), not on a phase boundary, so this cannot be a
-        // once-per-tick Refresh() like ObjectiveTracker's.
-        UpdateInteractPrompt();
 
         // U23 (R5): quick-travel hotkeys — inert until the tutorial chain completes.
         if (Tutorial.QuickTravelUnlocked)
@@ -2218,10 +2222,11 @@ public partial class MainUi : Control
         // chip's own dock math is unaffected: it is still a top-right OVERLAY spanning the full
         // viewport (KTD-C keeps drawers/modals/the objective chip as overlays), so it still needs
         // headerBottom to clear the Books Tray.
-        Objective.OffsetTop = Mathf.Min(desiredTop, viewportHeight - ObjectiveDockMinBottomGap);
-        var maxBottom = Mathf.Max(Objective.OffsetTop + ObjectiveDockMinBottomGap, viewportHeight - ObjectiveDockMargin);
-        var contentHeight = Objective.GetCombinedMinimumSize().Y;
-        Objective.OffsetBottom = Mathf.Min(Objective.OffsetTop + contentHeight, maxBottom);
+        //
+        // Wave 2 part 2: the objective is the bottom next-step line now, laid out every frame by
+        // LayoutNextStepLine. What still docks from the top is the tutorial's affordance panel
+        // (second profession, quick travel), in the top-right corner the card used to hold.
+        LayoutNextStepLine();
 
         // Stack the tutorial dock BELOW the objective card, measured — never at a magic offset.
         // TutorialDockOffsetTop was `ObjectiveDockOffsetTop + 90f`, a constant that silently assumed
@@ -2234,7 +2239,7 @@ public partial class MainUi : Control
         {
             // Both edges move together — OffsetBottom is an absolute offset from the same anchor, so
             // shifting only the top would squash or invert the panel's height.
-            var tutorialTop = Mathf.Max(TutorialDockOffsetTop, Objective.OffsetBottom + ObjectiveDockMargin);
+            var tutorialTop = desiredTop; // Wave 2 part 2: the card it stacked under moved to the bottom
             Tutorial.OffsetTop = tutorialTop;
 
             // CLAMP to the window. The previous version sized purely to the content's minimum, which
@@ -4322,6 +4327,7 @@ public partial class MainUi : Control
         UpdateObjectiveDock(); // initial content-height dock (see method doc)
         _toastBanner.VisibilityChanged += UpdateObjectiveDock; // step aside for a live toast
         Objective.Expand.Pressed += UpdateObjectiveDock; // "More" toggles the ranked list's height
+        Objective.LessonsRequested += () => OpenPanel("Lessons"); // Wave 2 part 2: the "?" row's Lessons
 
         // §11.13 amendment (U5, R12 ruled yes): the ✕ now arms a confirm instead of dismissing on
         // the spot — "no timers on decisions" (law), so this waits on the player's own SECOND
@@ -6207,20 +6213,132 @@ public partial class MainUi : Control
     /// </summary>
     private void DockObjectiveHorizontally(bool toLeftEdge)
     {
-        if (toLeftEdge)
+        // Wave 2 part 2: the line is centred on whatever world is left of the drawer, so the old
+        // left/right corner switch is now LayoutNextStepLine's drawer-aware centring.
+        _ = toLeftEdge;
+        LayoutNextStepLine();
+    }
+
+    private Control? _mentorCard;
+
+    /// <summary>Wave 2 part 2: true when this frame's line sits beside the mentor card or at the top
+    /// of the world, so the card reserves no room for it; otherwise the card stands above it.</summary>
+    private bool _lineStandsClearOfMentor;
+
+    /// <summary>Wave 2 part 2: the widest the next-step line grows on a big window.</summary>
+    private const float NextStepMaxWidth = 760f;
+
+    /// <summary>Wave 2 part 2: the narrowest it may be squeezed to before it moves up a row instead.</summary>
+    private const float NextStepMinWidth = 360f;
+
+    /// <summary>
+    /// Wave 2 part 2 (#1011 rule 1, mock-up hud-a-slim-strip.jpg): the objective card as ONE line,
+    /// bottom centre of the world area, which is the centre of what is left of the window once the
+    /// drawer takes its strip on the right. Runs every frame (cheap arithmetic, no allocation)
+    /// because everything it keeps clear of moves on its own: the drawer opens, the docket chip
+    /// bottom-left expands into its card, the interact prompt follows the player.
+    /// <list type="bullet">
+    /// <item>Bottom-left is the "Tomorrow at the Counter" docket. The line narrows to stay clear of
+    /// it; if that would squeeze it under <see cref="NextStepMinWidth"/> (the drawer is open at
+    /// 1152px), it rises above the docket's whole footprint instead.</item>
+    /// <item>If the floating interact prompt would sit under the line, the line moves to the top of
+    /// the world area for that moment rather than hide the one key the player needs.</item>
+    /// <item>The mentor card is kept clear from its own side: <see cref="MentorBanner.PositionDock"/>
+    /// reserves this line's height above the bottom edge (see its call in <c>_Process</c>).</item>
+    /// </list>
+    /// </summary>
+    private void LayoutNextStepLine()
+    {
+        if (Objective is null || _hudHeader is null)
         {
-            Objective.AnchorLeft = 0f;
-            Objective.AnchorRight = 0f;
-            Objective.OffsetLeft = ObjectiveDockMargin;
-            Objective.OffsetRight = ObjectiveDockMargin + ObjectiveDockWidth;
             return;
         }
 
-        Objective.AnchorLeft = 1f;
-        Objective.AnchorRight = 1f;
-        Objective.OffsetLeft = -ObjectiveDockWidth - ObjectiveDockMargin;
-        Objective.OffsetRight = -ObjectiveDockMargin;
+        var viewport = GetViewportRect().Size;
+        var worldTop = _hudHeader.GetCombinedMinimumSize().Y + ObjectiveDockMargin;
+        var worldRight = Drawer is { IsOpen: true } ? Mathf.Max(0f, viewport.X - DrawerHost.DrawerWidth) : viewport.X;
+        var centerX = worldRight / 2f;
+        var room = worldRight - (2f * ObjectiveDockMargin);
+        var width = Mathf.Min(NextStepMaxWidth, room);
+
+        // The docket chip/card's live footprint, in the same screen space (its CanvasLayer has no offset).
+        var docketRight = Docket is null ? 0f : Docket.FootprintRight;
+        var docketTop = viewport.Y - (Docket?.ReservedFootprintHeight ?? 0f);
+        var liftAboveDocket = false;
+        if (centerX - (width / 2f) < docketRight + ObjectiveDockMargin)
+        {
+            var clearOfDocketWidth = 2f * (centerX - docketRight - ObjectiveDockMargin);
+            if (clearOfDocketWidth >= NextStepMinWidth)
+            {
+                width = clearOfDocketWidth;
+            }
+            else
+            {
+                liftAboveDocket = true;
+            }
+        }
+
+        Objective.SetLineWidth(width);
+        var height = Objective.GetCombinedMinimumSize().Y;
+        var top = (liftAboveDocket ? docketTop : viewport.Y) - ObjectiveDockMargin - height;
+        _lineStandsClearOfMentor = false;
+
+        // A mentor card too tall to stand above the line (Bryn's welcome at 1920x1080 is) would sit
+        // on it; give the line the free world to the card's right instead, if there is room.
+        if (Mentor is { Visible: true } && (_mentorCard ??= Mentor.FindChild("MentorBannerCard", recursive: true, owned: false) as Control) is { } card
+            && card.IsVisibleInTree()
+            && card.GetGlobalRect().Intersects(new Rect2(centerX - (width / 2f), top, width, height)))
+        {
+            var left = card.GetGlobalRect().End.X + ObjectiveDockMargin;
+            var besideRoom = worldRight - ObjectiveDockMargin - left;
+            if (besideRoom >= NextStepMinWidth)
+            {
+                width = Mathf.Min(NextStepMaxWidth, besideRoom);
+                centerX = left + (besideRoom / 2f);
+                Objective.SetLineWidth(width);
+                height = Objective.GetCombinedMinimumSize().Y;
+                top = viewport.Y - ObjectiveDockMargin - height;
+                _lineStandsClearOfMentor = true;
+            }
+        }
+
+        if (_interactPrompt is { Visible: true })
+        {
+            var line = new Rect2(centerX - (width / 2f), top, width, height);
+            if (line.Intersects(_interactPrompt.GetGlobalRect()))
+            {
+                top = worldTop;
+                _lineStandsClearOfMentor = true; // at the top: the mentor card needs no room for it below
+            }
+        }
+
+        Objective.AnchorLeft = 0f;
+        Objective.AnchorRight = 0f;
+        Objective.AnchorTop = 0f;
+        Objective.AnchorBottom = 0f;
+        Objective.OffsetLeft = Mathf.Round(centerX - (width / 2f));
+        Objective.OffsetRight = Objective.OffsetLeft + width;
+        Objective.OffsetTop = Mathf.Round(Mathf.Max(worldTop, top));
+        Objective.OffsetBottom = Objective.OffsetTop + height;
     }
+
+    /// <summary>Wave 2 part 2: how much of the bottom edge the next-step line takes, so the mentor
+    /// card can stand above it (0 while the line is hidden or has moved to the top).</summary>
+    private float NextStepReservedBottom()
+    {
+        if (!Objective.IsVisibleInTree())
+        {
+            return 0f;
+        }
+
+        // Beside the card or at the top, the line needs no room under the card, and reserving it would
+        // only push a tall card off the top. Anywhere else (at the bottom, or lifted above an expanded
+        // docket) the card stands above the line's real top edge, however high that is.
+        return _lineStandsClearOfMentor
+            ? 0f
+            : GetViewportRect().Size.Y - Objective.GetGlobalRect().Position.Y + ObjectiveDockMargin;
+    }
+
 
     /// <summary>
     /// <see cref="DockObjectiveHorizontally"/>'s twin for the dock stacked beneath it (the second
