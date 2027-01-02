@@ -563,23 +563,23 @@ public class AssetResolutionCensusTests
             // Bug fix (2026-08-09): engineering's four stations, authored fresh by
             // art/pipeline/gen-engineering-interior.py (no prior plan text pinned them, same as
             // the market/tavern/gate sets above).
-            ["town2d-station-eng-bench"] = new(32, 20),
-            ["town2d-station-eng-gears"] = new(28, 32),
-            ["town2d-station-eng-crate"] = new(24, 20),
-            ["town2d-station-eng-flywheel"] = new(24, 24),
+            ["town2d-station-eng-bench"] = new(40, 38),
+            ["town2d-station-eng-gears"] = new(36, 48),
+            ["town2d-station-eng-crate"] = new(34, 32),
+            ["town2d-station-eng-flywheel"] = new(36, 46),
             // Bug fix (2026-08-09): alchemy's five stations, authored fresh by
             // art/pipeline/gen-alchemy-interior.py.
-            ["town2d-station-alch-cauldron"] = new(24, 24),
-            ["town2d-station-alch-still"] = new(20, 32),
-            ["town2d-station-alch-shelf"] = new(28, 32),
-            ["town2d-station-alch-rack"] = new(28, 32),
-            ["town2d-station-alch-herbs"] = new(20, 20),
+            ["town2d-station-alch-cauldron"] = new(24, 34),
+            ["town2d-station-alch-still"] = new(32, 46),
+            ["town2d-station-alch-shelf"] = new(28, 48),
+            ["town2d-station-alch-rack"] = new(26, 42),
+            ["town2d-station-alch-herbs"] = new(34, 46),
             // Bug fix (2026-08-09): tanning's four stations, authored fresh by
             // art/pipeline/gen-tanning-interior.py.
-            ["town2d-station-tan-frame"] = new(32, 20),
-            ["town2d-station-tan-hides"] = new(28, 32),
-            ["town2d-station-tan-rack"] = new(28, 32),
-            ["town2d-station-tan-vats"] = new(28, 20),
+            ["town2d-station-tan-frame"] = new(34, 34),
+            ["town2d-station-tan-hides"] = new(44, 48),
+            ["town2d-station-tan-rack"] = new(42, 48),
+            ["town2d-station-tan-vats"] = new(42, 30),
         };
 
         foreach (var room in InteriorLayout2D.Rooms.Values)

@@ -280,10 +280,9 @@ public static class InteriorLayout2D
     /// cref="WorkshopVocab.StationNounFor"/> care which one leads. See <c>Town2D</c>'s own doc for
     /// how that ordering is derived from the sim's unordered <c>ImmutableSortedSet</c> state.</para>
     ///
-    /// <para>Tile zones are disjoint by construction (each profession's stations sit on Y rows no
-    /// other profession ever uses — see <see cref="WorkshopVocab"/>'s own doc), so any two selected
-    /// professions' sets union into the shared shell with no tile collision, whatever the
-    /// selection.</para>
+    /// <para>The FIRST profession keeps its own tiles on the back row. Every later one is moved to
+    /// the front row (<see cref="OnTheFrontRow"/>), so two selected professions never share a tile
+    /// and neither set hangs on the wall.</para>
     ///
     /// <para><b>U-T2-5 (Wave A substrate, §11.14.4, R14.5):</b> <see cref="MentorVoice.Station"/> is
     /// appended UNCONDITIONALLY WITH RESPECT TO PROFESSION SELECTION, after the profession union —
@@ -316,7 +315,9 @@ public static class InteriorLayout2D
             {
                 Stations = orderedProfessions
                     .Distinct()
-                    .SelectMany(WorkshopVocab.StationsFor)
+                    .SelectMany((profession, index) => index == 0
+                        ? WorkshopVocab.StationsFor(profession)
+                        : OnTheFrontRow(WorkshopVocab.StationsFor(profession)))
                     .Append(MentorVoice.Station)
                     .ToArray(),
             };
@@ -324,6 +325,34 @@ public static class InteriorLayout2D
         return includeMentor
             ? spec
             : spec with { Stations = spec.Stations.Where(s => s.Id != MentorVoice.StationId).ToArray() };
+    }
+
+    /// <summary>The front row of the workshop floor, where a second profession's stations stand.
+    /// One row above Bryn's (row 12), so the player can walk along the front of them.</summary>
+    public const int WorkshopFrontRow = 11;
+
+    /// <summary>Front-row columns by station count. Each leaves columns 11 to 14 open for the walk
+    /// in from the door (door tile 12) and stays off Bryn's usual column (15).</summary>
+    private static readonly IReadOnlyDictionary<int, int[]> FrontRowColumns = new Dictionary<int, int[]>
+    {
+        [4] = [4, 7, 10, 18],
+        [5] = [3, 6, 9, 18, 21],
+        [6] = [2, 5, 8, 17, 19, 21],
+    };
+
+    /// <summary>The second selected profession's stations, in their own order, moved from the back
+    /// row to <see cref="WorkshopFrontRow"/>. A count with no column table keeps its own tiles
+    /// (defensive only: <c>WorkshopVocabTests</c> fails on a pair that then shares a tile).</summary>
+    private static IEnumerable<StationSpec> OnTheFrontRow(IReadOnlyList<StationSpec> stations)
+    {
+        if (!FrontRowColumns.TryGetValue(stations.Count, out var columns))
+        {
+            return stations;
+        }
+
+        return stations
+            .OrderBy(s => s.Tile.X)
+            .Select((s, i) => s with { Tile = new Vector2I(columns[i], WorkshopFrontRow) });
     }
 
     /// <summary>
