@@ -36,9 +36,9 @@ fast rather than trust it blind:
   and `ObservedControls` only check `IsVisibleInTree()`, never viewport/scroll bounds
   (`godot/scripts/tools/ScreenObservation.cs`), so every button on the panel (vendor row AND craft row)
   is a legal `press` target the instant the drawer is open, regardless of which section it scrolled to.
-- `BuyMat_copper` (`ForgePanel.cs:471`) queues `BuyMaterialAction("copper", 1)`, Morning-only legal
+- `BuyMat_copper` (`ForgePanel.cs:471`) queues `BuyMaterialAction("copper", 2)` on an empty stock (it buys what the first card is short of), Morning-only legal
   (`ActionLegality.cs:57`); copper costs 4g/unit (`MaterialRegistry.UnitPrice`+`MaterialVendorHandlers.QuoteCost`'s
-  25% markup), so two presses buy the 2 copper `field-salve` needs for 8g total -- well inside the 100g
+  25% markup), so one press buys the 2 copper `field-salve` needs for 8g total -- well inside the 100g
   starting balance (`GameFactory.StartingPlayerGold`) alongside the 9g runner fee due on day 2.
 - `Craft_field-salve` (`ForgePanel.cs:643`, `OnCraftPressed`) queues a BARE `CraftAction("field-salve",
   "copper")` -- no `Puzzle`, no `PerformanceGrade` -- the plain craft button next to (not the) minigame
@@ -73,8 +73,7 @@ fast rather than trust it blind:
   "{\"action\":\"key\",\"target\":\"interact\",\"why\":\"setup: enter the forge (player spawns at its door every session)\"}",
   "{\"action\":\"move\",\"dir\":\"up\",\"frames\":80,\"why\":\"setup: approach the anvil station (5 tiles north of the interior spawn; overshoot is safe, its own collision halts the walk)\"}",
   "{\"action\":\"key\",\"target\":\"interact\",\"why\":\"setup: interact with the anvil -> opens the Forge panel\"}",
-  "{\"action\":\"press\",\"target\":\"BuyMat_copper\",\"why\":\"setup: buy 1 copper (1 of 2 needed for field-salve)\"}",
-  "{\"action\":\"press\",\"target\":\"BuyMat_copper\",\"why\":\"setup: buy 1 more copper (2 of 2 needed for field-salve)\"}",
+  "{\"action\":\"press\",\"target\":\"BuyMat_copper\",\"why\":\"setup: buy the 2 copper the first card is short of, which is also what field-salve needs\"}",
   "{\"action\":\"press\",\"target\":\"Craft_field-salve\",\"why\":\"setup: craft field-salve directly (bare CraftAction, no minigame -- still kernel-legal)\"}",
   "{\"action\":\"key\",\"target\":\"cancel\",\"why\":\"setup: close the Forge panel before the advance-spam begins\"}",
   "{\"action\":\"advance\",\"why\":\"setup: day 1 Morning -> Expedition\"}",

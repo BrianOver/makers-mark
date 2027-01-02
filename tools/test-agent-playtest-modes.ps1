@@ -2251,24 +2251,23 @@ Check ($vigilRunnerCard.Setup.Type -eq 'Scripted') ('vigil-runner Setup must be 
 # pin is replaced by two narrower pins: the LAST 12 commands are still all "advance" (unchanged from
 # before this unit), and the FIRST 7 are the specific non-advance craft-prefix shape.
 $vigilRunnerCommands = @($vigilRunnerCard.Setup.Commands)
-Check ($vigilRunnerCommands.Count -eq 19) ('vigil-runner Setup must carry exactly 19 scripted commands (7 craft-prefix + 12 advance), got ' + $vigilRunnerCommands.Count)
+Check ($vigilRunnerCommands.Count -eq 18) ('vigil-runner Setup must carry exactly 18 scripted commands (6 craft-prefix + 12 advance), got ' + $vigilRunnerCommands.Count)
 
-$vigilCraftPrefix = @($vigilRunnerCommands | Select-Object -First 7 | ForEach-Object { $_ | ConvertFrom-Json })
+$vigilCraftPrefix = @($vigilRunnerCommands | Select-Object -First 6 | ForEach-Object { $_ | ConvertFrom-Json })
 $vigilAdvanceTail = @($vigilRunnerCommands | Select-Object -Last 12 | ForEach-Object { $_ | ConvertFrom-Json })
 
-Check ($vigilCraftPrefix.Count -eq 7) ('vigil-runner craft-prefix slice must have 7 parsed commands, got ' + $vigilCraftPrefix.Count)
+Check ($vigilCraftPrefix.Count -eq 6) ('vigil-runner craft-prefix slice must have 6 parsed commands, got ' + $vigilCraftPrefix.Count)
 foreach ($advCmd in $vigilAdvanceTail) {
     Check ($null -ne $advCmd -and $advCmd.action -eq 'advance') ('every one of the LAST 12 vigil-runner Setup commands must still parse as "advance", got [' + $advCmd + ']')
 }
 
-if ($vigilCraftPrefix.Count -eq 7) {
+if ($vigilCraftPrefix.Count -eq 6) {
     Check ($vigilCraftPrefix[0].action -eq 'key' -and $vigilCraftPrefix[0].target -eq 'interact') 'vigil-runner craft-prefix command 1 must be key:interact (enter the forge -- player spawns at its door)'
     Check ($vigilCraftPrefix[1].action -eq 'move' -and $vigilCraftPrefix[1].dir -eq 'up') 'vigil-runner craft-prefix command 2 must be move:up (approach the anvil station)'
     Check ($vigilCraftPrefix[2].action -eq 'key' -and $vigilCraftPrefix[2].target -eq 'interact') 'vigil-runner craft-prefix command 3 must be key:interact (interact with the anvil -> opens the Forge panel)'
-    Check ($vigilCraftPrefix[3].action -eq 'press' -and $vigilCraftPrefix[3].target -eq 'BuyMat_copper') 'vigil-runner craft-prefix command 4 must press BuyMat_copper (1st copper)'
-    Check ($vigilCraftPrefix[4].action -eq 'press' -and $vigilCraftPrefix[4].target -eq 'BuyMat_copper') 'vigil-runner craft-prefix command 5 must press BuyMat_copper again (2nd copper -- field-salve needs 2)'
-    Check ($vigilCraftPrefix[5].action -eq 'press' -and $vigilCraftPrefix[5].target -eq 'Craft_field-salve') 'vigil-runner craft-prefix command 6 must press Craft_field-salve (bare CraftAction, no minigame)'
-    Check ($vigilCraftPrefix[6].action -eq 'key' -and $vigilCraftPrefix[6].target -eq 'cancel') 'vigil-runner craft-prefix command 7 must be key:cancel (close the Forge panel before the advance-spam)'
+    Check ($vigilCraftPrefix[3].action -eq 'press' -and $vigilCraftPrefix[3].target -eq 'BuyMat_copper') 'vigil-runner craft-prefix command 4 must press BuyMat_copper (one press buys both)'
+    Check ($vigilCraftPrefix[4].action -eq 'press' -and $vigilCraftPrefix[4].target -eq 'Craft_field-salve') 'vigil-runner craft-prefix command 5 must press Craft_field-salve (bare CraftAction, no minigame)'
+    Check ($vigilCraftPrefix[5].action -eq 'key' -and $vigilCraftPrefix[5].target -eq 'cancel') 'vigil-runner craft-prefix command 6 must be key:cancel (close the Forge panel before the advance-spam)'
 }
 
 Check ($vigilRunnerCard.Brief -like '*camped in the mine*') 'vigil-runner Brief must describe the send-supply task'
