@@ -425,6 +425,55 @@ public class InteriorRoomTests
     }
 
     /// <summary>
+    /// Plan rule 7 (issue #1011): inside a room a station's nametag shows only when the player is
+    /// near it. Standing at one station shows its name and hides the name of the station furthest
+    /// away; walking out puts every town nametag back.
+    /// </summary>
+    [TestCase("forge")]
+    [TestCase("market")]
+    [TestCase("tavern")]
+    [TestCase("minegate")]
+    public void InsideARoom_AStationsNametagShowsOnlyWhenThePlayerIsNear(string venueKey)
+    {
+        var town = Mount();
+        try
+        {
+            town.WorldViewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+            town.EnterInterior(venueKey);
+            var stations = town.FindInteriorRoom(venueKey).Stations;
+
+            var here = stations[0];
+            var furthest = stations.OrderByDescending(s => s.GlobalPosition.DistanceTo(here.GlobalPosition)).First();
+            AssertThat(furthest.GlobalPosition.DistanceTo(here.GlobalPosition))
+                .OverrideFailureMessage($"'{venueKey}' has no two stations further apart than the reveal distance, so this test cannot tell near from far.")
+                .IsGreater(WorldInput2D.LabelRevealDistance);
+
+            town.Player.GlobalPosition = here.GlobalPosition;
+            town.WorldInputNode.RefreshLabels();
+
+            AssertThat(here.NameLabel.Visible)
+                .OverrideFailureMessage($"'{venueKey}': standing at '{here.Key}', its own nametag is hidden.")
+                .IsTrue();
+            AssertThat(furthest.NameLabel.Visible)
+                .OverrideFailureMessage($"'{venueKey}': standing at '{here.Key}', the nametag of '{furthest.Key}' across the room still shows.")
+                .IsFalse();
+
+            town.ExitInterior();
+            foreach (var station in stations)
+            {
+                AssertThat(station.NameLabel.Visible)
+                    .OverrideFailureMessage($"'{venueKey}': '{station.Key}' was left hidden after the player walked out.")
+                    .IsTrue();
+            }
+
+            AssertThat(town.FindBuilding("forge").NameLabel.Visible)
+                .OverrideFailureMessage("A town building's nametag is hidden after leaving a room: the near-only rule leaked into the town.")
+                .IsTrue();
+        }
+        finally { town.Free(); }
+    }
+
+    /// <summary>
     /// P2-SCREEN-21 negative control: <see cref="Town2D.OpenDrawerWidthPx"/> defaults to 0, and
     /// <see cref="Town2D.ApplyDrawerBiasedRoomClamp"/> must no-op at 0 — every room's clamp stays
     /// exactly at its own true right edge, byte-identical to before this unit, when nothing covers
