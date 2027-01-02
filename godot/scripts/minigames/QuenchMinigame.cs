@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using GameSim.Contracts;
 using GameSim.Crafting;
 using GameSim.Professions;
@@ -261,7 +262,9 @@ public sealed partial class QuenchMinigame : PanelContainer
         BandHalfWidthPermille = BandHalfWidthPermilleForTier(recipe.Tier);
 
         _samples.Clear();
-        _samples.AddRange(handoff.Samples);
+        // Two pairs are this act's own: where it starts, and the press. A shaping run longer than 25
+        // seconds fills the whole trace, and the press, the one thing scored here, had nowhere to go.
+        _samples.AddRange(handoff.Samples.Take(2 * (MaxSamples - 2)));
         _strikes.Clear();
         _strikes.AddRange(handoff.Strikes);
 

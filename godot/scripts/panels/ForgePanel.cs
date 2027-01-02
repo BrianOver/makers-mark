@@ -1417,11 +1417,17 @@ public partial class ForgePanel : SimPanel
         var rune = SelectedModifierId(_runeSelect, GameSim.Contracts.ModifierFamily.Rune);
         var fitting = SelectedModifierId(_fitSelect, GameSim.Contracts.ModifierFamily.Fitting);
         var action = new CraftAction(recipeId, material, RequestQuenchOil: oil, RequestRune: rune, RequestFitting: fitting);
-        Adapter.Queue(action);
+        var made = QueueCraft(action);
+        if (made is null)
+        {
+            SetFeedback(string.Empty); // refused: the refusal line says why, and nothing was crafted
+            return;
+        }
+
         GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.CraftDone);
         var mods = new[] { oil, rune, fitting }.Where(m => m is not null).ToArray();
         var modText = mods.Length == 0 ? string.Empty : $" + [{string.Join(", ", mods)}]";
-        SetFeedback(Confirm(action, $"Crafted {WithArticle(RecipeLabel(recipeId))} with {MaterialRegistry.Require(material).DisplayName.ToLowerInvariant()}{modText}") + MarkSuffix());
+        SetFeedback(Confirm(action, $"Crafted {WithArticle(RecipeLabel(recipeId))} with {MaterialRegistry.Require(material).DisplayName.ToLowerInvariant()}{modText}") + MarkSuffix(made));
         // Wave B: one first-touch lesson per action (ShowMentorFirstTouch's own doc) — the mark can
         // only be read once material-ceiling has already had its turn on some earlier craft.
         if (!ShowMaterialCeilingLesson())
@@ -1540,9 +1546,15 @@ public partial class ForgePanel : SimPanel
         }
 
         var action = new CraftAction(recipeId, materialKey, PerformanceGrade: null, Puzzle: trace);
-        Adapter.Queue(action);
+        var made = QueueCraft(action);
+        if (made is null)
+        {
+            SetFeedback(string.Empty);
+            return;
+        }
+
         GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.CraftDone);
-        SetFeedback(Confirm(action, $"Forged another {RecipeLabel(recipeId)} with {MaterialRegistry.Require(materialKey).DisplayName.ToLowerInvariant()}, the same way as last time"));
+        SetFeedback(Confirm(action, $"Forged another {RecipeLabel(recipeId)} with {MaterialRegistry.Require(materialKey).DisplayName.ToLowerInvariant()}, the same way as last time") + MarkSuffix(made));
         LogMinigame("repeat", "forge", recipeId, materialKey);
     }
 
@@ -1595,8 +1607,6 @@ public partial class ForgePanel : SimPanel
             return;
         }
 
-        HideCeremony(); // the drawer closed on it: it must not be waiting there next time
-
         if (_minigame is { Visible: true })
         {
             _minigame.Cancel();
@@ -1621,6 +1631,29 @@ public partial class ForgePanel : SimPanel
         {
             _tanningFrame.Cancel();
         }
+
+        // Last: cancelling a quench whose piece is already falling finishes it, which shows the card.
+        HideCeremony();
+    }
+
+    /// <summary>Queue a craft and return the piece it made, or null when the sim refused it. The piece
+    /// has to be one that did not exist before: <see cref="SimAdapter.LastEvents"/> holds the whole
+    /// phase, so "the last thing crafted" after a refusal is some earlier piece.</summary>
+    private Item? QueueCraft(CraftAction action)
+    {
+        HideCeremony(); // whatever card is up is about an older piece
+        if (Adapter is null)
+        {
+            return null;
+        }
+
+        var before = Adapter.CurrentState.Items;
+        Adapter.Queue(action);
+        return Adapter.LastEvents.OfType<ItemCrafted>().LastOrDefault() is { } crafted
+            && !before.ContainsKey(crafted.Item.Value)
+            && Adapter.CurrentState.Items.TryGetValue(crafted.Item.Value, out var item)
+                ? item
+                : null;
     }
 
     /// <summary>
@@ -1676,9 +1709,9 @@ public partial class ForgePanel : SimPanel
 
         _demonstratedAccuracyPermille = _quench!.PreviewGradePermille ?? _demonstratedAccuracyPermille;
 
-        Adapter?.Queue(action);
+        var made = QueueCraft(action);
         _quench.Visible = false;
-        SetFeedback(Confirm(action,
+        SetFeedback(made is null ? string.Empty : Confirm(action,
             $"Forged {WithArticle(RecipeLabel(action.RecipeId))} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()}"));
 
         // The overlay closes immediately above, so _Process's continuous glow poll (gated on
@@ -1687,8 +1720,11 @@ public partial class ForgePanel : SimPanel
         ResolveTown()?.ForgeGlowReset();
         LogMinigame("done", "forge", action.RecipeId, action.MaterialKey,
             $" grade={_quench.PreviewGradePermille} sub={string.Join("/", action.SubScores ?? ImmutableList<int>.Empty)}");
-        ShowCeremony(action);
-        ShowMarkReadLesson();
+        ShowCeremony(action, made);
+        if (made is not null)
+        {
+            ShowMarkReadLesson();
+        }
     }
 
     /// <summary>Act 1 cancel queues nothing (PKD8) — Act 1 never builds a <see cref="CraftAction"/>
@@ -1741,13 +1777,16 @@ public partial class ForgePanel : SimPanel
     /// is the scorer's preview (SubScores[2]); the sim recomputes it authoritatively on resolve.</summary>
     private void OnBrewFinished(CraftAction action)
     {
-        Adapter?.Queue(action);
+        var made = QueueCraft(action);
         _brewPuzzle!.Visible = false;
-        SetFeedback(Confirm(action,
+        SetFeedback(made is null ? string.Empty : Confirm(action,
             $"Brewed {WithArticle(RecipeLabel(action.RecipeId))} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()}"));
         LogMinigame("done", "brew", action.RecipeId, action.MaterialKey, PreviewDetail(action));
-        ShowCeremony(action);
-        ShowMarkReadLesson();
+        ShowCeremony(action, made);
+        if (made is not null)
+        {
+            ShowMarkReadLesson();
+        }
     }
 
     /// <summary>Brew cancel queues nothing (PKD8) — just closes the overlay.</summary>
@@ -1783,13 +1822,16 @@ public partial class ForgePanel : SimPanel
     /// scorer's preview (SubScores[2]); the sim recomputes it authoritatively on resolve.</summary>
     private void OnAssembleFinished(CraftAction action)
     {
-        Adapter?.Queue(action);
+        var made = QueueCraft(action);
         _engineeringBench!.Visible = false;
-        SetFeedback(Confirm(action,
+        SetFeedback(made is null ? string.Empty : Confirm(action,
             $"Assembled {WithArticle(RecipeLabel(action.RecipeId))} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()}"));
         LogMinigame("done", "assemble", action.RecipeId, action.MaterialKey, PreviewDetail(action));
-        ShowCeremony(action);
-        ShowMarkReadLesson();
+        ShowCeremony(action, made);
+        if (made is not null)
+        {
+            ShowMarkReadLesson();
+        }
     }
 
     /// <summary>Bench cancel queues nothing (PKD8) — just closes the overlay.</summary>
@@ -1828,13 +1870,16 @@ public partial class ForgePanel : SimPanel
     /// recomputes it authoritatively on resolve.</summary>
     private void OnTanningFrameFinished(CraftAction action)
     {
-        Adapter?.Queue(action);
+        var made = QueueCraft(action);
         _tanningFrame!.Visible = false;
-        SetFeedback(Confirm(action,
+        SetFeedback(made is null ? string.Empty : Confirm(action,
             $"Scraped {WithArticle(RecipeLabel(action.RecipeId))} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()}"));
         LogMinigame("done", "scrape", action.RecipeId, action.MaterialKey, PreviewDetail(action));
-        ShowCeremony(action);
-        ShowMarkReadLesson();
+        ShowCeremony(action, made);
+        if (made is not null)
+        {
+            ShowMarkReadLesson();
+        }
     }
 
     /// <summary>Tanning-frame cancel queues nothing (PKD8) — just closes the overlay.</summary>
@@ -1914,15 +1959,11 @@ public partial class ForgePanel : SimPanel
     /// sting plays through <see cref="GodotClient.Audio.AudioDirector"/> (U-T4-5), so the faders and
     /// mute apply to it.</para>
     /// </summary>
-    private void ShowCeremony(CraftAction action)
+    private void ShowCeremony(CraftAction action, Item? item)
     {
-        // Queue() appends this craft's ItemCrafted to LastEvents before any caller gets here, so the
-        // last one is this craft's own. No item means the sim refused the craft: nothing to show.
-        if (Adapter?.LastEvents.OfType<ItemCrafted>().LastOrDefault() is not { } crafted
-            || !Adapter.CurrentState.Items.TryGetValue(crafted.Item.Value, out var item)
-            || item.RecipeId != action.RecipeId)
+        if (item is null)
         {
-            return;
+            return; // the sim refused the craft: there is no piece to show
         }
 
         var band = item.Quality;
@@ -1958,11 +1999,8 @@ public partial class ForgePanel : SimPanel
     }
 
     /// <summary>A quick craft gets no result card, so its one line carries the mark instead.</summary>
-    private string MarkSuffix() =>
-        Adapter?.LastEvents.OfType<ItemCrafted>().LastOrDefault() is { } crafted
-        && Adapter.CurrentState.Items.TryGetValue(crafted.Item.Value, out var item) && item.Mark is { } mark
-            ? $" Marked: {mark.CrafterName}, day {mark.CraftedOnDay}."
-            : string.Empty;
+    private static string MarkSuffix(Item item) =>
+        item.Mark is { } mark ? $" Marked: {mark.CrafterName}, day {mark.CraftedOnDay}." : string.Empty;
 
     /// <summary>The same thresholds as <see cref="PipTone"/>, in words: a 0-1000 number is not
     /// something a player can act on (#1011 rule 4).</summary>

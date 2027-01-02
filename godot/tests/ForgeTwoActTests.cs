@@ -716,6 +716,45 @@ public class ForgeTwoActTests
             AssertThat(ui.Shop.FindChild($"Stock_{newest}", recursive: true, owned: false))
                 .OverrideFailureMessage($"The shop opened without item {newest} picked.")
                 .IsNotNull();
+
+            // The copper is gone. A craft the sim refuses must not show the last piece over again.
+            ui.OpenPanel("Forge");
+            var pieces = ui.Adapter.CurrentState.Items.Count;
+            var quench = Find<QuenchMinigame>(ui.Forge, "QuenchMinigame");
+            quench.Configure(DaggerRecipe, ScriptedSession.CraftMaterial, ProfessionRegistry.Blacksmith, ImmutableSortedSet<string>.Empty,
+                new ForgeMinigame.ShapingResult(ImmutableList<int>.Empty, ImmutableList<int>.Empty, PathSeed: 0, HeatYPermille: 500, StrikesLanded: 0));
+            quench.Plunge();
+            AssertThat(ui.Adapter.CurrentState.Items.Count).IsEqual(pieces);
+            AssertThat(card.Visible).OverrideFailureMessage("A refused craft showed an older piece's result.").IsFalse();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>Closing the drawer while the piece is falling keeps the craft, once, and leaves no
+    /// card waiting behind the closed drawer.</summary>
+    [TestCase]
+    public async Task ClosingTheDrawerMidDrop_KeepsTheCraft_AndLeavesNoCard()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            ui.Adapter.Queue(new BuyMaterialAction(ScriptedSession.CraftMaterial, ScriptedSession.CopperNeeded));
+            ui.Adapter.AdvancePhase();
+            ui.OpenPanel("Forge");
+            PressEnabled(ui.Forge, $"WorkForge_{ScriptedSession.CraftRecipeId}");
+            DriveAct1ToCompletion(Find<ForgeMinigame>(ui.Forge, "ForgeMinigame"), pumpUntilPermille: 900, strikeAbovePermille: 500);
+            var quench = Find<QuenchMinigame>(ui.Forge, "QuenchMinigame");
+            quench.Advance(0.1);
+            PressEnabled(ui.Forge, "QuenchPlunge");
+            AssertThat(quench.Completed).IsFalse();
+
+            ui.Drawer.Close();
+            await new HumanPlayer(ui).Frames(3);
+            AssertThat(ui.Adapter.LastEvents.OfType<ItemCrafted>().Count()).IsEqual(1);
+            AssertThat(Find<Control>(ui.Forge, "ForgeCeremonyOverlay").Visible).IsFalse();
         }
         finally
         {
@@ -726,16 +765,19 @@ public class ForgeTwoActTests
     /// <summary>The gauge says "press in the gold", so that is what has to pay. The quench score used
     /// to average the heat over the whole cooling time, so the press was one sample among many: the
     /// top edge of the gold beat its middle, and never pressing at all scored nearly as well.</summary>
-    [TestCase]
-    public void PressingInTheGold_ScoresBest()
+    [TestCase(0)]
+    [TestCase(255)] // a shaping run that left room for one more sample, and one that left none
+    [TestCase(256)]
+    public void PressingInTheGold_ScoresBest(int shapingSamples)
     {
+        var shaped = ImmutableList.CreateRange(Enumerable.Range(0, shapingSamples).SelectMany(i => new[] { i * 2, 700 }));
         int QuenchScore(System.Func<QuenchMinigame, bool> pressNow)
         {
             var quench = new QuenchMinigame();
             try
             {
                 quench.Configure(DaggerRecipe, ScriptedSession.CraftMaterial, ProfessionRegistry.Blacksmith, ImmutableSortedSet<string>.Empty,
-                    new ForgeMinigame.ShapingResult(ImmutableList<int>.Empty, ImmutableList<int>.Empty, PathSeed: 0, HeatYPermille: 750, StrikesLanded: 0));
+                    new ForgeMinigame.ShapingResult(shaped, ImmutableList<int>.Empty, PathSeed: 0, HeatYPermille: 750, StrikesLanded: 0));
                 while (!quench.Completed && !pressNow(quench))
                 {
                     quench.Advance(0.05);
