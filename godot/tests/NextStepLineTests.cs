@@ -74,6 +74,62 @@ public class NextStepLineTests
         finally { Unmount(ui); }
     }
 
+    /// <summary>Review of #1035: with the drawer open the line rises above an expanded docket, into
+    /// the upper half; the mentor card must still stand clear of it.</summary>
+    [TestCase]
+    public async Task DrawerOpen_DocketExpanded_AMentorCard_NeverCoversTheLine()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            ui.OpenPanel("Forge");
+            ui.Docket.Toggle();
+            ui.Mentor.Show("Two short lines from Bryn, the way rule 3 wants her to speak.");
+            for (var i = 0; i < 6; i++)
+            {
+                await SettleLayout(ui);
+            }
+
+            AssertThat(ui.Docket.IsExpanded).IsTrue();
+            var card = (Control)ui.Mentor.FindChild("MentorBannerCard", recursive: true, owned: false)!;
+            AssertThat(card.IsVisibleInTree()).IsTrue();
+            AssertThat(card.GetGlobalRect().Intersects(ui.Objective.GetGlobalRect()))
+                .OverrideFailureMessage($"The mentor card covers the next-step line: card={card.GetGlobalRect()} line={ui.Objective.GetGlobalRect()}.")
+                .IsFalse();
+        }
+        finally { Unmount(ui); }
+    }
+
+    /// <summary>Review of #1035: folding "?" closes what its row opened — the ranked list and an
+    /// armed Skip confirmation — and never ends the course.</summary>
+    [TestCase]
+    public async Task FoldingTheQuestionMark_ClosesTheListAndTheSkipConfirm_WithoutEndingTheCourse()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            await SettleLayout(ui);
+            ui.Objective.HelpButton.EmitSignal(BaseButton.SignalName.Pressed);
+            ui.Objective.Expand.ButtonPressed = true;
+            ui.Objective.Expand.EmitSignal(BaseButton.SignalName.Pressed);
+            ui.Objective.TutorialDismiss.EmitSignal(BaseButton.SignalName.Pressed);
+            await SettleLayout(ui);
+            AssertThat(ui.Objective.RankedList.Visible).IsTrue();
+            var confirm = Find<Control>(ui.Objective, "ObjectiveTutorialDismissConfirm");
+            AssertThat(confirm.Visible).IsTrue();
+
+            ui.Objective.HelpButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await SettleLayout(ui);
+
+            AssertThat(ui.Objective.RankedList.Visible).IsFalse();
+            AssertThat(confirm.Visible).IsFalse();
+            AssertThat(ui.Tutorial.Active)
+                .OverrideFailureMessage("Folding \"?\" ended the course.")
+                .IsTrue();
+        }
+        finally { Unmount(ui); }
+    }
+
     [TestCase]
     public async Task TheQuestionMark_ShowsLessonsAndSkip_AndLessonsOpensTheBook()
     {

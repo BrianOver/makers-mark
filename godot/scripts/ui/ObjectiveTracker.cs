@@ -367,7 +367,19 @@ public sealed partial class ObjectiveTracker : PanelContainer
             Name = "ObjectiveHelp", Text = "?", TooltipText = "Lessons, skip and the full list",
             CustomMinimumSize = new Vector2(28, 28), SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
-        HelpButton.Pressed += () => _titleBar.Visible = !_titleBar.Visible;
+        HelpButton.Pressed += () =>
+        {
+            _titleBar.Visible = !_titleBar.Visible;
+            if (!_titleBar.Visible)
+            {
+                // Folding closes what the row opened: the ranked list and an armed Skip confirm
+                // (cancelled, never confirmed; nothing is ended by folding).
+                Expand.ButtonPressed = false;
+                Expand.Text = "More";
+                RankedList.Visible = false;
+                HideDismissConfirm();
+            }
+        };
         reasonRow.AddChild(HelpButton);
 
         RankedList = new VBoxContainer { Name = "ObjectiveRankedList", Visible = false };

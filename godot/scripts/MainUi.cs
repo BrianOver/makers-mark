@@ -1308,6 +1308,14 @@ public partial class MainUi : Control
         // nothing anchored — i.e. whenever the tutorial is inactive).
         Overlay.Tick(delta);
 
+        // U12 (§11.14.14, R13): mirror the world's own live prompt onto the HUD every frame —
+        // Town.WorldInputNode.PromptText changes on ANY WorldInput2D._PhysicsProcess tick (walking
+        // in or out of a station's Interact zone), not on a phase boundary, so this cannot be a
+        // once-per-tick Refresh() like ObjectiveTracker's.
+        UpdateInteractPrompt();
+        // Wave 2 part 2: the prompt above is placed first, so the next-step line below reads
+        // this frame's prompt, not last frame's, when it keeps clear of it.
+
         // P2-ONBOARD-02 (§11.15): reposition the docked mentor card every frame — clear of the
         // pointer's own live target rect (Overlay's current pulse, re-read fresh since Tick above
         // can move it every frame) and clear of the docket's own LIVE footprint (its real chip/card
@@ -1319,11 +1327,6 @@ public partial class MainUi : Control
             Overlay.PulsingTargetRect(), Mathf.Max(Docket.ReservedFootprintHeight, NextStepReservedBottom()), Drawer.IsOpen,
             null);
 
-        // U12 (§11.14.14, R13): mirror the world's own live prompt onto the HUD every frame —
-        // Town.WorldInputNode.PromptText changes on ANY WorldInput2D._PhysicsProcess tick (walking
-        // in or out of a station's Interact zone), not on a phase boundary, so this cannot be a
-        // once-per-tick Refresh() like ObjectiveTracker's.
-        UpdateInteractPrompt();
 
         // U23 (R5): quick-travel hotkeys — inert until the tutorial chain completes.
         if (Tutorial.QuickTravelUnlocked)
@@ -6218,6 +6221,10 @@ public partial class MainUi : Control
 
     private Control? _mentorCard;
 
+    /// <summary>Wave 2 part 2: true when this frame's line sits beside the mentor card or at the top
+    /// of the world, so the card reserves no room for it; otherwise the card stands above it.</summary>
+    private bool _lineStandsClearOfMentor;
+
     /// <summary>Wave 2 part 2: the widest the next-step line grows on a big window.</summary>
     private const float NextStepMaxWidth = 760f;
 
@@ -6274,6 +6281,7 @@ public partial class MainUi : Control
         Objective.SetLineWidth(width);
         var height = Objective.GetCombinedMinimumSize().Y;
         var top = (liftAboveDocket ? docketTop : viewport.Y) - ObjectiveDockMargin - height;
+        _lineStandsClearOfMentor = false;
 
         // A mentor card too tall to stand above the line (Bryn's welcome at 1920x1080 is) would sit
         // on it; give the line the free world to the card's right instead, if there is room.
@@ -6290,6 +6298,7 @@ public partial class MainUi : Control
                 Objective.SetLineWidth(width);
                 height = Objective.GetCombinedMinimumSize().Y;
                 top = viewport.Y - ObjectiveDockMargin - height;
+                _lineStandsClearOfMentor = true;
             }
         }
 
@@ -6299,6 +6308,7 @@ public partial class MainUi : Control
             if (line.Intersects(_interactPrompt.GetGlobalRect()))
             {
                 top = worldTop;
+                _lineStandsClearOfMentor = true; // at the top: the mentor card needs no room for it below
             }
         }
 
@@ -6321,16 +6331,12 @@ public partial class MainUi : Control
             return 0f;
         }
 
-        var viewportHeight = GetViewportRect().Size.Y;
-        var line = Objective.GetGlobalRect();
-        // Beside the card (it moved over because the card was too tall to clear it), the line needs
-        // no room under the card, and reserving it would only push a tall card off the top.
-        if (_mentorCard is { } card && card.IsVisibleInTree() && line.Position.X >= card.GetGlobalRect().End.X)
-        {
-            return 0f;
-        }
-
-        return line.Position.Y > viewportHeight / 2f ? viewportHeight - line.Position.Y + ObjectiveDockMargin : 0f;
+        // Beside the card or at the top, the line needs no room under the card, and reserving it would
+        // only push a tall card off the top. Anywhere else (at the bottom, or lifted above an expanded
+        // docket) the card stands above the line's real top edge, however high that is.
+        return _lineStandsClearOfMentor
+            ? 0f
+            : GetViewportRect().Size.Y - Objective.GetGlobalRect().Position.Y + ObjectiveDockMargin;
     }
 
 
