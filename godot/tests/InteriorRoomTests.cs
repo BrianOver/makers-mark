@@ -313,7 +313,7 @@ public class InteriorRoomTests
     /// rely on — combined with the "walk left" input, it reliably pushed the player OUT through the
     /// wall's outer face, which read as "the wall did not block them" for a reason that had nothing
     /// to do with whether the wall actually blocks a real approach. Spawning inside the walkable
-    /// interior (tile (5,7): clear of every station and of the wall itself) and walking INTO the
+    /// interior (tile (5,10), open floor in front of the station row: clear of every station and of the wall itself) and walking INTO the
     /// wall from there is the scenario that actually matters, and is what a real player does.</para>
     /// </summary>
     [TestCase]
@@ -325,7 +325,7 @@ public class InteriorRoomTests
             town.WorldViewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
 
             var room = town.FindInteriorRoom("forge");
-            var start = room.RoomRect.Position + TownLayout2D.TileToWorld(new Vector2I(5, 7));
+            var start = room.RoomRect.Position + TownLayout2D.TileToWorld(new Vector2I(5, 10));
             town.Player.SpawnAt(start);
             town.Player.SetDirectInput(Vector2.Left); // walk toward the left wall from clear ground
 

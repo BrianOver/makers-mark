@@ -89,7 +89,16 @@ public class WholeGameSweepTests
         var button = ui.FindChild(buttonName, recursive: true, owned: false) as Button
             ?? throw new InvalidOperationException($"No HUD tray button named {buttonName}.");
 
-        await player.ClickControl(button, $"HUD tray \"{buttonName}\"");
+        // Wave 2 (#1011): the tray entries live in the Menu list, so a player opens Menu first.
+        if (!button.IsVisibleInTree())
+        {
+            var menu = ui.FindChild("MenuButton", recursive: true, owned: false) as Button
+                ?? throw new InvalidOperationException("No Menu button on the top bar.");
+            await player.ClickControl(menu, "the top bar's Menu button");
+            await player.Frames(2);
+        }
+
+        await player.ClickControl(button, $"Menu entry \"{buttonName}\"");
     }
 
     /// <summary>

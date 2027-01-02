@@ -70,8 +70,8 @@ public class GatingFoldedIntoInstructionTests
             var copy = ui.Tutorial.CopyFor(TutorialStep.Commission, state);
 
             AssertThat(copy)
-                .OverrideFailureMessage("Commission's own tray-tooltip instruction must survive the fold.")
-                .Contains(GodotClient.MainUi.CommissionsTrayTooltip);
+                .OverrideFailureMessage("Commission's own Menu instruction must survive the fold.")
+                .Contains("**Menu** → **Commissions**");
             AssertThat(copy)
                 .OverrideFailureMessage("An empty commission board's own reason never reached the card's one instruction line.")
                 .Contains("No one is asking today");

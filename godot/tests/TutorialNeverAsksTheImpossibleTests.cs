@@ -337,7 +337,7 @@ public class TutorialNeverAsksTheImpossibleTests
                 .OverrideFailureMessage(
                     "Commission's own card swapped to a wait variant outside Morning — its main " +
                     "instruction is meant to stay unconditional.")
-                .Contains(GodotClient.MainUi.CommissionsTrayTooltip);
+                .Contains("**Menu** → **Commissions**");
             AssertThat(copy)
                 .OverrideFailureMessage(
                     "Commission's card names the tray but never folds in the Morning-only nuance — a " +

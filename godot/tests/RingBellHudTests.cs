@@ -16,7 +16,7 @@ namespace GodotClient.Tests;
 /// "AdvancePhase") is a real bell ONLY at Morning/Evening now; at Expedition/Camp/ExpeditionDeep it
 /// is <see cref="RaidConductor"/>'s "Hurry" control instead (same Control, same node name — see
 /// <c>MainUi</c>'s Pressed handler branch on <c>Conductor.Current</c>). The clock label still names
-/// the player phase Dawn/Prepare/Quest/Vigil/Deep Vigil/Night, and ringing the Morning bell while a
+/// the player phase Dawn/Serving/Send-off/In the mine/Deep in the mine/Night, and ringing the Morning bell while a
 /// counter session is open still closes it first so the day never silently fails to advance (U5).
 /// </summary>
 [TestSuite]
@@ -69,7 +69,7 @@ public class RingBellHudTests
             // U1: no per-phase bell verb here any more — the conductor owns the span, and this
             // SAME control is now its Hurry caption, unconditionally, regardless of InFlight.
             AssertThat(Bell(ui).Text).IsEqual("Hurry the day along");
-            AssertThat(ClockLabel(ui).Text).Contains("Quest");
+            AssertThat(ClockLabel(ui).Text).Contains("Send-off");
         }
         finally { Unmount(ui); }
     }
@@ -160,7 +160,7 @@ public class RingBellHudTests
 
             AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Morning);
             AssertThat(ui.Adapter.CurrentState.Counter).IsNotNull();
-            AssertThat(ClockLabel(ui).Text).Contains("Prepare");
+            AssertThat(ClockLabel(ui).Text).Contains("Serving");
         }
         finally { Unmount(ui); }
     }

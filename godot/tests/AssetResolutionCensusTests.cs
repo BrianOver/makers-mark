@@ -537,12 +537,12 @@ public class AssetResolutionCensusTests
     {
         var expectedSizes = new Dictionary<string, Vector2>
         {
-            ["town2d-station-anvil"] = new(24, 20),
-            ["town2d-station-furnace"] = new(32, 40),
-            ["town2d-station-bellows"] = new(20, 14),
-            ["town2d-station-quench"] = new(24, 14),
-            ["town2d-station-shelf"] = new(28, 32),
-            ["town2d-station-rack"] = new(28, 32),
+            ["town2d-station-anvil"] = new(30, 40),
+            ["town2d-station-furnace"] = new(42, 56),
+            ["town2d-station-bellows"] = new(36, 40),
+            ["town2d-station-quench"] = new(42, 34),
+            ["town2d-station-shelf"] = new(38, 48),
+            ["town2d-station-rack"] = new(44, 42),
             ["town2d-station-market-counter"] = new(42, 34),
             ["town2d-station-market-shelf"] = new(46, 40),
             ["town2d-station-market-ledger"] = new(30, 32),

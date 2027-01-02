@@ -259,6 +259,9 @@ public partial class NewGameSelect : Control
 
     public override void _Ready()
     {
+        // Keep text readable on a large window (see UiSettings.AutoFitFactor).
+        GodotClient.Ui.UiSettings.FitToWindow();
+
         // P007-style cascade (mirrors MainUi._Ready): assign the shared Theme BEFORE building
         // any child Control so hover/pressed button states, fonts, and colors all come from the
         // one theme rather than per-node overrides sprinkled through this screen.
@@ -482,7 +485,7 @@ public partial class NewGameSelect : Control
             // envelope's raw DayPhase.ToString(), so this could (and did) render "camp of day 5" or
             // "expeditiondeep of day 12". PhaseVocab reads the same stored string back into the one
             // vocabulary the HUD and timeline now share; the envelope's own format is untouched.
-            Text = $"Pick up where you left off — the {PhaseVocab.Display(save.Phase)} of day {save.Day}" +
+            Text = $"Pick up where you left off — day {save.Day}, {PhaseVocab.Display(save.Phase)}" +
                    (savedAt is null ? "." : $", saved {savedAt}.") +
                    " Starting a new campaign replaces this save.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,

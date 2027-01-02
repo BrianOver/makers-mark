@@ -456,7 +456,7 @@ public class HudBoundsTests
     }
 
     [TestCase]
-    public async Task AfterMount_ObjectiveChip_NeverCoversBooksTray()
+    public async Task AfterMount_ObjectiveChip_NeverCoversTheMenuButton()
     {
         // Bug fix (gate-b playtest screenshot, "note overlaps the books tray"): the chip's dock
         // offset was a hand-tuned magic constant that went stale the moment the header grew a
@@ -469,14 +469,15 @@ public class HudBoundsTests
         {
             await SettleLayout(ui);
 
-            var tray = Find<Control>(ui, "BooksTray");
-            AssertThat(tray.Visible).IsTrue();
-            var trayRect = tray.GetGlobalRect();
+            // Wave 2 (#1011): the icon tray became the strip's Menu button (same top-right corner).
+            var menu = ui.MenuButton;
+            AssertThat(menu.IsVisibleInTree()).IsTrue();
+            var trayRect = menu.GetGlobalRect();
 
             AssertThat(!ui.Objective.Visible || !ui.Objective.GetGlobalRect().Intersects(trayRect))
                 .OverrideFailureMessage(
-                    "Objective chip overlaps the HUD header's Books Tray — "
-                    + $"chip={ui.Objective.GetGlobalRect()} tray={trayRect}")
+                    "Objective chip overlaps the strip's Menu button — "
+                    + $"chip={ui.Objective.GetGlobalRect()} menu={trayRect}")
                 .IsTrue();
         }
         finally
