@@ -69,6 +69,42 @@ public class StuckPlayerMainUiTests
         }
     }
 
+    /// <summary>Playtest finding (2027-01-02): the material-vendor lesson opened as the player
+    /// walked into the tavern, because walking is not a submitted action and the walk there lasts
+    /// about one idle window. Walking is not idling; standing still for a full window afterwards
+    /// still brings the lesson.</summary>
+    [TestCase]
+    public void Walking_IsNotIdling_AndTheLessonWaitsUntilThePlayerStandsStill()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            var step = ui.Tutorial.Step;
+
+            ui.Town.Player.Velocity = new Godot.Vector2(130f, 0f);
+            ui._Process(MainUi.StuckIdleThresholdSeconds + 0.1);
+            AssertThat(ui.Mentor.Visible)
+                .OverrideFailureMessage($"A lesson opened while the player was walking: \"{BannerText(ui)}\".")
+                .IsFalse();
+
+            ui.Town.Player.Velocity = Godot.Vector2.Zero;
+            ui._Process(MainUi.StuckIdleThresholdSeconds / 2);
+            AssertThat(ui.Mentor.Visible)
+                .OverrideFailureMessage("The walk did not restart the idle clock: the lesson opened half a window after stopping.")
+                .IsFalse();
+
+            ui._Process(MainUi.StuckIdleThresholdSeconds / 2 + 0.1);
+            AssertThat(ui.Mentor.Visible)
+                .OverrideFailureMessage("Standing still for a full idle window after a walk never offered the lesson.")
+                .IsTrue();
+            AssertThat(BannerText(ui)).IsEqual(ObjectiveTracker.Plain(MentorVoice.CurrentLesson(step)));
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     /// <summary>Playtest finding (day 1): a lesson drew over the open Scrying Mirror, covering the
     /// scene and the party tabs, because reading the mirror counted as idling. A player reading an
     /// overlay is not stuck; once it closes, a full idle window still brings the lesson.</summary>
