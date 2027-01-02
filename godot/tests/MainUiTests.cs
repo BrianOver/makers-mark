@@ -318,7 +318,7 @@ public class MainUiTests
             // Day 3 Morning: shelve the dagger at 9999g through the shop panel's controls (one
             // day earlier than the U-C4-era script — see DriveToCraftedDagger's re-baseline note).
             var itemId = ScriptedSession.CraftedItem(ui.Adapter.CurrentState);
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = ScriptedSession.UnaffordablePrice;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = ScriptedSession.UnaffordablePrice;
             Press(ui.Shop, $"Stock_{itemId.Value}");
             ui.Adapter.AdvancePhase(); // day 3 Morning: stock applies, then heroes shop and pass
 
@@ -336,7 +336,7 @@ public class MainUiTests
             foreach (var pass in passes)
             {
                 AssertThat(shopText).Contains(pass.Reason);
-                AssertThat(shopText).Contains($"{state.Heroes[pass.Hero.Value].Name} passed:");
+                AssertThat(shopText).Contains($"{state.Heroes[pass.Hero.Value].Name} passed on the ");
             }
         }
         finally

@@ -320,7 +320,7 @@ public class PlayableLoopTests
         ui.OpenPanel("Shop"); // U21: open Shop so the fresh unshelved craft actually renders
         AssertThat(RenderedText(ui.Shop)).Contains("Dagger");
 
-        // U6 (auto pricing): the StockPrice_ SpinBox is pre-filled with SuggestedPrice.For — the
+        // U6 (auto pricing): the StockPrice_ tag is pre-filled with SuggestedPrice.For — the
         // player never has to touch it — so the expected shelf price IS the suggestion, not a
         // hand-picked constant.
         var suggestedPrice = SuggestedPrice.For(ui.Adapter.CurrentState.Items[crafted.Value]);
