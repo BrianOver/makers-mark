@@ -1405,6 +1405,10 @@ public sealed partial class TutorialFlow : PanelContainer
                     $"{StepPrefix(def)}: They offered {offer}g — press **Take the offer**, **Ask for more** or **Name a price**.",
                 { Closed: false, Active: not null } =>
                     $"{StepPrefix(def)}: Press an **Offer the…** button to show them a shelved item.",
+                // Open but nobody at it: "Serve a customer" is not on screen in that state (only the
+                // closed counter shows it), so name the button that is.
+                { Closed: false, Active: null } =>
+                    $"{StepPrefix(def)}: No one is waiting — press **Close Counter** when you're done.",
                 _ => $"{StepPrefix(def)}: Press **Serve a customer**; they speak first.",
             },
             // Vigil: no walk-there destination — the camp card opens itself the moment a party camps

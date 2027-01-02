@@ -705,7 +705,7 @@ public class CounterPanelTests
             PressEnabled(ui.Shop, "HoldFirm"); // patience 3 -> 2; not exhausted
 
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
-            AssertThat(feedback).Contains("Held firm");
+            AssertThat(feedback).Contains("Asked for more");
             AssertThat(feedback).Contains("reconsider");
             AssertThat(feedback).Contains("new standing offer");
             AssertThat(feedback).Contains("2 patience rounds left");
@@ -808,7 +808,7 @@ public class CounterPanelTests
             PressEnabled(ui.Shop, "Counter");
 
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
-            AssertThat(feedback).Contains("Countered at 8g");
+            AssertThat(feedback).Contains("Named a price of 8g");
             AssertThat(feedback).Contains("sold Test Blade 801 to Buyer1 for 8g");
             AssertThat(feedback).Contains("felt like a fleece");
             AssertThat(feedback).Contains("goodwill dropped");

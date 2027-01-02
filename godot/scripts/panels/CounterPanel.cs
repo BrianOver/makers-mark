@@ -617,7 +617,7 @@ public partial class CounterPanel : SimPanel
         }
         else
         {
-            AddLabel(row, "Nothing presented yet.");
+            AddLabel(row, "Nothing offered yet.");
         }
 
         row.AddChild(StatChip(
@@ -670,7 +670,7 @@ public partial class CounterPanel : SimPanel
             && counter.StandingOfferGold is not null && counter.Presented is not null;
 
         var row = AddRow(section.Body);
-        const string noStandingOfferReason = "No standing offer to respond to — present an item first.";
+        const string noStandingOfferReason = "No standing offer to respond to — offer an item first.";
         AddButton(row, "Accept", "Take the offer", new Verdict(legal, noStandingOfferReason), QueueAccept);
 
         AddButton(row, "HoldFirm", "Ask for more", new Verdict(legal, noStandingOfferReason), () =>
@@ -702,7 +702,7 @@ public partial class CounterPanel : SimPanel
                 consequence = "no reaction yet — try again";
             }
 
-            SetCounterFeedback(Confirm(action, $"Held firm — {consequence}"));
+            SetCounterFeedback(Confirm(action, $"Asked for more — {consequence}"));
         });
 
         // U2 (design doc §B5): a coin stack you count out, not a SpinBox you type into — the SAME
@@ -768,7 +768,7 @@ public partial class CounterPanel : SimPanel
                 consequence = "no reaction yet — try again";
             }
 
-            SetCounterFeedback(Confirm(action, $"Countered at {price}g — {consequence}"));
+            SetCounterFeedback(Confirm(action, $"Named a price of {price}g — {consequence}"));
         });
     }
 
@@ -1108,7 +1108,7 @@ public partial class CounterPanel : SimPanel
             if (font is not null)
             {
                 DrawString(
-                    font, new Vector2(rect.Position.X + 6f, rect.Position.Y + rect.Size.Y / 2f), "present here",
+                    font, new Vector2(rect.Position.X + 6f, rect.Position.Y + rect.Size.Y / 2f), "offer here",
                     HorizontalAlignment.Left, rect.Size.X - 12f, GetThemeDefaultFontSize());
             }
         }
