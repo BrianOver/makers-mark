@@ -465,9 +465,10 @@ public sealed partial class EngineeringBench : PanelContainer
         _readoutLabel.Text = WasCancelled
             ? "Cancelled."
             : Completed
-                ? $"Assembled! (preview grade {PreviewGradePermille}‰)"
-                : $"Sockets filled: {filled}/{SocketCount} — Crank wound: {CrankProgressPermille / 10}% " +
-                  $"— cursor: socket {SelectedSocketId}, part '{Parts[SelectedPartId].Name}'";
+                ? "Assembled!"
+                : filled < SocketCount
+                    ? $"{Parts[SelectedPartId].Name} in hand. {filled} of {SocketCount} sockets filled."
+                    : $"All parts seated. Crank wound {CrankProgressPermille / 10}%.";
 
         _canvas.SocketCount = SocketCount;
         _canvas.Schematic = Schematic;

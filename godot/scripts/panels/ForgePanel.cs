@@ -318,15 +318,21 @@ public partial class ForgePanel : SimPanel
     private Town2D? _town;
 
     // ── G1 result ceremony (game-feel plan §"Result ceremony") ────────────────────────────────
-    private const double CeremonySeconds = 2.0;
 
     private Control? _ceremony;
     private Label? _ceremonyGrade;
     private Label? _ceremonyStars;
-    private Label? _ceremonyQuench;
+    private Label? _ceremonyItem;
+    private int _ceremonyItemId;
+
+    /// <summary>The player asked, from a result card, to put that very piece on the shelf (#1018).
+    /// Carries the new item's id: two bucklers in hand are two different pieces. MainUi opens the
+    /// Shop with it picked.</summary>
+    public event Action<int>? ShelveRequested;
+
+    private Label? _ceremonyMark;
     private HBoxContainer? _ceremonyPips;
     private Label? _ceremonySignedWork;
-    private double _ceremonyRemaining = -1;
 
     // ── U-T2 Wave B (§11.14.4, Act I): Bryn's own teaching banner — see BuildMentorBanner's doc.
     private PanelContainer? _mentorBanner;
@@ -388,17 +394,6 @@ public partial class ForgePanel : SimPanel
             // breathing into a drawer that is no longer open.
             GodotClient.Audio.AudioDirector.For(this)?.StopLoop(GodotClient.Audio.Cue.Bellows);
             _bellowsLoopActive = false;
-        }
-
-        // G1 ceremony auto-dismiss: accumulated-delta only (no engine Tween in this codebase —
-        // mirrors MainUi's gold-chip pop / Return Ritual gate idiom).
-        if (_ceremonyRemaining >= 0)
-        {
-            _ceremonyRemaining -= delta;
-            if (_ceremonyRemaining <= 0)
-            {
-                HideCeremony();
-            }
         }
 
         // U3: FocusSection's flash decay — same accumulated-delta-only idiom, no engine Tween.
@@ -1422,11 +1417,17 @@ public partial class ForgePanel : SimPanel
         var rune = SelectedModifierId(_runeSelect, GameSim.Contracts.ModifierFamily.Rune);
         var fitting = SelectedModifierId(_fitSelect, GameSim.Contracts.ModifierFamily.Fitting);
         var action = new CraftAction(recipeId, material, RequestQuenchOil: oil, RequestRune: rune, RequestFitting: fitting);
-        Adapter.Queue(action);
+        var made = QueueCraft(action);
+        if (made is null)
+        {
+            SetFeedback(string.Empty); // refused: the refusal line says why, and nothing was crafted
+            return;
+        }
+
         GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.CraftDone);
         var mods = new[] { oil, rune, fitting }.Where(m => m is not null).ToArray();
         var modText = mods.Length == 0 ? string.Empty : $" + [{string.Join(", ", mods)}]";
-        SetFeedback(Confirm(action, $"Crafted {WithArticle(RecipeLabel(recipeId))} with {MaterialRegistry.Require(material).DisplayName.ToLowerInvariant()}{modText}"));
+        SetFeedback(Confirm(action, $"Crafted {WithArticle(RecipeLabel(recipeId))} with {MaterialRegistry.Require(material).DisplayName.ToLowerInvariant()}{modText}") + MarkSuffix(made));
         // Wave B: one first-touch lesson per action (ShowMentorFirstTouch's own doc) — the mark can
         // only be read once material-ceiling has already had its turn on some earlier craft.
         if (!ShowMaterialCeilingLesson())
@@ -1545,9 +1546,15 @@ public partial class ForgePanel : SimPanel
         }
 
         var action = new CraftAction(recipeId, materialKey, PerformanceGrade: null, Puzzle: trace);
-        Adapter.Queue(action);
+        var made = QueueCraft(action);
+        if (made is null)
+        {
+            SetFeedback(string.Empty);
+            return;
+        }
+
         GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.CraftDone);
-        SetFeedback(Confirm(action, $"Forged another {RecipeLabel(recipeId)} with {MaterialRegistry.Require(materialKey).DisplayName.ToLowerInvariant()}, the same way as last time"));
+        SetFeedback(Confirm(action, $"Forged another {RecipeLabel(recipeId)} with {MaterialRegistry.Require(materialKey).DisplayName.ToLowerInvariant()}, the same way as last time") + MarkSuffix(made));
         LogMinigame("repeat", "forge", recipeId, materialKey);
     }
 
@@ -1573,7 +1580,11 @@ public partial class ForgePanel : SimPanel
     /// one arrangement production never uses. A test that builds the object differently from the game
     /// is not testing the game.</para>
     /// </summary>
-    private static void OpenedOverlay(Control overlay) => UiKit.ClaimKeyboard(overlay);
+    private void OpenedOverlay(Control overlay)
+    {
+        HideCeremony(); // the last piece's result makes way for the next piece
+        UiKit.ClaimKeyboard(overlay);
+    }
 
     /// <summary>
     /// Closing the drawer must CANCEL an open craft overlay, not orphan it.
@@ -1620,6 +1631,29 @@ public partial class ForgePanel : SimPanel
         {
             _tanningFrame.Cancel();
         }
+
+        // Last: cancelling a quench whose piece is already falling finishes it, which shows the card.
+        HideCeremony();
+    }
+
+    /// <summary>Queue a craft and return the piece it made, or null when the sim refused it. The piece
+    /// has to be one that did not exist before: <see cref="SimAdapter.LastEvents"/> holds the whole
+    /// phase, so "the last thing crafted" after a refusal is some earlier piece.</summary>
+    private Item? QueueCraft(CraftAction action)
+    {
+        HideCeremony(); // whatever card is up is about an older piece
+        if (Adapter is null)
+        {
+            return null;
+        }
+
+        var before = Adapter.CurrentState.Items;
+        Adapter.Queue(action);
+        return Adapter.LastEvents.OfType<ItemCrafted>().LastOrDefault() is { } crafted
+            && !before.ContainsKey(crafted.Item.Value)
+            && Adapter.CurrentState.Items.TryGetValue(crafted.Item.Value, out var item)
+                ? item
+                : null;
     }
 
     /// <summary>
@@ -1675,9 +1709,9 @@ public partial class ForgePanel : SimPanel
 
         _demonstratedAccuracyPermille = _quench!.PreviewGradePermille ?? _demonstratedAccuracyPermille;
 
-        Adapter?.Queue(action);
+        var made = QueueCraft(action);
         _quench.Visible = false;
-        SetFeedback(Confirm(action,
+        SetFeedback(made is null ? string.Empty : Confirm(action,
             $"Forged {WithArticle(RecipeLabel(action.RecipeId))} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()}"));
 
         // The overlay closes immediately above, so _Process's continuous glow poll (gated on
@@ -1686,8 +1720,11 @@ public partial class ForgePanel : SimPanel
         ResolveTown()?.ForgeGlowReset();
         LogMinigame("done", "forge", action.RecipeId, action.MaterialKey,
             $" grade={_quench.PreviewGradePermille} sub={string.Join("/", action.SubScores ?? ImmutableList<int>.Empty)}");
-        ShowCeremony(action);
-        ShowMarkReadLesson();
+        ShowCeremony(action, made);
+        if (made is not null)
+        {
+            ShowMarkReadLesson();
+        }
     }
 
     /// <summary>Act 1 cancel queues nothing (PKD8) — Act 1 never builds a <see cref="CraftAction"/>
@@ -1740,14 +1777,16 @@ public partial class ForgePanel : SimPanel
     /// is the scorer's preview (SubScores[2]); the sim recomputes it authoritatively on resolve.</summary>
     private void OnBrewFinished(CraftAction action)
     {
-        Adapter?.Queue(action);
+        var made = QueueCraft(action);
         _brewPuzzle!.Visible = false;
-        var preview = action.SubScores is { Count: 3 } scores ? scores[2] : 0;
-        SetFeedback(Confirm(action,
-            $"Brewed {action.RecipeId} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()} " +
-            $"(brew score {preview}‰, heading {ForgeMinigame.PreviewGrade(preview)})"));
+        SetFeedback(made is null ? string.Empty : Confirm(action,
+            $"Brewed {WithArticle(RecipeLabel(action.RecipeId))} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()}"));
         LogMinigame("done", "brew", action.RecipeId, action.MaterialKey, PreviewDetail(action));
-        ShowMarkReadLesson();
+        ShowCeremony(action, made);
+        if (made is not null)
+        {
+            ShowMarkReadLesson();
+        }
     }
 
     /// <summary>Brew cancel queues nothing (PKD8) — just closes the overlay.</summary>
@@ -1783,14 +1822,16 @@ public partial class ForgePanel : SimPanel
     /// scorer's preview (SubScores[2]); the sim recomputes it authoritatively on resolve.</summary>
     private void OnAssembleFinished(CraftAction action)
     {
-        Adapter?.Queue(action);
+        var made = QueueCraft(action);
         _engineeringBench!.Visible = false;
-        var preview = action.SubScores is { Count: 3 } scores ? scores[2] : 0;
-        SetFeedback(Confirm(action,
-            $"Assembled {action.RecipeId} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()} " +
-            $"(assembly score {preview}‰, heading {ForgeMinigame.PreviewGrade(preview)})"));
+        SetFeedback(made is null ? string.Empty : Confirm(action,
+            $"Assembled {WithArticle(RecipeLabel(action.RecipeId))} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()}"));
         LogMinigame("done", "assemble", action.RecipeId, action.MaterialKey, PreviewDetail(action));
-        ShowMarkReadLesson();
+        ShowCeremony(action, made);
+        if (made is not null)
+        {
+            ShowMarkReadLesson();
+        }
     }
 
     /// <summary>Bench cancel queues nothing (PKD8) — just closes the overlay.</summary>
@@ -1829,14 +1870,16 @@ public partial class ForgePanel : SimPanel
     /// recomputes it authoritatively on resolve.</summary>
     private void OnTanningFrameFinished(CraftAction action)
     {
-        Adapter?.Queue(action);
+        var made = QueueCraft(action);
         _tanningFrame!.Visible = false;
-        var preview = action.SubScores is { Count: 3 } scores ? scores[2] : 0;
-        SetFeedback(Confirm(action,
-            $"Scraped {action.RecipeId} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()} " +
-            $"(hide score {preview}‰, heading {ForgeMinigame.PreviewGrade(preview)})"));
+        SetFeedback(made is null ? string.Empty : Confirm(action,
+            $"Scraped {WithArticle(RecipeLabel(action.RecipeId))} with {MaterialRegistry.Require(action.MaterialKey).DisplayName.ToLowerInvariant()}"));
         LogMinigame("done", "scrape", action.RecipeId, action.MaterialKey, PreviewDetail(action));
-        ShowMarkReadLesson();
+        ShowCeremony(action, made);
+        if (made is not null)
+        {
+            ShowMarkReadLesson();
+        }
     }
 
     /// <summary>Tanning-frame cancel queues nothing (PKD8) — just closes the overlay.</summary>
@@ -1902,58 +1945,71 @@ public partial class ForgePanel : SimPanel
     }
 
     /// <summary>
-    /// G1 result ceremony (game-feel plan §"Result ceremony"): grade stamp + quality-star row +
-    /// the 3 beat sub-score pips, shown over the now-hidden minigame overlay for
-    /// <see cref="CeremonySeconds"/> (or until <see cref="HideCeremony"/> is pressed early). Reads
-    /// ONLY the already-emitted <see cref="CraftAction"/> — presentation, never a second scoring
-    /// pass; the sting plays through <see cref="GodotClient.Audio.AudioDirector"/> (U-T4-5 —
-    /// <see cref="GradeStingCueFor"/> picks the grade-appropriate <see cref="GodotClient.Audio.Cue"/>).
-    /// Before U-T4-5 this fired on a bare, unparented-to-the-director <c>AudioStreamPlayer</c> of this
-    /// panel's own — deaf to the SFX fader, the master fader, mute, and every <c>MixBudget</c> band the
-    /// rest of the mix now honours; a "muted" automated playtest was never actually silent.
+    /// The result of one hand-made craft (#1018): the grade, its stars, the piece's name and the mark
+    /// it was stamped with. Every hands-on craft ends here, whichever bench it came from, and every
+    /// one shows the mark: "it is provably yours" is the first link of the whole game, and it used to
+    /// be shown once, by a lesson, and never again.
+    ///
+    /// <para>It stays until the player closes it, starts another craft or leaves the drawer. It used
+    /// to take itself away after two seconds, which on a first craft was before anyone had read
+    /// it.</para>
+    ///
+    /// <para>Everything here is read off the item the sim just made, never off a preview: the sim's
+    /// roll and the material's ceiling can both move a grade after the last preview was taken. The
+    /// sting plays through <see cref="GodotClient.Audio.AudioDirector"/> (U-T4-5), so the faders and
+    /// mute apply to it.</para>
     /// </summary>
-    private void ShowCeremony(CraftAction action)
+    private void ShowCeremony(CraftAction action, Item? item)
     {
-        var band = ForgeMinigame.PreviewGrade(_quench?.PreviewGradePermille ?? 0);
+        if (item is null)
+        {
+            return; // the sim refused the craft: there is no piece to show
+        }
+
+        var band = item.Quality;
         _ceremonyGrade!.Text = $"{band}!";
         _ceremonyGrade.AddThemeColorOverride("font_color", GradeColor(band));
         var filled = StarCountFor(band);
         _ceremonyStars!.Text = new string('★', filled) + new string('☆', 5 - filled);
+        _ceremonyItem!.Text = item.Name;
+        _ceremonyItemId = item.Id.Value;
+        _ceremonyMark!.Text = item.Mark is { } mark ? $"Marked: {mark.CrafterName}, day {mark.CraftedOnDay}" : string.Empty;
+        _ceremonyMark.Visible = item.Mark is not null;
 
-        _ceremonyQuench!.Text = _quench?.ResultWord switch
-        {
-            "In range" => "Quench: in range",
-            "Early" => "Quench: early, still too hot",
-            "Late" => "Quench: late, already cold",
-            "Timed out" => "Quench: timed out",
-            _ => string.Empty,
-        };
-
+        // Only the forge has beats to name; the other benches' three scores mean different things.
         Clear(_ceremonyPips!);
-        var subScores = action.SubScores ?? ImmutableList.Create(0, 0, 0);
-        _ceremonyPips!.AddChild(StatChip("Smelt", subScores[0].ToString(), PipTone(subScores[0])));
-        _ceremonyPips.AddChild(StatChip("Forge", subScores[1].ToString(), PipTone(subScores[1])));
-        _ceremonyPips.AddChild(StatChip("Quench", subScores[2].ToString(), PipTone(subScores[2])));
+        _ceremonyPips!.Visible = action.Puzzle is ForgeTraceInput && action.SubScores is { Count: 3 };
+        if (_ceremonyPips.Visible)
+        {
+            var scores = action.SubScores!;
+            var quench = _quench?.ResultWord ?? string.Empty; // what the one press was
+            _ceremonyPips.AddChild(StatChip("Heat", ScoreWord(scores[0]), PipTone(scores[0])));
+            _ceremonyPips.AddChild(StatChip("Hammer", ScoreWord(scores[1]), PipTone(scores[1])));
+            _ceremonyPips.AddChild(StatChip("Quench", quench.ToLowerInvariant(), quench == "In range" ? UiKit.ChipTone.Positive : UiKit.ChipTone.Negative));
+        }
 
-        // P2-MEMORY-05: "the forge speaks" — before this unit the ceremony rendered the same
-        // grade/stars/pips for a Signed Work as for any ordinary craft; nothing here ever read
-        // Item.IsSigned at all. SignedWorkInscription is the SAME read model a Provenance browse
-        // card would read (never a second opinion), so the two can never say different things.
-        // The item this very craft just minted is the tail of Adapter.LastEvents — Queue() (called
-        // by our own caller, OnQuenchFinished, immediately before this method) appends this craft's
-        // ItemCrafted onto that accumulated list, so the LAST one is always this craft's own.
-        var inscription = Adapter?.LastEvents.OfType<ItemCrafted>().LastOrDefault() is { } crafted
-            && Adapter!.CurrentState.Items.TryGetValue(crafted.Item.Value, out var craftedItem)
-                ? SignedWorkInscription.Render(craftedItem)
-                : string.Empty;
+        // P2-MEMORY-05: SignedWorkInscription is the same read model a Provenance card reads, so the
+        // two can never say different things.
+        var inscription = SignedWorkInscription.Render(item);
         _ceremonySignedWork!.Text = inscription;
         _ceremonySignedWork.Visible = inscription.Length > 0;
 
         GodotClient.Audio.AudioDirector.For(this)?.Play(GradeStingCueFor(band), "grade-sting");
-
         _ceremony!.Visible = true;
-        _ceremonyRemaining = CeremonySeconds;
     }
+
+    /// <summary>A quick craft gets no result card, so its one line carries the mark instead.</summary>
+    private static string MarkSuffix(Item item) =>
+        item.Mark is { } mark ? $" Marked: {mark.CrafterName}, day {mark.CraftedOnDay}." : string.Empty;
+
+    /// <summary>The same thresholds as <see cref="PipTone"/>, in words: a 0-1000 number is not
+    /// something a player can act on (#1011 rule 4).</summary>
+    private static string ScoreWord(int subScorePermille) => subScorePermille switch
+    {
+        >= 700 => "good",
+        < 400 => "poor",
+        _ => "fair",
+    };
 
     /// <summary>U-T4-5: which <see cref="GodotClient.Audio.Cue"/> <see cref="ShowCeremony"/> plays for
     /// a given grade band — same discard-defaults-to-top-grade shape as <see cref="StarCountFor"/>/
@@ -1967,12 +2023,14 @@ public partial class ForgePanel : SimPanel
         _ => GodotClient.Audio.Cue.GradeStingMasterwork,
     };
 
-    /// <summary>Dismiss the ceremony — the auto-timeout path (<see cref="_Process"/>) and the
-    /// player's own Skip button both funnel through here.</summary>
+    /// <summary>Put the result card away: its own button, Escape, the next craft and a closed drawer
+    /// all come through here.</summary>
     private void HideCeremony()
     {
-        _ceremony!.Visible = false;
-        _ceremonyRemaining = -1;
+        if (_ceremony is not null)
+        {
+            _ceremony.Visible = false;
+        }
     }
 
     /// <summary>Escape dismisses the result ceremony early — the same seam as the "Skip" button
@@ -2746,10 +2804,10 @@ public partial class ForgePanel : SimPanel
     /// <para><b>Unlike the minigame overlays, this backdrop does NOT claim <c>MouseFilter.Stop</c>.</b>
     /// It is a celebratory toast, not a decision-gating modal (contrast <c>CommissionBoard</c>/
     /// <c>LedgerModal</c>, which pair a full-block filter with a visible dimming <c>ColorRect</c> so the
-    /// block is honest) — it auto-dismisses on its own after <see cref="CeremonySeconds"/> and carries
+    /// block is honest) — it never blocks the panel and carries
     /// no dimmer at all, so blocking the WHOLE panel behind it would be invisible: everything except
     /// the small centered card looks completely normal and clickable, yet every click there would
-    /// silently do nothing until the timer (or Skip) cleared it. Root-caused from a CI-only failure of
+    /// silently do nothing until the card was closed. Root-caused from a CI-only failure of
     /// <c>HumanPlaytestTests.EveryVisibleButton_ActuallyRespondsToARealClick</c> (PR #382): a player who
     /// finishes a craft and immediately reaches for a different control (a talent card, a vendor row)
     /// within that window found the click eaten by a FullRect <c>Stop</c> filter here. Only <c>card</c>
@@ -2783,12 +2841,20 @@ public partial class ForgePanel : SimPanel
         _ceremonyStars.Name = "ForgeCeremonyStars";
         _ceremonyStars.HorizontalAlignment = HorizontalAlignment.Center;
 
-        _ceremonyQuench = AddLabel(body, string.Empty);
-        _ceremonyQuench.Name = "ForgeCeremonyQuench";
-        _ceremonyQuench.HorizontalAlignment = HorizontalAlignment.Center;
+        _ceremonyItem = AddLabel(body, string.Empty);
+        _ceremonyItem.Name = "ForgeCeremonyItem";
+        _ceremonyItem.HorizontalAlignment = HorizontalAlignment.Center;
+        _ceremonyItem.AddThemeFontSizeOverride("font_size", 20);
+
+        _ceremonyMark = AddLabel(body, string.Empty);
+        _ceremonyMark.Name = "ForgeCeremonyMark";
+        _ceremonyMark.HorizontalAlignment = HorizontalAlignment.Center;
+        _ceremonyMark.AddThemeFontSizeOverride("font_size", 20);
+        _ceremonyMark.AddThemeColorOverride("font_color", GameTheme.GoldColor);
 
         _ceremonyPips = AddRow(body);
         _ceremonyPips.Name = "ForgeCeremonyPips";
+        _ceremonyPips.Alignment = BoxContainer.AlignmentMode.Center;
 
         // P2-MEMORY-05 ("The Signed Work speaks"): hidden by default — ShowCeremony reveals it
         // only for the rare craft that just earned a legend name (Item.IsSigned). Its own row so a
@@ -2800,8 +2866,22 @@ public partial class ForgePanel : SimPanel
         _ceremonySignedWork.AddThemeColorOverride("font_color", GameTheme.HeaderColor);
         _ceremonySignedWork.Visible = false;
 
-        var skip = AddButton(body, "ForgeCeremonySkip", "Skip", Verdict.Ok, HideCeremony);
-        skip.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        var answers = AddRow(body);
+        answers.Name = "ForgeCeremonyAnswers";
+        answers.Alignment = BoxContainer.AlignmentMode.Center;
+        var shelve = AddButton(answers, "ForgeCeremonyShelve", "Put it on the shelf", Verdict.Ok, () =>
+        {
+            HideCeremony();
+            ShelveRequested?.Invoke(_ceremonyItemId);
+        });
+        shelve.AddThemeStyleboxOverride("normal", GameTheme.ButtonStylePrimary());
+        shelve.AddThemeStyleboxOverride("hover", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Hover));
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color" })
+        {
+            shelve.AddThemeColorOverride(state, GameTheme.VoidColor); // dark on orange, as the shop's own button is
+        }
+
+        AddButton(answers, "ForgeCeremonySkip", "Done", Verdict.Ok, HideCeremony);
     }
 
     /// <summary>
@@ -2810,7 +2890,7 @@ public partial class ForgePanel : SimPanel
     /// five craft overlays becomes reachable for the first time. Added LAST (after the ceremony) so
     /// it draws over every overlay this panel owns, including the ceremony's own card.
     ///
-    /// <para><b>No timer, ever (law).</b> Unlike <see cref="_ceremony"/>, this banner carries NO
+    /// <para><b>No timer, ever (law).</b> Like <see cref="_ceremony"/>, this banner carries NO
     /// countdown of its own — it stays up until the player presses "Got it," however long that
     /// takes. The root and its inner containers stay <see cref="MouseFilterEnum.Ignore"/> (never
     /// block a click meant for the minigame underneath); only the dismiss button itself accepts
@@ -2938,14 +3018,19 @@ public partial class ForgePanel : SimPanel
 
     private bool _minigameWasOpen;
 
+    /// <summary>True while this panel's own lesson card stands in the world area beside the drawer.
+    /// The shared mentor card uses the same spot, so it waits (MainUi, <c>MentorBanner.HeldBack</c>).</summary>
+    public bool LessonStandsAside => _mentorBanner is { Visible: true, TopLevel: true } && IsVisibleInTree();
+
     /// <summary>
     /// W1-5 (#1011 rule 2: nothing covers a live minigame). The lesson card used to fill this panel
     /// from edge to edge, so the lessons that teach a minigame ("this is the shaping heat", "the
     /// material sets a ceiling") sat on top of the very thing they explained, and the player read
     /// them over a paused anvil they could not see. While a minigame is open the card leaves the
     /// drawer: it takes the world area to the panel's left (below the top strip, above the
-    /// next-step line), with no backdrop, so the whole minigame stays in view beside it. Outside a
-    /// minigame it stays where it always was.
+    /// next-step line), with no backdrop, so the whole minigame stays in view beside it. A craft's
+    /// result card gets the same room: the lesson about the mark used to cover the mark. Otherwise it
+    /// stays where it always was.
     /// </summary>
     private void SetMentorWrapWidth(float width)
     {
@@ -2970,7 +3055,7 @@ public partial class ForgePanel : SimPanel
 
         // The card's card/body padding is about 48px on top of its wrap width.
         var asideWrap = Mathf.Min(MentorBannerWrapWidth, GetGlobalRect().Position.X - 48f);
-        var aside = _mentorBanner.Visible && MinigameOpen && IsVisibleInTree() && asideWrap >= MentorAsideMinWrapWidth;
+        var aside = _mentorBanner.Visible && (MinigameOpen || _ceremony is { Visible: true }) && IsVisibleInTree() && asideWrap >= MentorAsideMinWrapWidth;
         SetMentorWrapWidth(aside ? asideWrap : MentorBannerWrapWidth);
         if (aside == _mentorBanner.TopLevel && !aside)
         {
