@@ -50,6 +50,10 @@ public partial class CounterPanel : SimPanel
     /// exactly as before.</summary>
     public event Action? OpenForgeRequested;
 
+    /// <summary>The price the player has typed against one standing offer, so a rebuilt card (the bell's
+    /// question, a reopened drawer) never puts the customer's number back under "Name a price".</summary>
+    private (int Day, HeroId Hero, ItemId Item, int Offer, int Price)? _namedPrice;
+
     /// <summary>The player chose to leave the customer and ring the bell anyway.</summary>
     public event Action? LeaveConfirmed;
 
@@ -171,10 +175,13 @@ public partial class CounterPanel : SimPanel
     }
 
     /// <summary>Before the bell ends the morning on a customer whose offer stands, the card asks. True
-    /// when it did, so the caller holds the bell. With no offer standing there is nothing to lose.</summary>
+    /// when it did, so the caller holds the bell. With no offer standing, or its item taken back off the
+    /// shelf so that no answer is left to give, there is nothing to lose.</summary>
     public bool AskBeforeLeaving()
     {
-        if (Adapter?.CurrentState.Counter is not { Closed: false, Active: not null } counter || !OfferStands(counter))
+        if (Adapter?.CurrentState is not { Counter: { Closed: false, Active: not null } counter } state
+            || !OfferStands(counter)
+            || state.Player.Shelf.All(e => e.Item != counter.Presented!.Value))
         {
             return false;
         }
@@ -330,7 +337,9 @@ public partial class CounterPanel : SimPanel
         var label = AddLabel(priceRow, "Your price");
         label.CustomMinimumSize = new Vector2(PriceLabelWidth, 0);
         label.VerticalAlignment = VerticalAlignment.Center;
-        var price = AddPriceControls(priceRow, "CounterPrice", "CounterPrice", offer, step: 1, max: Math.Max(1, hero.Gold));
+        var named = _namedPrice is { } n && (n.Day, n.Hero, n.Item, n.Offer) == (state.Day, hero.Id, presented, offer) ? n.Price : offer;
+        var price = AddPriceControls(priceRow, "CounterPrice", "CounterPrice", named, step: 1, max: Math.Max(1, hero.Gold));
+        price.ValueChanged += value => _namedPrice = (state.Day, hero.Id, presented, offer, value);
         AddAnswer(answers, "Counter", "Name a price", "ends it; too high and they remember", legal, () => QueueCounter(price.Value));
     }
 

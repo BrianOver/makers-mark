@@ -412,6 +412,7 @@ public class CounterPanelTests
         try
         {
             var before = ui.Adapter.CurrentState;
+            Find<PriceTag>(ui.Shop, "CounterPrice").SetValue(60);
             PressEnabled(ui, "AdvancePhase"); // from the town, with the shop shut
 
             AssertThat(ui.Drawer.CurrentPanelId).IsEqual("Shop");
@@ -425,6 +426,11 @@ public class CounterPanelTests
             AssertThat(ui.Adapter.CurrentState).IsSame(before);
             AssertThat(ui.Shop.FindChild("LeaveQuestion", recursive: true, owned: false)).IsNull();
             AssertThat(Find<Button>(ui.Shop, "Accept").Disabled).IsFalse();
+
+            // The price they had typed is still there, and is the one that sells.
+            AssertThat(Find<PriceTag>(ui.Shop, "CounterPrice").Value).IsEqual(60);
+            PressEnabled(ui.Shop, "Counter");
+            AssertThat(Find<Label>(ui.Shop, "SoldToday").Text).Contains("for 60g");
         }
         finally
         {
@@ -579,6 +585,9 @@ public class CounterPanelTests
             }
 
             AssertThat(Find<Label>(ui.Shop, "CounterTerms").Text).Contains("no longer on your shelf");
+
+            // Nothing left to lose, so the bell has nothing to ask about.
+            AssertThat(ui.Shop.AskBeforeLeavingCounter()).IsFalse();
         }
         finally
         {
