@@ -120,6 +120,8 @@ public partial class CampPanel : SimPanel
     /// cref="GameState.InFlight"/> — see <see cref="Render"/>'s own remarks for why "Send them
     /// deeper" is the one verb that must not presuppose an actual camped party.</summary>
     private Button? _deeperButton;
+    private Button? _recallAllButton;
+    private System.Collections.Generic.List<HeroId> _recallAllLeads = new();
 
     /// <summary>visfix5: the card's own bounded region (<see cref="BuildFittedModalCard"/>'s
     /// <c>Panel</c>) and the two children whose live content height drives <see
@@ -289,6 +291,17 @@ public partial class CampPanel : SimPanel
         var vigilPhaseOpen = state.Phase == DayPhase.Camp;
         _deeperButton!.Visible = vigilPhaseOpen;
         _deeperButton!.Disabled = !vigilPhaseOpen;
+
+        // The card's own title offers three answers, but only "Send them deeper" used to sit in
+        // the anchored footer; Recall lived inside each party's block, below the fold of the
+        // scrolling slate. A first-time player saw one answer to a life-or-death choice. The
+        // footer now carries both. Recall per party stays where it was for a split decision.
+        var stillOut = state.InFlight.Where(party => !party.Recalled).Select(party => party.Party[0]).ToList();
+        _recallAllButton!.Visible = vigilPhaseOpen && stillOut.Count > 0;
+        _recallAllButton!.Disabled = !_recallAllButton.Visible;
+        _recallAllLeads = stillOut;
+        // With everyone already rung home there is nobody left to send deeper; say what the press does.
+        _deeperButton!.Text = partyCamped && stillOut.Count == 0 ? "Carry on with the day" : "Send them deeper";
     }
 
     private void RenderParty(GameState state, InFlightExpedition party, ImmutableList<Item> held)
@@ -621,6 +634,20 @@ public partial class CampPanel : SimPanel
                 SendDeeperRequested?.Invoke();
             });
         _deeperButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+
+        // Same anchored row, same way out: rings every party still out, then ends the stop exactly
+        // as "Send them deeper" does (a recalled party surfaces instead of descending).
+        _recallAllButton = AddButton(card.ActionRow, "CampRecallAll", "Bring them home", Verdict.Ok, () =>
+            {
+                foreach (var lead in _recallAllLeads)
+                {
+                    Adapter!.Queue(new RecallPartyAction(lead));
+                }
+
+                CloseModal();
+                SendDeeperRequested?.Invoke();
+            });
+        _recallAllButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 
         // First-frame safety net: Render() (called separately, right after EnsureBuilt returns)
         // is what actually fills _parties/sets the title, so this call sees only the static chrome

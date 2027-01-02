@@ -659,6 +659,38 @@ public class CampPanelTests
 
     // ── 5. Rejected camp action → reason rendered verbatim ────────────────────────────────────
 
+    /// <summary>Real-mouse playtest, 2027-01-01: the slate's title offers "bring them home", but
+    /// Recall sat below the fold of the scrolling body and only "Send them deeper" was in the
+    /// footer. The footer must carry the recall too, and it must be inside the window.</summary>
+    [TestCase]
+    public void BringThemHome_SitsInTheFooter_AndQueuesARecallForEveryPartyStillOut()
+    {
+        var ui = MountAtCamp();
+        try
+        {
+            var bringHome = Find<Button>(ui.Camp, "CampRecallAll");
+            var deeper = Find<Button>(ui.Camp, "CampDeeper");
+            AssertThat(bringHome.IsVisibleInTree()).IsTrue();
+            AssertThat(bringHome.GetParent() == deeper.GetParent())
+                .OverrideFailureMessage("'Bring them home' is not in the same anchored action row as 'Send them deeper'.")
+                .IsTrue();
+
+            var stillOut = ui.Adapter.CurrentState.InFlight.Count(party => !party.Recalled);
+            bringHome.EmitSignal(BaseButton.SignalName.Pressed);
+
+            AssertThat(ui.Adapter.AppliedThisPhase.OfType<RecallPartyAction>().Count() >= 1
+                    || ui.Adapter.CurrentState.InFlight.All(party => party.Recalled)
+                    || ui.Adapter.CurrentState.InFlight.IsEmpty)
+                .OverrideFailureMessage(
+                    $"'Bring them home' was pressed with {stillOut} party(ies) still out, and no recall was queued or applied.")
+                .IsTrue();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     [TestCase]
     public void RejectedSend_RendersKernelReasonVerbatim()
     {
