@@ -212,7 +212,7 @@ public static class InteriorLayout2D
                 TavernDoorTile,
                 new[]
                 {
-                    new StationSpec("hearth", "Hearth", "town2d-station-tavern-hearth", new Vector2I(11, 2), Action: null,
+                    new StationSpec("hearth", "Hearth", "town2d-station-tavern-hearth", new Vector2I(11, 8), Action: null,
                         HoverLine: "Hearth — keeps the room warm, nothing to work here",
                         FlavorLine: "The hearth crackles. Warm, but there's nothing to craft or buy from a fire."),
                     // Hero-facing-day plan (2026-08-04) / minigames doc §3.6: the bar is where
@@ -220,9 +220,9 @@ public static class InteriorLayout2D
                     // Act 1 (Work the Room) — CombinesWith names that cooperation as DATA, the
                     // same anvil+bellows precedent, even though (unlike the forge) the two halves
                     // already carry distinct Verbs and so needed no route-collision exception.
-                    new StationSpec("bar", "The Bar", "town2d-station-tavern-bar", new Vector2I(4, 6), "Tavern",
+                    new StationSpec("bar", "The Bar", "town2d-station-tavern-bar", new Vector2I(4, 8), "Tavern",
                         Verb: "Order a Round", Copy: "You order a round at the bar.", CombinesWith: "table-b"),
-                    new StationSpec("storywall", "Story Wall", "town2d-station-tavern-storywall", new Vector2I(18, 6), "Legends",
+                    new StationSpec("storywall", "Story Wall", "town2d-station-tavern-storywall", new Vector2I(18, 8), "Legends",
                         Verb: "Read the Wall", Copy: "You read the legends pinned to the story wall."),
                     // U6 (world-and-interiors plan, follow-up): these tiles double as patron seating
                     // anchors — kept as plain data here, no seating logic in this unit.
@@ -231,9 +231,9 @@ public static class InteriorLayout2D
                     // Own Label/Verb/Copy per table fixes it without touching TavernPanel.
                     // table-a keeps its OWN Eavesdrop route (hero-facing-day plan, §3.6) — gossip
                     // only, deliberately NOT part of the Work the Room / Handshake pair below.
-                    new StationSpec("table-a", "Fireside Table", "town2d-station-tavern-table", new Vector2I(8, 9), "Tavern",
+                    new StationSpec("table-a", "Fireside Table", "town2d-station-tavern-table", new Vector2I(8, 10), "Tavern",
                         Verb: "Eavesdrop", Copy: "You take the fireside table, catching the room's talk."),
-                    new StationSpec("table-b", "Corner Table", "town2d-station-tavern-table", new Vector2I(14, 9), "Tavern",
+                    new StationSpec("table-b", "Corner Table", "town2d-station-tavern-table", new Vector2I(15, 10), "Tavern",
                         Verb: "Swap Stories", Copy: "You take the corner table, trading stories with the regulars.",
                         CombinesWith: "bar"),
                 }),
@@ -250,13 +250,13 @@ public static class InteriorLayout2D
                 GatehouseDoorTile,
                 new[]
                 {
-                    new StationSpec("overlook", "The Overlook", "town2d-station-gate-overlook", new Vector2I(9, 2), "Watch",
+                    new StationSpec("overlook", "The Overlook", "town2d-station-gate-overlook", new Vector2I(12, 7), "Watch",
                         Verb: "Watch the Depths", Copy: "You lean into the overlook, watching the depths below."),
-                    new StationSpec("muster", "Muster Board", "town2d-station-gate-muster", new Vector2I(5, 5), "Depths",
+                    new StationSpec("muster", "Muster Board", "town2d-station-gate-muster", new Vector2I(3, 7), "Depths",
                         Verb: "Muster Heroes", Copy: "You check the muster board for who's ready to descend."),
-                    new StationSpec("bountyledger", "Bounty Ledger", "town2d-station-gate-bounty", new Vector2I(12, 5), "Bounties",
+                    new StationSpec("bountyledger", "Bounty Ledger", "town2d-station-gate-bounty", new Vector2I(6, 7), "Bounties",
                         Verb: "Post a Bounty", Copy: "You flip open the bounty ledger."),
-                    new StationSpec("winch", "Gate Winch", "town2d-station-gate-winch", new Vector2I(9, 7), Action: null,
+                    new StationSpec("winch", "Gate Winch", "town2d-station-gate-winch", new Vector2I(15, 7), Action: null,
                         HoverLine: "Gate winch — raises the portcullis, nothing to manage from here",
                         FlavorLine: "The winch's chain hangs taut. It just raises the gate — try the muster board or the bounty ledger."),
                 }),
