@@ -1534,7 +1534,7 @@ public partial class LedgerModal : SimPanel
         // The beat-volume sweep's other half: every KillingBlow the sim decided was NOT decisive
         // (see the loop's own note above) collapses here, one line per item — never its own row,
         // never its own button. There is no counterfactual behind these to ask about.
-        AddIncidentalKillsFold(telling.Body, state, incidentalKills.ToImmutable());
+        AddIncidentalKillsFold(telling.Body, state, incidentalKills.ToImmutable(), killingBlowFoldExtras.Keys.ToHashSet());
 
         // §11.13 amendment (U5): the apprenticeship warrant's own card — leads with the true roll
         // (KTD-3/law 4's honest-register shape, the same discipline the death cards already use),
@@ -1695,7 +1695,8 @@ public partial class LedgerModal : SimPanel
     /// it cannot prove.</para>
     /// </summary>
     private static void AddIncidentalKillsFold(
-        VBoxContainer body, GameState state, ImmutableList<AttributionBeatEvent> incidentalKills)
+        VBoxContainer body, GameState state, ImmutableList<AttributionBeatEvent> incidentalKills,
+        IReadOnlySet<ItemId> itemsWithADecisiveRow)
     {
         if (incidentalKills.IsEmpty)
         {
@@ -1718,9 +1719,13 @@ public partial class LedgerModal : SimPanel
             // "added 1 more kill" in dim text — "more" than nothing, and easy to miss. It now says
             // what the sim recorded (the piece, the count, the floor) in the card's normal colour.
             // Still one line, still no claim that the kill needed this piece.
-            var label = AddLabel(row, count == 1
-                ? $"{ItemNameOf(state, item)} made a kill on floor {deepest} tonight."
-                : $"{ItemNameOf(state, item)} made {count} kills tonight, the deepest on floor {deepest}.");
+            // A piece with a decisive row above keeps the older wording: these are the kills on
+            // top of that one, and a bare "made 2 kills" would read as its whole night.
+            var label = AddLabel(row, itemsWithADecisiveRow.Contains(item)
+                ? $"{ItemNameOf(state, item)} added {count} more kill{(count == 1 ? "" : "s")} tonight."
+                : count == 1
+                    ? $"{ItemNameOf(state, item)} made a kill on floor {deepest} tonight."
+                    : $"{ItemNameOf(state, item)} made {count} kills tonight, the deepest on floor {deepest}.");
             // Named per item, not a shared literal — a card with two+ folded items would otherwise
             // hand Godot two same-named siblings, and Godot silently renames the second (the exact
             // GoldChip_Purse/GoldChip_Earned trap this file's own header comment already documents).
