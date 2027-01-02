@@ -256,6 +256,10 @@ public partial class CompanionDock : Control
     /// </summary>
     public float ReservedFootprintHeight => Margin + ChipHeight + (IsExpanded ? Margin + CardHeight : 0f);
 
+    /// <summary>Wave 2 part 2: the right edge of the docket's footprint (chip, and card when
+    /// expanded), so MainUi's next-step line can keep clear of it horizontally.</summary>
+    public float FootprintRight => Margin + DockWidth;
+
     /// <summary>Expand the card and refresh it from the live state (button/chip precedent).</summary>
     public void Open() => SetExpanded(true);
 
