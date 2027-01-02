@@ -1780,7 +1780,9 @@ public partial class MainUi : Control
             TutorialAnchorArbiter.Resolve(new TutorialAnchorArbiter.TutorialAnchorSources(
                 // U-T2 Wave B: Bryn's own spotlight (e.g. "the mark, read" pointing at the material
                 // dropdown) — non-null only while ForgePanel's own private banner is up.
-                ForgeSpotlight: Forge.MentorSpotlight,
+                // W1-5 (#1011 rule 2): while a minigame is open, a spotlight on a control it hides
+                // would draw its outline on top of the minigame, so it waits until the run ends.
+                ForgeSpotlight: Forge.MinigameOpen ? null : Forge.MentorSpotlight,
                 // U10: the shared Mentor banner's own anchor — non-null only while IT is showing a
                 // line that declared one (MentorBanner.CurrentAnchor's own doc: cleared to null the
                 // instant the banner closes, so no separate Visible check is needed here).
