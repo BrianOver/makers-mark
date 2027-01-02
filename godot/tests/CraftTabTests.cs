@@ -84,6 +84,42 @@ public class CraftTabTests
         }
     }
 
+    /// <summary>Wave 7 (#1011, row A): day 1 shows the recipes the smith can start, and folds the
+    /// rest — locked tiers, and materials they neither hold nor can pay for — under one closed line.</summary>
+    [TestCase]
+    public void OnDayOne_RecipesOutOfReach_AreFoldedUnderOneLine_AndTheRestAreInPlainView()
+    {
+        var fresh = GameSim.GameComposition.NewCampaign(ScriptedSession.Seed, ProfessionRegistry.BlacksmithId);
+        var ui = MountMainUi(new GodotClient.SimAdapter(fresh));
+        try
+        {
+            ui.OpenPanel("Forge");
+            var main = ui.Forge.FindChild("RecipeRows", recursive: true, owned: false)!;
+            var later = (Control)ui.Forge.FindChild("LaterRecipeRows", recursive: true, owned: false)!;
+            var laterRoot = (Control)ui.Forge.FindChild("LaterRecipesSection", recursive: true, owned: false)!;
+
+            var inView = new List<(string Name, int Rank)>();
+            Walk(main, inView);
+            AssertThat(inView.Count > 0).OverrideFailureMessage("Day 1 shows no recipe at all.").IsTrue();
+            AssertThat(inView.TrueForAll(r => r.Rank == 0))
+                .OverrideFailureMessage($"Day 1's open list holds recipes the smith cannot start: {string.Join(", ", inView)}")
+                .IsTrue();
+
+            var folded = new List<(string Name, int Rank)>();
+            Walk(later, folded);
+            AssertThat(folded.Count > 0).OverrideFailureMessage("Nothing was folded away on day 1.").IsTrue();
+            AssertThat(laterRoot.Visible).IsTrue();
+            AssertThat(later.IsVisibleInTree())
+                .OverrideFailureMessage("The folded recipes are open on day 1.")
+                .IsFalse();
+            AssertThat(RenderedText(ui.Forge)).Contains("recipes you cannot start today");
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     /// <summary>In tree order: a Craft_ button with no refusal is "can make now" (0), a refused one
     /// is "short" (1; day 1 has slots, so materials are the reason); a Locked_ row is 2.</summary>
     private static void Walk(Node node, List<(string Name, int Rank)> into)
