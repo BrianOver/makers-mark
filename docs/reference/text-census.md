@@ -651,6 +651,7 @@ Covered in §3.11 and §3.7 respectively — both are this link's surfaces; ever
 |---|---|---|
 | "{Hero}" / "{Hero} +{N}" (in a slot); "As the shelf stands, {Heroes} would buy this." | `FilledSlot`, `BuildShelvedCard` | the sim's own forecast (`HeroForecast`, reasons from §4.3) |
 | "As the shelf stands, nobody would buy: {Items}." | `BuildNobodyWants` | shelved items no hero would buy |
+| "Would sell at the counter, not off the shelf: {Item} ({Hero})." | `BuildNobodyWants` | shelved items the rival beats, that a hero would still buy face to face |
 | "As the shelves stand, {Hero} would buy the rival's {Item}: {reason}" | `BuildRivalSection` | inside the folded Rival Shelf |
 | "Your Shelf" (section); "+" (empty slot); "{N}g" (a shelved item's slot) | `BuildSlots` | — |
 | "In your hands" / "Nothing to sell yet: craft at the forge, then set it out here." / "Your hands are empty. Drag an item here to take it back." | `BuildHandStrip` | crafts not shelved yet |

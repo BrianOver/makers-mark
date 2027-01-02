@@ -941,6 +941,28 @@ public class ShopPanelTests
         }
     }
 
+    /// <summary>Losing to the rival's shelf is not being unwanted: on day 1 the shop called a piece
+    /// unwanted that the first customer at the counter then bought.</summary>
+    [TestCase]
+    public void APieceTheRivalBeatsOnTheShelf_SaysWhoWouldBuyItAtTheCounter()
+    {
+        var world = KnownBuyerAndItemState();
+        var plain = world.Items[KnownForecastItemId.Value] with { Stats = new ItemStats(Attack: 1, Defense: 0, Weight: 3) };
+        var ui = MountMainUi(new SimAdapter(world with { Items = world.Items.SetItem(KnownForecastItemId.Value, plain) }));
+        try
+        {
+            ui.OpenPanel("Shop");
+            AssertThat(Find<Label>(ui.Shop, $"Buyer_{KnownForecastItemId.Value}").Text).IsEmpty();
+            AssertThat(Find<Label>(ui.Shop, "SellsAtTheCounter").Text)
+                .IsEqual($"Would sell at the counter, not off the shelf: {KnownForecastItemName} ({KnownForecastHeroName}).");
+            AssertThat(ui.Shop.FindChild("NobodyWants", recursive: true, owned: false)).IsNull();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     /// <summary>The name follows the sim's answer: price it out of everyone's reach and it goes.</summary>
     [TestCase]
     public void AnItemPricedOutOfReach_LosesItsBuyer_AndIsListedAsUnwanted()
