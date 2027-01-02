@@ -1712,7 +1712,10 @@ public sealed partial class TutorialFlow : PanelContainer
         var stagedDeeper = MusterPlan.Compute(state.Heroes, state.Bounties, state.Items).Any(p => p.TargetFloor > 1);
         return stagedDeeper
             ? "They'll stop below the checkpoint if they get there clean — no clock on it."
-            : "No stop today — one floor down only.";
+            // Seen in the running game, 2027-01-02, night 1: this read "No stop today — one floor
+            // down only." under an instruction about a card that never opens, and the player was
+            // left at evening with nothing naming the one button that shows the night's ledger.
+            : $"No stop today — press **{PhaseVocab.BellVerb(state)}** when you are ready.";
     }
 
     /// <summary>P2-PEOPLE-24: non-null exactly when a vigil is genuinely live right now —
