@@ -96,14 +96,6 @@ public partial class ForgePanel : SimPanel
     private const string ModifierNoneOption = "(none)";
     private VBoxContainer? _vendorRows;
     private VBoxContainer? _recipeRows;
-
-    /// <summary>Wave 7 (#1011, row A): recipes the smith cannot start today — a talent still
-    /// locked, or materials they neither hold nor can pay for — sit folded under one line below the
-    /// ones they can. Day 1 used to open on two dozen cards and rows, most of them refusals.</summary>
-    private VBoxContainer? _laterRecipeRows;
-    private Container? _laterRecipesRoot;
-    private Label? _laterRecipesSummary;
-    private Button? _laterRecipesToggle;
     private VBoxContainer? _talentRows;
 
     // ── U3 (the Foundry, gold sink 1 + 3a): forge-tier chip, coal/flux stock chips, and the two
@@ -841,8 +833,6 @@ public partial class ForgePanel : SimPanel
         }
 
         Clear(_recipeRows!);
-        Clear(_laterRecipeRows!);
-        var laterRecipeCount = 0;
         Clear(_talentRows!);
         Clear(_needsRows!);
         Clear(_needsVerbSlot!);
@@ -934,17 +924,11 @@ public partial class ForgePanel : SimPanel
                         lockedButton,
                         enabled: false,
                         whyNot: $"Requires '{gateName}' — unlock it in the Talents section below.");
-                    _laterRecipeRows!.AddChild(lockedRow);
-                    laterRecipeCount++;
+                    _recipeRows!.AddChild(lockedRow);
                     continue;
                 }
 
-                // Out of reach today: short on the material and not enough gold to buy the rest.
-                // (Short but affordable stays in the main list — it is one Buy press away.)
-                var outOfReach = !affordable
-                    && MaterialVendorHandlers.QuoteCost(material, needed - have) > state.Player.Gold;
-
-                if (needsKey is null && !outOfReach)
+                if (needsKey is null)
                 {
                     needsKey = material;
                     needsQuantity = needed;
@@ -952,16 +936,7 @@ public partial class ForgePanel : SimPanel
                 }
 
                 var card = Card($"RecipeCard_{recipe.RecipeId}");
-                if (outOfReach)
-                {
-                    _laterRecipeRows!.AddChild(card);
-                    laterRecipeCount++;
-                }
-                else
-                {
-                    _recipeRows!.AddChild(card);
-                }
-
+                _recipeRows!.AddChild(card);
                 var cardBody = new VBoxContainer();
                 card.AddChild(cardBody);
 
@@ -1297,17 +1272,6 @@ public partial class ForgePanel : SimPanel
         // tutorial opened, and every existing "press BuyMat_<key>" test path still resolves to a
         // real, visible, enabled-for-the-real-reason button. Emitted only when the craft section is
         // the built one, which is exactly when the vendor list is NOT (constraint 4).
-        _laterRecipesRoot!.Visible = laterRecipeCount > 0;
-        _laterRecipesSummary!.Text = laterRecipeCount == 1
-            ? "1 recipe you cannot start today"
-            : $"{laterRecipeCount} recipes you cannot start today";
-        // Nothing makeable at all (no material and no gold): open the fold, so the panel is never
-        // an empty list with one closed line under it.
-        if (laterRecipeCount > 0 && _recipeRows!.GetChildCount() == 0 && !_laterRecipesToggle!.ButtonPressed)
-        {
-            _laterRecipesToggle.ButtonPressed = true;
-        }
-
         _needsSectionRoot!.Visible = craftSectionShowing && needsKey is not null;
         if (craftSectionShowing && needsKey is not null)
         {
@@ -2713,15 +2677,6 @@ public partial class ForgePanel : SimPanel
         _recipeSectionRoot = recipeSection.Root; // U3: FocusSection("craft") scroll/flash target
         _recipeRows = new VBoxContainer { Name = "RecipeRows" };
         recipeSection.Body.AddChild(_recipeRows);
-
-        var laterRecipes = UiKit.Disclosure("Not Yet");
-        laterRecipes.Root.Name = "LaterRecipesSection";
-        recipeSection.Body.AddChild(laterRecipes.Root);
-        _laterRecipesRoot = laterRecipes.Root;
-        _laterRecipesSummary = laterRecipes.Summary;
-        _laterRecipesToggle = laterRecipes.Toggle;
-        _laterRecipeRows = new VBoxContainer { Name = "LaterRecipeRows" };
-        laterRecipes.Body.AddChild(_laterRecipeRows);
 
         var talentSection = Section("Talents");
         _craftViewRoot.AddChild(talentSection.Root);
