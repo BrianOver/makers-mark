@@ -1040,7 +1040,7 @@ public partial class Town2D : Control
         Cam.GlobalPosition = room.DoorAnchorGlobal;
         Cam.ResetSmoothing(); // avoid a long glide-in from wherever the camera sat in town (mirrors Build()'s own post-snap ResetSmoothing)
 
-        WorldInputNode.Configure(Player, room.Stations); // re-point interact/highlight scanning at the room's stations
+        WorldInputNode.Configure(Player, room.Stations, labelsOnlyWhenNear: true); // re-point interact/highlight scanning at the room's stations
     }
 
     /// <summary>
