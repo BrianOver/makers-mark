@@ -452,23 +452,18 @@ public class ForgeCraftTests
         finally { Unmount(ui); }
     }
 
-    // ── P2-SCREEN-23: a fresh forge stacked four full-width refusal walls per recipe card (Craft,
-    // Work the forge, Masterwork, Commission), reading as four errors rather than a forge with
-    // room to grow (runs/shots-2026-09-13/ForgeAnvil.png). Masterwork and Commission — the two
-    // "purchased guarantee" verbs beside whichever craft path the card already offers (U4/P6b) —
-    // now collapse into one dim summary line ONLY when BOTH are refused, quoting each button's own
-    // reason verbatim. The recipe's own core verb (Craft/Work the forge) is never part of this:
-    // it is the day-1 loop the tutorial itself points at. ────────────────────────────────────────
+    // ── P2-SCREEN-23, revised 2027-01-01: a fresh forge stacked full-width refusal walls per recipe
+    // card. Masterwork and Commission now show only once available, and a locked one shows nothing.
+    // The recipe's own core verb (Craft/Work the forge) is never hidden: it is the day-1 loop the
+    // tutorial itself points at. ─────────────────────────────────────────────────────────────────
 
-    /// <summary>Iterates every rendered Masterwork_/Commission_ pair — not one hand-picked recipe
-    /// — the same reflection-over-what-exists idiom <see cref="GatedVerbPrefixes"/>'s own census
-    /// above uses, so a future recipe is covered the day it ships.</summary>
+    /// <summary>Playtest decision, 2027-01-01 (reversible): a locked Masterwork/Commission shows
+    /// nothing on the card — no button, no "Not yet on this recipe" line. Swept over every rendered
+    /// pair, so a future recipe is covered the day it ships.</summary>
     [TestCase]
-    public void DayOne_EveryMasterworkAndCommissionPair_CollapsesTogetherNeverJustOne_SummaryQuotesBothReasonsVerbatim()
+    public void DayOne_LockedMasterworkAndCommission_ShowNothingOnTheCard()
     {
-        // Tier I (Masterwork always refused) and zero gold (Commission always refused, whatever
-        // the recipe) -- every card's pair is refused, so this fixture exercises the collapse for
-        // the whole recipe list at once.
+        // Tier I (Masterwork always refused) and zero gold (Commission always refused).
         var ui = MountMainUi(FoundryCampaign(gold: 0));
         try
         {
@@ -486,31 +481,24 @@ public class ForgeCraftTests
                 var recipeId = masterwork.Name.ToString()["Masterwork_".Length..];
                 var commission = Find<Button>(ui.Forge, $"Commission_{recipeId}");
 
-                // Both refused today -> collapse together. Never one hidden while its sibling
-                // still renders as an available action.
-                AssertThat(masterwork.Visible).IsEqual(commission.Visible);
                 AssertThat(masterwork.Visible)
-                    .OverrideFailureMessage($"{recipeId}: Masterwork/Commission both refused but still rendered as available actions.")
+                    .OverrideFailureMessage($"{recipeId}: a locked Masterwork Attempt still shows on the card.")
                     .IsFalse();
-
-                // Honesty guard (the one that matters most): the collapsed line is not a softer
-                // substitute — it quotes each button's OWN reason verbatim, no interaction needed.
-                var summary = Find<Label>(ui.Forge, $"AdvancedVerbsLocked_{recipeId}");
-                AssertThat(summary.Visible).IsTrue();
-                AssertThat(summary.Text).Contains(masterwork.TooltipText);
-                AssertThat(summary.Text).Contains(commission.TooltipText);
+                AssertThat(commission.Visible)
+                    .OverrideFailureMessage($"{recipeId}: a locked Commission Legendary still shows on the card.")
+                    .IsFalse();
+                AssertThat(RenderedText(ui.Forge))
+                    .OverrideFailureMessage($"{recipeId}: the card still explains a locked option.")
+                    .NotContains("Not yet on this recipe");
             }
         }
         finally { Unmount(ui); }
     }
 
     [TestCase]
-    public void OnlyMasterworkRefused_CommissionStillAffordable_NeitherCollapses_BothStayDirectActions()
+    public void EachAdvancedVerb_ShowsOnlyOnceItIsAvailable()
     {
-        // Same fixture BelowForgeTierTwo_MasterworkRowDisabled...  uses: Tier I (Masterwork
-        // refused) but gold-rich (Commission affordable) -- the pair must NOT collapse just
-        // because one of the two is refused; an actionable verb never gets buried alongside a
-        // locked sibling.
+        // Tier I (Masterwork refused) but gold-rich (Commission affordable).
         var ui = MountMainUi(FoundryCampaign(gold: 999_999, copper: 100, coal: 10, flux: 10));
         try
         {
@@ -518,10 +506,12 @@ public class ForgeCraftTests
 
             var masterwork = Find<Button>(ui.Forge, $"Masterwork_{ScriptedSession.CraftRecipeId}");
             var commission = Find<Button>(ui.Forge, $"Commission_{ScriptedSession.CraftRecipeId}");
-            AssertThat(masterwork.Visible).IsTrue();
-            AssertThat(commission.Visible).IsTrue();
-            AssertThat(ui.Forge.FindChild($"AdvancedVerbsLocked_{ScriptedSession.CraftRecipeId}", recursive: true, owned: false))
-                .IsNull();
+            AssertThat(masterwork.Visible)
+                .OverrideFailureMessage("A Masterwork Attempt the workshop cannot make yet still shows.")
+                .IsFalse();
+            AssertThat(commission.Visible)
+                .OverrideFailureMessage("An affordable Commission Legendary is hidden.")
+                .IsTrue();
         }
         finally { Unmount(ui); }
     }

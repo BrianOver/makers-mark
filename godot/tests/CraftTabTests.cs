@@ -1,0 +1,100 @@
+#if GDUNIT_TESTS
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Threading.Tasks;
+using GameSim.Professions;
+using GdUnit4;
+using Godot;
+using GodotClient.Minigames;
+using static GdUnit4.Assertions;
+using static GodotClient.Tests.UiTestSupport;
+
+namespace GodotClient.Tests;
+
+/// <summary>
+/// Playtest findings on the Craft tab, 2027-01-01 (decisions reversible):
+/// <list type="bullet">
+/// <item>the forge overlay's title showed the recipe's raw id ("Shape it: buckler");</item>
+/// <item>the list put recipes you can make now among ones you cannot; it now reads can make now,
+/// then short on materials, then locked.</item>
+/// </list>
+/// </summary>
+[TestSuite]
+[RequireGodotRuntime]
+public class CraftTabTests
+{
+    [TestCase]
+    public async Task TheForgeOverlayTitle_NamesTheRecipe_NotItsId()
+    {
+        var recipe = ProfessionRegistry.AllRecipes[ScriptedSession.CraftRecipeId];
+        var act1 = new ForgeMinigame();
+        var tree = (SceneTree)Engine.GetMainLoop();
+        try
+        {
+            tree.Root.AddChild(act1);
+            act1.Configure(recipe, ScriptedSession.CraftMaterial, ProfessionRegistry.Blacksmith,
+                ImmutableSortedSet<string>.Empty, day: 0, demonstratedAccuracyPermille: 500);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            act1.Advance(0.01);
+
+            var title = (Label)act1.FindChild("ForgeMinigameTitle", recursive: true, owned: false)!;
+            AssertThat(title.Text).IsEqual($"Shape it: {recipe.Name}");
+        }
+        finally
+        {
+            act1.Free();
+        }
+    }
+
+    [TestCase]
+    public void TheCraftList_PutsWhatYouCanMakeNowFirst_ThenShortOnMaterials_ThenLocked()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            ui.OpenPanel("Forge");
+            var categories = new List<(string Name, int Rank)>();
+            Walk(ui.Forge, categories);
+
+            AssertThat(categories.Exists(c => c.Rank == 0) && categories.Exists(c => c.Rank == 2))
+                .OverrideFailureMessage($"Setup check: the fixture needs both makeable and locked recipes. Saw: {string.Join(", ", categories)}")
+                .IsTrue();
+            for (var i = 1; i < categories.Count; i++)
+            {
+                AssertThat(categories[i].Rank >= categories[i - 1].Rank)
+                    .OverrideFailureMessage(
+                        $"'{categories[i].Name}' (rank {categories[i].Rank}) is listed after '{categories[i - 1].Name}' "
+                        + $"(rank {categories[i - 1].Rank}). Order: {string.Join(", ", categories)}")
+                    .IsTrue();
+            }
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>In tree order: a Craft_ button enabled is "can make now" (0), disabled is "short"
+    /// (1, day 1 has slots, so materials are the reason); a Locked_ row is 2.</summary>
+    private static void Walk(Node node, List<(string Name, int Rank)> into)
+    {
+        if (node is Button button)
+        {
+            var name = button.Name.ToString();
+            if (name.StartsWith("Craft_", System.StringComparison.Ordinal))
+            {
+                into.Add((name, button.Disabled ? 1 : 0));
+            }
+            else if (name.StartsWith("Locked_", System.StringComparison.Ordinal))
+            {
+                into.Add((name, 2));
+            }
+        }
+
+        foreach (var child in node.GetChildren())
+        {
+            Walk(child, into);
+        }
+    }
+}
+#endif
