@@ -433,8 +433,8 @@ public sealed partial class TanningFrame : PanelContainer
         _readoutLabel.Text = WasCancelled
             ? "Cancelled."
             : Completed
-                ? $"Off the frame — grade {PreviewGradePermille}."
-                : $"Worked {worked}/{CellCount} cells — cursor at cell {CursorIndex}.";
+                ? "Off the frame."
+                : $"{worked} of {CellCount} patches worked.";
 
         _scrapeFocusedButton.Disabled = Completed || WasCancelled;
         _submitButton.Disabled = Completed || WasCancelled;

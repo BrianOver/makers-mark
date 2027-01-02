@@ -85,8 +85,8 @@ public sealed partial class QuenchMinigame : PanelContainer
     public int PathSeed { get; private set; }
     public ImmutableList<int> Path { get; private set; } = ImmutableList<int>.Empty;
 
-    /// <summary>Shape/x position — auto-advances from <see cref="ForgeMinigame.ShapingFinishPermille"/>
-    /// to 1000 over <see cref="QuenchDurationSeconds"/>. The player never drives this directly.</summary>
+    /// <summary>Where on the forging line the trace has got to: the end of the shaping until the
+    /// piece goes in, then the end of the line. The press is the only thing this act records.</summary>
     public int XPermille { get; private set; }
 
     public int HeatYPermille { get; private set; }
@@ -121,7 +121,6 @@ public sealed partial class QuenchMinigame : PanelContainer
     private readonly List<int> _samples = new();
     private readonly List<int> _strikes = new();
     private double _elapsed;
-    private double _sampleAccumulator;
 
     private Recipe? _recipe;
     private ProfessionDefinition? _profession;
@@ -192,6 +191,26 @@ public sealed partial class QuenchMinigame : PanelContainer
         }
     }
 
+    /// <summary>How long the piece takes to go into the water once the player has pressed. The heat
+    /// is locked at the press; this only lets them see what they did before the result covers it.</summary>
+    public const double DropSeconds = 0.7;
+
+    private double _dropped = -1;
+
+    private bool IsDropping => _dropped >= 0;
+
+    private void BeginDrop(string word)
+    {
+        ResultWord = word;
+        _dropped = 0;
+        RepaintUi();
+    }
+
+    private string WordForThisHeat() =>
+        HeatYPermille > TargetTroughPermille + BandHalfWidthPermille ? "Early"
+        : HeatYPermille < TargetTroughPermille - BandHalfWidthPermille ? "Late"
+        : "In range";
+
     /// <summary>The one input, from the key or the button: the first press starts the cooling, the
     /// next one quenches.</summary>
     private void Press()
@@ -203,7 +222,11 @@ public sealed partial class QuenchMinigame : PanelContainer
 
         if (Started)
         {
-            Plunge();
+            if (!IsDropping)
+            {
+                BeginDrop(WordForThisHeat());
+            }
+
             return;
         }
 
@@ -254,8 +277,9 @@ public sealed partial class QuenchMinigame : PanelContainer
         PreviewGradePermille = null;
         PreviewSubScores = null;
         _elapsed = 0;
-        _sampleAccumulator = 0;
         _handsOff = 0;
+        _dropped = -1;
+        _canvas.Dropped = 0f;
         Started = false;
         ResultWord = string.Empty;
         RecordSample(); // seed the domain-boundary sample at the exact x Act 1 handed off
@@ -278,28 +302,29 @@ public sealed partial class QuenchMinigame : PanelContainer
             return;
         }
 
+        if (IsDropping)
+        {
+            _dropped += delta;
+            _canvas.Dropped = (float)Math.Min(1.0, _dropped / DropSeconds);
+            if (_dropped >= DropSeconds)
+            {
+                Plunge();
+            }
+
+            return;
+        }
+
         Started = true; // a scripted caller owns the clock, so its first step is its ready press
         _elapsed += delta;
-        var t = Math.Clamp(_elapsed / QuenchDurationSeconds, 0.0, 1.0);
-        XPermille = ForgeMinigame.ShapingFinishPermille +
-            (int)Math.Round(t * (1000 - ForgeMinigame.ShapingFinishPermille));
         // From the start and the whole elapsed time, never frame by frame: rounding each frame's own
         // share lost it all at a high frame rate, and the piece never cooled.
         HeatYPermille = Math.Max(0, _startHeat - (int)Math.Round(_coolingPerSecond * _elapsed));
-
-        _sampleAccumulator += delta;
-        while (_sampleAccumulator >= SampleIntervalSeconds && _samples.Count / 2 < MaxSamples)
-        {
-            RecordSample();
-            _sampleAccumulator -= SampleIntervalSeconds;
-        }
 
         RepaintUi();
 
         if (_elapsed >= QuenchDurationSeconds)
         {
-            ResultWord = "Timed out";
-            Plunge();
+            BeginDrop("Timed out");
         }
     }
 
@@ -315,11 +340,13 @@ public sealed partial class QuenchMinigame : PanelContainer
 
         if (ResultWord.Length == 0)
         {
-            ResultWord = HeatYPermille > TargetTroughPermille + BandHalfWidthPermille ? "Early"
-                : HeatYPermille < TargetTroughPermille - BandHalfWidthPermille ? "Late"
-                : "In range";
+            ResultWord = WordForThisHeat();
         }
 
+        // One sample, at the far end of the line, at the heat the piece went in: the sim then scores
+        // exactly what the gauge showed, how far that heat is from the middle of the gold. Every
+        // moment of the cooling used to be recorded too, and that average drowned the press out.
+        XPermille = 1000;
         RecordSample();
         Quenched?.Invoke();
         Finish();
@@ -331,6 +358,12 @@ public sealed partial class QuenchMinigame : PanelContainer
     {
         if (Completed || WasCancelled)
         {
+            return;
+        }
+
+        if (IsDropping)
+        {
+            Plunge(); // the piece is already going in: it is made, and leaving now must not lose it
             return;
         }
 
@@ -466,7 +499,7 @@ public sealed partial class QuenchMinigame : PanelContainer
         _timeBar.Value = 100.0 * (1.0 - Math.Clamp(_elapsed / QuenchDurationSeconds, 0.0, 1.0));
         _readoutLabel.Text = StatusText;
         KeyCap.SetVerb(_plungeButton, Started ? "Quench" : StartVerb);
-        _plungeButton.Disabled = Completed || WasCancelled;
+        _plungeButton.Disabled = Completed || WasCancelled || IsDropping;
     }
 
     private const string StartVerb = "Start cooling";
@@ -478,7 +511,7 @@ public sealed partial class QuenchMinigame : PanelContainer
         get
         {
             if (WasCancelled) return "Cancelled.";
-            if (Completed) return $"{ResultWord}.";
+            if (Completed || IsDropping) return $"{ResultWord}.";
 
             var key = MinigameInput.KeyLabelFor("plunge");
             if (!Started)
@@ -493,10 +526,14 @@ public sealed partial class QuenchMinigame : PanelContainer
     }
 
     /// <summary>Act 2 in the same room as Act 1 (<see cref="ForgeSceneCanvas"/>): the finished piece
-    /// held in the tongs over the trough, cooling through the gauge's gold band.</summary>
+    /// held in the tongs over the trough, cooling through the gauge's gold band. The view has moved
+    /// along to the trough, so the piece and the water are what the picture is about.</summary>
     private sealed partial class QuenchCanvas : ForgeSceneCanvas
     {
         private readonly Texture2D?[] _billet = new Texture2D?[4];
+
+        /// <summary>0 while the piece hangs over the trough, then 0..1 through its drop.</summary>
+        public float Dropped;
 
         protected override void LoadOwnTextures()
         {
@@ -520,21 +557,49 @@ public sealed partial class QuenchMinigame : PanelContainer
             }
 
             var u = UnitFor(Size);
-            DrawRoom(Size);
-            DrawHeatGauge(Size);
+            DrawQuenchRoom(Size);
+            DrawHeatGauge(Size, Size.X * 0.70f);
 
-            var piece = TroughWater(Size) + new Vector2(10f, -58f + 2f * Mathf.Sin(Anim * 2f)) * u;
-            DrawBillet(_billet, piece, shapeFraction: 1f, u, scale: 2.2f);
+            // Down into the water on the press, and gone under it: steam takes its place.
+            var water = QuenchWater(Size);
+            var fall = Mathf.Ease(Math.Min(1f, Dropped / 0.35f), 2f);
+            var bob = Dropped > 0f ? 0f : 3f * Mathf.Sin(Anim * 2f);
+            var piece = water + new Vector2(0f, Mathf.Lerp(-96f, 0f, fall) + bob) * u;
+            if (fall < 1f)
+            {
+                DrawBillet(_billet, piece, shapeFraction: 1f, u, scale: 4f);
+                DrawTongs(piece, u);
+            }
 
-            // The tongs come down from above and close on the middle of the piece.
-            foreach (var (width, color) in new[] { (7f, new Color(0.10f, 0.09f, 0.12f)), (4f, new Color(0.48f, 0.48f, 0.55f)) })
+            if (Dropped > 0.3f)
+            {
+                DrawSteam(water, (Dropped - 0.3f) / 0.7f, u);
+            }
+        }
+
+        private void DrawTongs(Vector2 piece, float u)
+        {
+            foreach (var (width, color) in new[] { (9f, new Color(0.10f, 0.09f, 0.12f)), (5f, new Color(0.48f, 0.48f, 0.55f)) })
             {
                 foreach (var side in new[] { -1f, 1f })
                 {
-                    var jaw = piece + new Vector2(side * 9f, 6f) * u;
-                    var pivot = piece + new Vector2(0f, -30f) * u;
-                    DrawPolyline(new[] { jaw, piece + new Vector2(side * 13f, -12f) * u, pivot, pivot + new Vector2(-side * 9f, -62f) * u }, color, width * u);
+                    var pivot = piece + new Vector2(0f, -42f) * u;
+                    DrawPolyline(
+                        new[] { piece + new Vector2(side * 13f, 9f) * u, piece + new Vector2(side * 19f, -17f) * u, pivot, pivot + new Vector2(-side * 13f, -70f) * u },
+                        color,
+                        width * u);
                 }
+            }
+        }
+
+        private void DrawSteam(Vector2 water, float t, float u)
+        {
+            DrawArc(water, (20f + 50f * t) * u, 0f, Mathf.Tau, 32, new Color(0.75f, 0.90f, 1f, 0.8f * (1f - t)), 3f * u);
+            for (var puff = 0; puff < 9; puff++)
+            {
+                var x = (puff - 4) * 15f + 6f * Mathf.Sin(puff * 2.1f + t * 5f);
+                var rise = (40f + 17f * (puff * 5 % 4)) * t;
+                DrawCircle(water + new Vector2(x, -rise) * u, (9f + 15f * t) * u, new Color(0.93f, 0.95f, 1f, 0.55f * (1f - t * 0.7f)));
             }
         }
     }

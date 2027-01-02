@@ -1933,10 +1933,10 @@ public partial class ForgePanel : SimPanel
         if (_ceremonyPips.Visible)
         {
             var scores = action.SubScores!;
-            var quench = _quench?.ResultWord is { Length: > 0 } word ? word.ToLowerInvariant() : ScoreWord(scores[2]);
+            var quench = _quench?.ResultWord ?? string.Empty; // what the one press was
             _ceremonyPips.AddChild(StatChip("Heat", ScoreWord(scores[0]), PipTone(scores[0])));
             _ceremonyPips.AddChild(StatChip("Hammer", ScoreWord(scores[1]), PipTone(scores[1])));
-            _ceremonyPips.AddChild(StatChip("Quench", quench, PipTone(scores[2])));
+            _ceremonyPips.AddChild(StatChip("Quench", quench.ToLowerInvariant(), quench == "In range" ? UiKit.ChipTone.Positive : UiKit.ChipTone.Negative));
         }
 
         // P2-MEMORY-05: SignedWorkInscription is the same read model a Provenance card reads, so the

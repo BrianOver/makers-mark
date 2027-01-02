@@ -59,11 +59,11 @@ internal abstract partial class ForgeSceneCanvas : Control
         return new Vector2(size.X * 0.505f + 16f * u, size.Y * FloorLine - 143f * u);
     }
 
-    /// <summary>The middle of the water in the trough.</summary>
-    protected static Vector2 TroughWater(Vector2 size)
+    /// <summary>The middle of the water when the view is on the trough (<see cref="DrawQuenchRoom"/>).</summary>
+    protected static Vector2 QuenchWater(Vector2 size)
     {
         var u = UnitFor(size);
-        return new Vector2(size.X - 72f * u, size.Y * FloorLine - 86f * u);
+        return new Vector2(size.X * 0.40f + 4f * u, size.Y * FloorLine - 136f * u);
     }
 
     protected void StepScene(float dt, bool frozen)
@@ -74,12 +74,9 @@ internal abstract partial class ForgeSceneCanvas : Control
         }
     }
 
-    protected void DrawRoom(Vector2 size)
+    private void DrawWalls(Vector2 size)
     {
         EnsureTextures();
-        var u = UnitFor(size);
-        var floor = size.Y * FloorLine;
-
         if (_room is not null)
         {
             // Cover the canvas without stretching: crop the sides or the top and bottom evenly.
@@ -92,6 +89,24 @@ internal abstract partial class ForgeSceneCanvas : Control
         {
             DrawRect(new Rect2(Vector2.Zero, size), new Color(0.14f, 0.11f, 0.20f));
         }
+    }
+
+    /// <summary>The same room with the view moved along to the trough: the trough fills the middle
+    /// and the anvil is at the left edge, where the piece just came from.</summary>
+    protected void DrawQuenchRoom(Vector2 size)
+    {
+        DrawWalls(size);
+        var u = UnitFor(size);
+        var floor = size.Y * FloorLine;
+        DrawStation(_anvil, new Vector2(34f * u, floor), 1.9f * u);
+        DrawStation(_trough, new Vector2(size.X * 0.40f, floor + 10f * u), 2.5f * u);
+    }
+
+    protected void DrawRoom(Vector2 size)
+    {
+        DrawWalls(size);
+        var u = UnitFor(size);
+        var floor = size.Y * FloorLine;
 
         // Fire: the bellows breathe while they pump and the mouth of the furnace glows with them.
         var furnace = DrawStation(_furnace, new Vector2(150f * u, floor), 1.45f * u);
@@ -122,10 +137,9 @@ internal abstract partial class ForgeSceneCanvas : Control
     /// <summary>The heat gauge: red above, gold where the work is good, blue below, with an arrow at
     /// the billet's own heat and the three words beside it. No number: the words are what a player
     /// can act on (#1011 rule 4).</summary>
-    protected void DrawHeatGauge(Vector2 size)
+    protected void DrawHeatGauge(Vector2 size, float x)
     {
         var u = UnitFor(size);
-        var x = size.X * 0.505f + 88f * u;
         var top = size.Y * 0.245f;
         var bottom = size.Y * FloorLine - 6f * u;
         var w = 20f * u;

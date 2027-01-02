@@ -1270,7 +1270,7 @@ public sealed partial class ForgeMinigame : PanelContainer
 
             var u = UnitFor(Size);
             DrawRoom(Size);
-            DrawHeatGauge(Size);
+            DrawHeatGauge(Size, Size.X * 0.505f + 88f * u);
 
             // Only the work shakes. The room and the gauge hold still, so they can be read mid-blow.
             var shake = ShakeTable[(int)(Anim * 60f) % ShakeTable.Length] * _shake;
