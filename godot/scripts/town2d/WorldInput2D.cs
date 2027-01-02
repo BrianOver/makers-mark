@@ -101,8 +101,6 @@ public partial class WorldInput2D : Node2D
 
     public override void _PhysicsProcess(double delta)
     {
-        RefreshLabels();
-
         if (!Enabled)
         {
             // P2-SCREEN-05: this early return used to sit above SetTarget, so the instant a modal
@@ -117,10 +115,12 @@ public partial class WorldInput2D : Node2D
             // here (SetTarget's own no-op guard, the interact/cancel presses below) already lives
             // in this method, not scattered across property setters.
             SetTarget(null);
+            RefreshLabels();
             return;
         }
 
         SetTarget(FindNearestOverlapping());
+        RefreshLabels(); // after the target is settled, so a nametag never lags it by a frame
 
         if (Input.IsActionJustPressed("interact"))
         {
