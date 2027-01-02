@@ -637,7 +637,7 @@ public class CounterPanelTests
             var text = RenderedText(ui.Shop);
 
             AssertThat(text).Contains("Next step");
-            AssertThat(text).Contains("present an item from the shelf to Buyer1");
+            AssertThat(text).Contains("offer Buyer1 an item from the shelf"); // W1-3 words (#1011)
         }
         finally
         {

@@ -437,7 +437,7 @@ public partial class CounterPanel : SimPanel
         }
         else
         {
-            text = $"Next step: present an item from the shelf to {hero.Name} to open the negotiation " +
+            text = $"Next step: offer {hero.Name} an item from the shelf to open the negotiation " +
                    "(Suggest a fitting item first to raise their interest for a stronger opening offer).";
         }
 
@@ -560,7 +560,7 @@ public partial class CounterPanel : SimPanel
             consequence = "no reaction yet — try again";
         }
 
-        SetCounterFeedback(Confirm(action, $"Presented {ItemName(itemId)} — {consequence}"));
+        SetCounterFeedback(Confirm(action, $"Offered the {ItemName(itemId)} — {consequence}"));
     }
 
     /// <summary>The ONE seam both the Accept button and the desk's handshake click call (KTD-A) —
@@ -613,7 +613,7 @@ public partial class CounterPanel : SimPanel
         var row = AddRow(_body!);
         if (counter.Presented is { } presentedId && state.Items.TryGetValue(presentedId.Value, out var item))
         {
-            row.AddChild(StatChip("Presented", item.Name));
+            row.AddChild(StatChip("Offered", item.Name));
         }
         else
         {
