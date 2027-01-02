@@ -5068,7 +5068,7 @@ public partial class MainUi : Control
         {
             var tip = button.TooltipText ?? string.Empty;
             var dash = tip.IndexOf(" — ", StringComparison.Ordinal);
-            button.Text = button.Name == "OpenHeroCards"
+            button.Text = tip == RenownTrayTooltip
                 ? "Heroes" // the roster itself (its tooltip leads with "Renown")
                 : dash > 0 ? tip[..dash] : button.Name.ToString().Replace("Open", string.Empty);
             MakeMenuEntry(button);
