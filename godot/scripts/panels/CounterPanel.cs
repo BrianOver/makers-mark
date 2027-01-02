@@ -207,7 +207,11 @@ public partial class CounterPanel : SimPanel
         section.Toggle.Toggled += _ => UpdateMinimumSize();
 
         AddLabel(section.Body, "The counter is quiet — open it to serve this morning's customers.");
-        var open = AddButton(section.Body, "OpenCounter", "Open Counter", Verdict.Ok, () =>
+        // Real-click playtest, 2027-01-01: on day 1 customers are waiting, and the one verb that
+        // serves them was behind "More". The button now sits in the section's header row, beside
+        // the toggle: visible without unfolding, and no taller than the folded section was (the
+        // 2026-09-15 ruling's concern was height, not the button). The body keeps the explanation.
+        var open = AddButton(section.Header, "OpenCounter", "Open Counter", Verdict.Ok, () =>
         {
             var action = new OpenCounterAction();
             Adapter!.Queue(action);
@@ -217,6 +221,7 @@ public partial class CounterPanel : SimPanel
         // unclosed session is already live — which can't be true here (this branch only runs
         // when Counter is null or already Closed).
         GateButton(open, state.Phase == DayPhase.Morning, "The counter only opens in the Morning.");
+        section.Header.MoveChild(open, section.Toggle.GetIndex()); // before the More toggle
     }
 
     private void BuildOpenSession(GameState state, CounterState counter)
@@ -242,6 +247,9 @@ public partial class CounterPanel : SimPanel
             SetCounterFeedback(Confirm(action, "Closed the counter"));
         });
     }
+
+    /// <summary>How many shelved items the customer card offers to present directly.</summary>
+    private const int MaxCardPresents = 3;
 
     private void BuildActiveCustomerCard(GameState state, Hero? hero)
     {
@@ -287,6 +295,31 @@ public partial class CounterPanel : SimPanel
         // (CustomerVoice.WantLine) — never a second rule set, so Present can never contradict what
         // is spoken here.
         cardBody.AddChild(BuildSpeechBubble($"{hero.Name}: \"{CustomerVoice.WantLine(hero, state)}\""));
+
+        // Real-click playtest, 2027-01-01: the customer stated a want here, and the only Present
+        // buttons were on the shelf rows further down the drawer — twenty wheel notches away. The
+        // verb now sits right under the want, one button per shelved item (the first three; the
+        // shelf rows keep the full list). Same QueuePresent seam as the shelf rows and the desk.
+        var presentRow = new HFlowContainer { Name = "CardPresentRow" };
+        foreach (var entry in state.Player.Shelf.Take(MaxCardPresents))
+        {
+            if (!state.Items.TryGetValue(entry.Item.Value, out var shelved))
+            {
+                continue;
+            }
+
+            var id = entry.Item;
+            AddButton(presentRow, $"CardPresent_{id.Value}", $"Present {shelved.Name}", Verdict.Ok, () => QueuePresent(id));
+        }
+
+        if (presentRow.GetChildCount() > 0)
+        {
+            cardBody.AddChild(presentRow);
+        }
+        else
+        {
+            presentRow.QueueFree();
+        }
 
         // P2-PEOPLE-21: the frame that named this gap (runs/shots-2026-09-13/Counter.png) showed a
         // customer stating a want over an empty shelf with nowhere to send the player — "present an
