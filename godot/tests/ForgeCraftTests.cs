@@ -237,6 +237,38 @@ public class ForgeCraftTests
         }
     }
 
+    /// <summary>Seen in the running game, 2027-01-02: the anvil opened the Craft view scrolled to
+    /// its Recipes header, which put the needs row's Buy button above the visible list while the
+    /// next-step line said to press it.</summary>
+    [TestCase]
+    public async System.Threading.Tasks.Task FocusSection_Craft_KeepsTheNeedsRowAndItsBuyButtonInView()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            ui.OpenPanel("Forge");
+            ui.Forge.FocusSection("craft");
+            await SettleLayout(ui);
+            for (var i = 0; i < 40; i++)
+            {
+                await ui.ToSignal(ui.GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+
+            var scroll = (ScrollContainer)ui.Forge.FindChild("CraftScroll", recursive: true, owned: false)!;
+            var needs = (Control)ui.Forge.FindChild("NeedsSection", recursive: true, owned: false)!;
+            AssertThat(scroll.ScrollVertical)
+                .OverrideFailureMessage($"The Craft view is scrolled {scroll.ScrollVertical}px down after the anvil opened it.")
+                .IsEqual(0);
+            AssertThat(needs.GetGlobalRect().Position.Y >= scroll.GetGlobalRect().Position.Y)
+                .OverrideFailureMessage($"The needs row ({needs.GetGlobalRect()}) is above the visible list ({scroll.GetGlobalRect()}).")
+                .IsTrue();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     [TestCase]
     public void FocusSection_UnknownSection_IsANoOp_NeverThrows()
     {

@@ -512,7 +512,11 @@ public partial class ForgePanel : SimPanel
         }
 
         var scroll = isMaterialsView ? _materialsScroll : _craftScroll;
-        var landing = landOnViewTop
+        // Seen in the running game, 2027-01-02: walking to the anvil (or pressing the Craft tab) came
+        // through the public overload, landed on the Recipes header, and scrolled the needs row and
+        // its Buy button out of view while the next-step line said "Press Buy 1 beside copper". The
+        // craft view is short above its recipes (three one-line rows), so it always lands on its top.
+        var landing = landOnViewTop || section == "craft"
             ? (Control)(isMaterialsView ? _materialsViewRoot! : _craftViewRoot!)
             : target;
         DeferEnsureVisible(scroll, landing);
