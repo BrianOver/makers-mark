@@ -76,6 +76,16 @@ Debugging anything? `docs/debugging.md` — deterministic repro recipe, log map,
 
 12. **The seven laws are the game, and they are executable.** Influence never orders; no timers on decisions; every verb changes an outcome or reveals the player's stake; show only what the sim decided; sim purity and determinism (rules 4–5); no runtime LLMs in the sim; skipping stays legal and its cost is named in copy, never engineered. Each law has a tripwire test tagged `LAW:` — `ConstitutionTests` pins the set both ways, so deleting a tripwire or editing this list alone is a red build. Work that bends a law goes red, and the fix is never softening the test: the only door is a pinned exception citing the owner ruling (`§11.7.x` or `P<n>`) that grants it, and exception counts are pinned, so every grant is a red-then-reviewed diff in a compiled file. Erosion arrives as a hundred reasonable PRs, not one bad one — so every PR body carries one line, `Serves: P<n>` / `Serves: link<1-5>` / `Serves: substrate` / `Serves: overhead — booked` (§11.6 rule 3), and the week's merged list is auditable in one grep. The receipt can lie; the census cannot; a false receipt is a rule-8 lie living in git and is treated as one.
 
+## Prompts and blocked commands
+
+The owner wants fewer interruptions (2027-01-02). Every time a session asks the owner something, or a
+command is blocked, it writes down what was asked, why, and what to do instead, and reports that to the
+session that dispatched it. Avoidable ones are added here. A session cannot see a prompt the owner
+approved, so it never guesses at one.
+
+- **Never search the whole disk** (`find /`). Search one named folder, or ask the other session for the path.
+- **Keep a command that might be refused on its own.** One refused part refuses everything joined to it.
+
 ## Multi-agent rules
 
 - **Lane model:** one orchestrating session dispatches isolated workers, one unit each, from `tools/loop/` and the `mm-*` charters in `.claude/agents/`. That is the mechanism actually in force; the July VISUALS / AI-NPC / ENGINE-DEPLOY lane model and its CONTRACT-REQUEST format are gone, along with the doc that described them. Cross-lane gates + seam broadcasts: `.claude/tasks/BOARD.md` (read at session start and after any rebase failure).
