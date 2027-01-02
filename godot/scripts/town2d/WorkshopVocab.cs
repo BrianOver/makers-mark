@@ -21,10 +21,13 @@ namespace GodotClient.Town2d;
 /// SELECTED profession's stations still appear regardless of primary/secondary (see
 /// <see cref="InteriorLayout2D.WorkshopRoomFor"/>).</para>
 ///
-/// <para><b>Tile zones are disjoint by ROW, not by careful per-profession geometry.</b> Every
-/// profession's stations sit on Y rows no other profession ever uses (blacksmith: 5/7/10; alchemy:
-/// 2/3; tanning: 9; engineering: 11) — any two professions unioned can never collide regardless of
-/// their X placement, which is the property <c>WorkshopVocabTests</c> pins.</para>
+/// <para><b>Every profession's stations stand on the back row of the floor (row 8)</b>, the row
+/// the painted room draws where the wall meets the floor, left to right roughly in the order they
+/// are used. They used to sit on rows of their own (alchemy on 2 and 3, which the room draws as the
+/// back wall), so a single non-blacksmith workshop had its furniture floating on the wall. Two
+/// selected professions would now share the row, so <see cref="InteriorLayout2D.WorkshopRoomFor"/>
+/// moves the SECOND profession's stations to the front row; <c>WorkshopVocabTests</c> pins that no
+/// pair ever shares a tile.</para>
 /// </summary>
 public static class WorkshopVocab
 {
@@ -129,7 +132,6 @@ public static class WorkshopVocab
                     Verb: "Sell Goods", Copy: "You look over the finished-goods rack, ready to sell."),
             }),
 
-        // Row y=2/3 — clear of blacksmith's y=5/7/10, tanning's y=9, and engineering's y=11.
         [AlchemyProfession.Id] = new Vocab(
             "Apothecary", "cauldron", "town2d-sign-alchemy", MaterialsStationId: "reagent-shelf", CraftStationId: "cauldron",
             new[]
@@ -138,47 +140,45 @@ public static class WorkshopVocab
                 // named ("Forge","craft"). Own Verb/Copy differentiates the click; Verbs are also
                 // kept globally distinct from every other profession's own set, since up to two
                 // professions can be selected at once and their stations union into one room.
-                new InteriorLayout2D.StationSpec("cauldron", "Cauldron", "town2d-station-alch-cauldron", new Vector2I(6, 2), "Forge", Focus: "craft",
+                new InteriorLayout2D.StationSpec("cauldron", "Cauldron", "town2d-station-alch-cauldron", new Vector2I(8, 8), "Forge", Focus: "craft",
                     Verb: "Brew", Copy: "You lean over the cauldron, ready to brew."),
-                new InteriorLayout2D.StationSpec("still", "Still", "town2d-station-alch-still", new Vector2I(12, 2), "Forge", Focus: "craft",
+                new InteriorLayout2D.StationSpec("still", "Still", "town2d-station-alch-still", new Vector2I(12, 8), "Forge", Focus: "craft",
                     Verb: "Distill", Copy: "You tend the still, coaxing out the essence."),
-                new InteriorLayout2D.StationSpec("reagent-shelf", "Reagent Shelf", "town2d-station-alch-shelf", new Vector2I(18, 2), "Forge", Focus: "materials",
+                new InteriorLayout2D.StationSpec("reagent-shelf", "Reagent Shelf", "town2d-station-alch-shelf", new Vector2I(4, 8), "Forge", Focus: "materials",
                     Verb: "Browse Reagents", Copy: "You browse the reagent shelf."),
-                new InteriorLayout2D.StationSpec("potion-rack", "Potion Rack", "town2d-station-alch-rack", new Vector2I(9, 3), "Shop",
+                new InteriorLayout2D.StationSpec("potion-rack", "Potion Rack", "town2d-station-alch-rack", new Vector2I(16, 8), "Shop",
                     Verb: "Sell Potions", Copy: "You look over the potion rack, ready to sell."),
-                new InteriorLayout2D.StationSpec("herb-bundles", "Herb Bundles", "town2d-station-alch-herbs", new Vector2I(15, 3), Action: null,
+                new InteriorLayout2D.StationSpec("herb-bundles", "Herb Bundles", "town2d-station-alch-herbs", new Vector2I(20, 8), Action: null,
                     HoverLine: "Drying herb bundles — the still does the real work",
                     FlavorLine: "Dried herbs, ready for the still. Nothing to craft directly from the bundle."),
             }),
 
-        // Row y=11 — clear of every other profession's rows.
         [EngineeringProfession.Id] = new Vocab(
             "Workbench Hall", "workbench", "town2d-sign-engineering", MaterialsStationId: "gear-rack", CraftStationId: "bench",
             new[]
             {
-                new InteriorLayout2D.StationSpec("bench", "Workbench", "town2d-station-eng-bench", new Vector2I(5, 11), "Forge", Focus: "craft",
+                new InteriorLayout2D.StationSpec("bench", "Workbench", "town2d-station-eng-bench", new Vector2I(9, 8), "Forge", Focus: "craft",
                     Verb: "Tinker", Copy: "You settle at the workbench, tools in hand."),
-                new InteriorLayout2D.StationSpec("gear-rack", "Gear Rack", "town2d-station-eng-gears", new Vector2I(10, 11), "Forge", Focus: "materials",
+                new InteriorLayout2D.StationSpec("gear-rack", "Gear Rack", "town2d-station-eng-gears", new Vector2I(4, 8), "Forge", Focus: "materials",
                     Verb: "Browse Gears", Copy: "You browse the gear rack."),
-                new InteriorLayout2D.StationSpec("parts-crate", "Parts Crate", "town2d-station-eng-crate", new Vector2I(15, 11), "Shop",
+                new InteriorLayout2D.StationSpec("parts-crate", "Parts Crate", "town2d-station-eng-crate", new Vector2I(19, 8), "Shop",
                     Verb: "Sell Parts", Copy: "You dig through the parts crate, ready to sell."),
-                new InteriorLayout2D.StationSpec("flywheel", "Flywheel", "town2d-station-eng-flywheel", new Vector2I(20, 11), Action: null,
+                new InteriorLayout2D.StationSpec("flywheel", "Flywheel", "town2d-station-eng-flywheel", new Vector2I(14, 8), Action: null,
                     HoverLine: "An idle flywheel — a curiosity, nothing to work here",
                     FlavorLine: "The flywheel spins down slowly. Nothing to craft from it directly."),
             }),
 
-        // Row y=9 — clear of every other profession's rows.
         [TanningProfession.Id] = new Vocab(
             "Tannery", "scrape frame", "town2d-sign-tanning", MaterialsStationId: "hide-rack", CraftStationId: "scrape-frame",
             new[]
             {
-                new InteriorLayout2D.StationSpec("scrape-frame", "Scrape Frame", "town2d-station-tan-frame", new Vector2I(5, 9), "Forge", Focus: "craft",
+                new InteriorLayout2D.StationSpec("scrape-frame", "Scrape Frame", "town2d-station-tan-frame", new Vector2I(9, 8), "Forge", Focus: "craft",
                     Verb: "Scrape", Copy: "You bend over the scrape frame, hide in hand."),
-                new InteriorLayout2D.StationSpec("hide-rack", "Hide Rack", "town2d-station-tan-hides", new Vector2I(10, 9), "Forge", Focus: "materials",
+                new InteriorLayout2D.StationSpec("hide-rack", "Hide Rack", "town2d-station-tan-hides", new Vector2I(4, 8), "Forge", Focus: "materials",
                     Verb: "Browse Hides", Copy: "You browse the hide rack."),
-                new InteriorLayout2D.StationSpec("goods-rack", "Goods Rack", "town2d-station-tan-rack", new Vector2I(15, 9), "Shop",
+                new InteriorLayout2D.StationSpec("goods-rack", "Goods Rack", "town2d-station-tan-rack", new Vector2I(19, 8), "Shop",
                     Verb: "Sell Leatherwork", Copy: "You look over the tannery's goods rack, ready to sell."),
-                new InteriorLayout2D.StationSpec("vats", "Tanning Vats", "town2d-station-tan-vats", new Vector2I(20, 9), Action: null,
+                new InteriorLayout2D.StationSpec("vats", "Tanning Vats", "town2d-station-tan-vats", new Vector2I(14, 8), Action: null,
                     HoverLine: "Tanning vats — the scrape frame does the real work",
                     FlavorLine: "The vats reek of tannin. Nothing to craft directly from a vat."),
             }),
