@@ -1326,7 +1326,10 @@ public partial class MainUi : Control
         Mentor.HeldBack = MinigameOnScreen;
         Mentor.PositionDock(
             Overlay.PulsingTargetRect(), Mathf.Max(Docket.ReservedFootprintHeight, NextStepReservedBottom()), Drawer.IsOpen,
-            null, inRoom: Town is { InteriorActive: true });
+            // In a room the line is under the header, in the card's own columns once a drawer narrows
+            // the world: the card stops below it rather than reserving room above the bottom edge.
+            Town is { InteriorActive: true } && Objective.IsVisibleInTree() ? Objective.GetGlobalRect() : null,
+            inRoom: Town is { InteriorActive: true });
 
 
         // U23 (R5): quick-travel hotkeys — inert until the tutorial chain completes.
@@ -6325,7 +6328,8 @@ public partial class MainUi : Control
                 centerX = left + (besideRoom / 2f);
                 Objective.SetLineWidth(width);
                 height = Objective.GetCombinedMinimumSize().Y;
-                top = viewport.Y - ObjectiveDockMargin - height;
+                // Beside the card, but in a room still under the header: the bottom is the doorway.
+                top = insideARoom ? worldTop : viewport.Y - ObjectiveDockMargin - height;
                 _lineStandsClearOfMentor = true;
             }
         }
