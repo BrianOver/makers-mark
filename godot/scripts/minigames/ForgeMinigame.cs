@@ -280,50 +280,60 @@ public sealed partial class ForgeMinigame : PanelContainer
     /// billet is yielding, keep going", which is the one action that could not work), and only the
     /// arithmetic half was reachable from a test before this.
     /// </summary>
-    public string ReadoutText
+    public string ReadoutText => $"Shaped {ShapedPercent}% — {StatusText}";
+
+    /// <summary>W1-2 (#1011, Brian's note 10): how far the billet is shaped, 0-100. Shape is the
+    /// finish line (a cold blow moves it a fraction of a hot one), so this is the one number the
+    /// forge shows, drawn as the shape bar. The strike count and the 0-1000 heat number are gone
+    /// from the screen: neither was something the player could act on (#1011 rule 4).</summary>
+    public int ShapedPercent => Math.Clamp(ShapeXPermille * 100 / Math.Max(1, ShapingFinishPermille), 0, 100);
+
+    /// <summary>W1-2: the heat as a word the player can act on. "Cold" wants the bellows,
+    /// "White-hot" wants the hammer now; everything between is simply hot enough to work.</summary>
+    public string HeatWord =>
+        HeatYPermille <= ColdBilletHeatPermille ? "Cold"
+        : HeatYPermille >= 1000 ? "White-hot"
+        : "Hot";
+
+    /// <summary>The line under the shape bar: the heat word, then what to do about it. One short
+    /// sentence, never a number. tools/agent-playtest/pilot.ps1 reads "Shaped N%", the heat word
+    /// and ", pumping".</summary>
+    public string StatusText
     {
         get
         {
             if (WasCancelled) return "Cancelled.";
             if (Completed) return "Shaped! Quenching next...";
 
-            var state = IsPumping ? "pumping" : "idle";
-            // The finish line is SHAPE, not the strike count: a cold blow moves the shape a fraction of
-            // a hot one, so a player can be at "Strike 24/21" with the billet a third shaped. Read
-            // alone, that count says "past the target and nothing happened" — the owner's own words
-            // were "how is it possible we cannot complete". Lead with the number that actually ends
-            // the act. The rest of the line keeps its shape: tools/agent-playtest/pilot.ps1 parses
-            // "Strike X/Y ... Heat Z ... pumping|idle" from it.
-            var shapedPercent = Math.Clamp(ShapeXPermille * 100 / Math.Max(1, ShapingFinishPermille), 0, 100);
-            var head = $"Shaped {shapedPercent}% — Strike {StrikesLanded}/{RequiredStrikes} — Heat {HeatYPermille} — {state}";
-
             // Cold beats overrun: a player at zero heat needs the bellows, and telling them the
             // billet is "yielding" while it is stone cold is worse than saying nothing.
             if (HeatYPermille <= ColdBilletHeatPermille)
             {
-                return head + " — the billet has gone cold; work the bellows before you strike";
+                return IsPumping
+                    ? "Cold, pumping — wait for the heat."
+                    : "Cold — work the bellows before you strike.";
             }
 
             // The 2026-08-14 defect, half fixed: at full heat the bellows are doing no work (see
-            // Advance's own clamp note) — the readout must say so, never send the player back to
-            // the one key that can no longer help. This beats AssistEngaged below: an overrun
-            // player who is ALSO pumped to full heat needs "swing", not "keep going".
+            // Advance's own clamp note), so never send the player back to them. This beats
+            // AssistEngaged below: an overrun player pumped to full heat needs "swing".
             if (HeatYPermille >= 1000)
             {
-                return head + " — the billet is white-hot; swing now, the bellows have nothing left to give";
+                return IsPumping
+                    ? "White-hot, pumping — swing now."
+                    : "White-hot — swing now.";
             }
 
-            // Below full heat, pumping is still real work in progress — say so, not "keep going"
-            // (which names the hammer, the one thing pumping disables).
+            // Below full heat, pumping is still real work in progress; "keep going" would name the
+            // hammer, the one thing pumping disables.
             if (IsPumping)
             {
-                return head + " — heat's climbing; strike the moment it catches";
+                return "Hot, pumping — strike when it catches.";
             }
 
-            // Past the strike budget the count reads "23/21", which on its own looks like a failure
-            // state. Name what is actually happening: the assist pays more per blow so the act
-            // closes out. See AssistPerOverrunStrike.
-            return AssistEngaged ? head + " — the billet is yielding, keep going" : head;
+            // Past the old strike budget the assist pays more per blow so the act closes out.
+            // See AssistPerOverrunStrike.
+            return AssistEngaged ? "Hot — it's yielding, keep going." : "Hot — strike on the beat.";
         }
     }
 
@@ -413,6 +423,7 @@ public sealed partial class ForgeMinigame : PanelContainer
     private Label _titleLabel = null!;
     private AnvilMapCanvas _canvas = null!;
     private Label _readoutLabel = null!;
+    private ProgressBar _shapeBar = null!;
     private Button _hammerButton = null!;
     private Button _bellowsButton = null!;
     private Button _cancelButton = null!;
@@ -1046,8 +1057,47 @@ public sealed partial class ForgeMinigame : PanelContainer
         _canvas.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddChild(_canvas);
 
-        _readoutLabel = new Label { Name = "ForgeMinigameReadout" };
-        body.AddChild(_readoutLabel);
+        // W1-2 (#1011, notes 9 and 10): the shape bar plus one short status line. The old readout
+        // was one long sentence whose length changed the moment the bellows started, and a Label's
+        // minimum width is its text width, so every change widened the body and reflowed the whole
+        // canvas (the backdrop visibly jumped sideways on a Shift press). The status label now
+        // clips and the row has a fixed height, so nothing the text does can move the canvas.
+        var readoutRow = new HBoxContainer { Name = "ForgeReadoutRow", CustomMinimumSize = new Vector2(0, 28) };
+        body.AddChild(readoutRow);
+        readoutRow.AddChild(new Label { Name = "ForgeShapeLabel", Text = "Shaped", VerticalAlignment = VerticalAlignment.Center });
+        _shapeBar = new ProgressBar
+        {
+            Name = "ForgeShapeBar",
+            MinValue = 0,
+            MaxValue = 100,
+            Step = 1,
+            ShowPercentage = true,
+            CustomMinimumSize = new Vector2(150, 22),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        // A visible track and a warm fill: the default theme draws an empty bar as nothing at all,
+        // which at 0% read as a stray "0%" floating in the row.
+        _shapeBar.AddThemeStyleboxOverride("background", new StyleBoxFlat
+        {
+            BgColor = new Color(0.10f, 0.08f, 0.12f),
+            BorderColor = new Color(0.55f, 0.45f, 0.35f),
+            BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1, BorderWidthBottom = 1,
+            CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3,
+        });
+        _shapeBar.AddThemeStyleboxOverride("fill", new StyleBoxFlat
+        {
+            BgColor = new Color(0.93f, 0.55f, 0.20f),
+            CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3,
+        });
+        readoutRow.AddChild(_shapeBar);
+        _readoutLabel = new Label
+        {
+            Name = "ForgeMinigameReadout",
+            ClipText = true,
+            VerticalAlignment = VerticalAlignment.Center,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        readoutRow.AddChild(_readoutLabel);
 
         var buttonRow = new HBoxContainer { Name = "ForgeMinigameButtons" };
         body.AddChild(buttonRow);
@@ -1125,7 +1175,8 @@ public sealed partial class ForgeMinigame : PanelContainer
 
         _titleLabel.Text = $"Shape it: {_recipe?.Name ?? RecipeId}";
 
-        _readoutLabel.Text = ReadoutText;
+        _shapeBar.Value = ShapedPercent;
+        _readoutLabel.Text = StatusText;
 
         _hammerButton.Disabled = Completed || WasCancelled;
         _bellowsButton.Disabled = Completed || WasCancelled;
