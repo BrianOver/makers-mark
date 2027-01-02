@@ -1272,8 +1272,12 @@ public sealed partial class TutorialFlow : PanelContainer
     /// than looked up here so this class keeps knowing nothing about the UI tree; it is used only to
     /// stop the copy telling the player to walk somewhere they are already standing.
     /// </param>
-    public string? TopSlotText(GameState state, string? openPanelId = null) =>
-        Active ? StepText(ByStep[Step], state, openPanelId) : null;
+    /// <param name="workshopDrawerOpen">W1-6 (#1011, Brian's note 5): true while the workshop's own
+    /// drawer is actually open (not merely standing in its room). The first two steps then name the
+    /// button in front of the player instead of repeating the advisor's reason, so the line changes
+    /// the moment the drawer it points at opens.</param>
+    public string? TopSlotText(GameState state, string? openPanelId = null, bool workshopDrawerOpen = false) =>
+        Active ? StepText(ByStep[Step], state, openPanelId, workshopDrawerOpen) : null;
 
     /// <summary>The copy ANY step would show against <paramref name="state"/> — the inspection
     /// surface the followability suite reads, so every one of the ten lines can be audited without
@@ -1282,6 +1286,40 @@ public sealed partial class TutorialFlow : PanelContainer
     /// cref="TopSlotText"/> renders when <paramref name="step"/> is the current one.</summary>
     public string CopyFor(TutorialStep step, GameState state, string? openPanelId = null) =>
         StepText(ByStep[step], state, openPanelId);
+
+    /// <summary>W1-6 (#1011, Brian's note 5: "The intro text stays even after opening the forge"):
+    /// once the workshop drawer is open, the first two steps name the exact button the player now
+    /// sees. Null when the advisor has no concrete action for this step, which keeps the old line.
+    /// The button words match <c>ForgePanel</c>'s own labels ("Buy 1", "Work the forge", ...).</summary>
+    private string? DrawerButtonLine(TutorialStep step, IReadOnlyList<Suggestion> suggestions)
+    {
+        var action = suggestions.Count > 0 ? suggestions[0].Action : null;
+        switch (step, action)
+        {
+            case (TutorialStep.BuyMaterial or TutorialStep.Craft, BuyMaterialAction buy):
+                return buy.Quantity > 1
+                    ? $"Press **Buy 1** beside {buy.MaterialKey}, {buy.Quantity} times."
+                    : $"Press **Buy 1** beside {buy.MaterialKey}.";
+            case (TutorialStep.BuyMaterial or TutorialStep.Craft, CraftAction craft):
+                var name = GameSim.Professions.ProfessionRegistry.AllRecipes.TryGetValue(craft.RecipeId, out var recipe)
+                    ? recipe.Name
+                    : craft.RecipeId;
+                return $"Press **{HandCraftButtonLabel}** on {name}.";
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The hand-craft button's label for the live primary profession, keyed off its craft
+    /// station (see <see cref="SetWorkshopVocab"/>); mirrors <c>ForgePanel</c>'s own button text.</summary>
+    private string HandCraftButtonLabel => _craftStationId switch
+    {
+        "cauldron" => "Brew (puzzle)",
+        "bench" => "Assemble (bench)",
+        "scrape-frame" => "Scrape the hide",
+        "anvil" => "Work the forge",
+        _ => "Craft",
+    };
 
     /// <summary>Playtest F6 named the original gap: the first-day chain used to name only the
     /// ACTION ("Buy 2 copper") and never WHERE to go, which the F6-era card fixed with prose
@@ -1296,7 +1334,7 @@ public sealed partial class TutorialFlow : PanelContainer
     /// cref="TutorialStepDef.CanonicalAction"/>, not a restatement of its rules) reads false, this
     /// swaps in the deferred/"comes back" variant (<see cref="WaitText"/>) instead of the raw
     /// actionable copy.</summary>
-    private string StepText(TutorialStepDef def, GameState state, string? openPanelId)
+    private string StepText(TutorialStepDef def, GameState state, string? openPanelId, bool workshopDrawerOpen = false)
     {
         if (!StepActionAvailable(state, def))
         {
@@ -1304,6 +1342,11 @@ public sealed partial class TutorialFlow : PanelContainer
         }
 
         var suggestions = ObjectiveAdvisor.Suggest(state);
+        if (workshopDrawerOpen && DrawerButtonLine(def.Step, suggestions) is { } pressLine)
+        {
+            return $"{StepPrefix(def)}: {pressLine}";
+        }
+
         var instruction = def.Step switch
         {
             TutorialStep.BuyMaterial or TutorialStep.Craft =>

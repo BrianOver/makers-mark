@@ -549,6 +549,10 @@ public partial class MentorBanner : PanelContainer
         QueueChanged?.Invoke(); // U14: nothing left at all — the next persisted snapshot must be empty
     }
 
+    /// <summary>The line on screen right now, as shown (markup already stripped). Empty when the
+    /// banner has never shown anything.</summary>
+    public string CurrentLine => _label.Text;
+
     /// <summary>How many consumed-but-not-yet-shown lessons are waiting behind the current one.
     /// Test/inspection surface, the same idiom as <c>ForgePanel.LastFocusedSection</c>.</summary>
     public int PendingLessonCount => _pending.Count;
