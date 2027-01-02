@@ -31,6 +31,10 @@ public partial class CounterPanel : SimPanel
     private VBoxContainer? _body;
     private (int Day, DayPhase Phase, int Actions) _feedbackAt;
 
+    /// <summary>When the bell was pressed on a standing offer. The question is on the card only while
+    /// nothing has happened since, so an answered or changed offer never leaves it behind.</summary>
+    private (int Day, DayPhase Phase, int Actions)? _leaveAskedAt;
+
     /// <summary>P2-PEOPLE-21 ("Forge it — Torvald waits"): the counter's own discoverable route off
     /// an empty-shelf dead end — <see cref="ShelfCanServe"/> gates the button that raises this both
     /// directions, live, per hero. Bare event, the SAME shape <see cref="CampPanel.OpenForgeRequested"/>
@@ -45,6 +49,9 @@ public partial class CounterPanel : SimPanel
     /// the forge and names nothing to craft or charge, and the customer still decides at the present
     /// exactly as before.</summary>
     public event Action? OpenForgeRequested;
+
+    /// <summary>The player chose to leave the customer and ring the bell anyway.</summary>
+    public event Action? LeaveConfirmed;
 
     /// <summary>U25 (§11.14.14, KTD2): the counter's own fleece dormant act needs a way to speak —
     /// set by <see cref="ShopPanel"/> right alongside its own <see cref="ShopPanel.Bind"/>-time
@@ -82,9 +89,6 @@ public partial class CounterPanel : SimPanel
         // card it describes; see BuildCounterHeaderLine's own doc for the projection it mirrors.
         if (state.Counter is not { Closed: false } counter)
         {
-            // Only while closed: once someone is being served, the card names them, and this line
-            // went on naming the morning's first customer.
-            BuildCounterHeaderLine(state);
             BuildClosedState(state);
         }
         else
@@ -95,6 +99,7 @@ public partial class CounterPanel : SimPanel
         // Rendered in EITHER branch (not only the open-session body): the customer who just
         // closed the session by walking (the last hero in queue) must still be legible here, not
         // only a customer who walked mid-session while others remain (R8 prose half).
+        BuildSoldToday(state);
         BuildWalkedToday(state);
 
         // This panel is NESTED (ShopPanel puts it above the shelf sections), and SimPanel is a plain
@@ -106,48 +111,81 @@ public partial class CounterPanel : SimPanel
     }
 
     /// <summary>
-    /// U1 (§11.11, "tomorrow's asks, in front of tonight's shelf"): a persistent, read-only line
-    /// naming who the counter will seat FIRST and what they will ask for — the SAME <see
-    /// cref="CounterForecast.Queue"/> projection <c>CounterHandlers.ApplyOpen</c> builds the
-    /// instant the counter opens, so this can never name a different hero than the one who
-    /// actually sits down (U1 test 7). Morning-only, mirroring <c>ActionLegality</c>'s own
-    /// <c>OpenCounterAction</c> gate (sim/GameSim/Advisor/ActionLegality.cs:67 —
-    /// <c>phase == DayPhase.Morning</c>) rather than asserting an independent rule: outside
-    /// Morning the counter cannot open at all, so naming a "first customer" would be a fact about
-    /// a phase the player cannot currently act on. Read-only — no verb here; the verb is the
-    /// counter button (OpenCounter/Present/Suggest) already on this same card.
-    ///
-    /// <para>P2-SCREEN-27: originally <c>ShopPanel.BuildCounterHeaderSection</c>, rendering
-    /// straight into <c>ShopPanel</c>'s own content column ahead of the shelf sections — a line
-    /// ABOUT the counter, sitting flush to the drawer edge OUTSIDE the "COUNTER SERVICE" card it
-    /// describes, between it and the shelf card below. Moved here so it draws inside that same
-    /// card, right under its own header, same text and same Morning/queue-empty gate as before —
-    /// only where it draws changed.</para>
+    /// Nobody is being served. In the morning: who is first in line and what they want, by the SAME
+    /// <see cref="CounterForecast.Queue"/> projection <c>CounterHandlers.ApplyOpen</c> seats, so it can
+    /// never name a different hero, beside the one button that serves them. Any other time: why the
+    /// counter is empty and when that changes. One row, because the shelf below it has to fit too.
     /// </summary>
-    private void BuildCounterHeaderLine(GameState state)
+    private void BuildClosedState(GameState state)
     {
         if (state.Phase != DayPhase.Morning)
         {
+            var closed = AddLabel(_body!, "The counter is closed. Next customers: morning.");
+            closed.Name = "CounterClosedReason";
+            closed.AddThemeColorOverride("font_color", GameTheme.TextDim);
             return;
         }
 
-        var queue = CounterForecast.Queue(state);
-        if (queue.IsEmpty)
+        var row = AddRow(_body!);
+        if (FirstInLine(state) is { } first)
         {
-            return;
+            var want = first.Ask.WantSlot is { } slot ? $"wants {CounterHeaderSlotArticle(slot)}" : "is just browsing";
+            var header = AddLabel(row, $"First at the counter: {first.Hero.Name} — {want}, {first.Ask.Gold}g on hand.");
+            header.Name = "CounterHeader";
+            header.AddThemeColorOverride("font_color", GameTheme.HeaderColor);
         }
-
-        var first = queue[0];
-        if (!state.Heroes.TryGetValue(first.Hero.Value, out var hero))
+        else
         {
-            return;
+            AddLabel(row, "Nobody is waiting this morning.");
         }
 
-        var wantText = first.WantSlot is { } slot ? $"wants {CounterHeaderSlotArticle(slot)}" : "is just browsing";
-        var header = AddLabel(_body!, $"First at the counter: {hero.Name} — {wantText}, {first.Gold}g on hand.");
-        header.Name = "CounterHeader";
-        header.AddThemeColorOverride("font_color", GameTheme.HeaderColor);
+        // CounterHandlers.ApplyOpen takes this on any Morning with no live session, which is this branch.
+        var open = AddButton(row, "OpenCounter", "Serve a customer", Verdict.Ok, OpenCounter);
+        open.SizeFlagsVertical = SizeFlags.ShrinkCenter;
     }
+
+    private static (Hero Hero, CounterAsk Ask)? FirstInLine(GameState state)
+    {
+        var queue = CounterForecast.Queue(state);
+        return !queue.IsEmpty && state.Heroes.TryGetValue(queue[0].Hero.Value, out var hero) ? (hero, queue[0]) : null;
+    }
+
+    private void OpenCounter()
+    {
+        var action = new OpenCounterAction();
+        Adapter!.Queue(action);
+        SetCounterFeedback(Confirm(action, "Opened the counter"));
+    }
+
+    /// <summary>Stepping up to the counter in the shop serves the first in line, with no second press.
+    /// Only when it can lead to a sale and has not already happened today: an open counter holds the
+    /// day, so an empty shelf or a counter the player closed is left alone and the row says what is
+    /// there instead.</summary>
+    public void ServeIfWaiting()
+    {
+        if (Adapter?.CurrentState is { Phase: DayPhase.Morning, Counter: null } state
+            && !state.Player.Shelf.IsEmpty && FirstInLine(state) is not null)
+        {
+            OpenCounter();
+        }
+    }
+
+    /// <summary>Before the bell ends the morning on a customer whose offer stands, the card asks. True
+    /// when it did, so the caller holds the bell. With no offer standing there is nothing to lose.</summary>
+    public bool AskBeforeLeaving()
+    {
+        if (Adapter?.CurrentState.Counter is not { Closed: false, Active: not null } counter || !OfferStands(counter))
+        {
+            return false;
+        }
+
+        _leaveAskedAt = Moment;
+        Refresh();
+        return true;
+    }
+
+    private static bool OfferStands(CounterState counter) =>
+        counter.Round > 0 && counter.StandingOfferGold is not null && counter.Presented is not null;
 
     /// <summary>Cosmetic slot phrasing for <see cref="BuildCounterHeaderLine"/> — mirrors
     /// <c>CustomerVoice.SlotArticle</c>'s wording (godot/scripts/ui/CustomerVoice.cs) without a
@@ -162,58 +200,6 @@ public partial class CounterPanel : SimPanel
         ItemSlot.Trinket => "a trinket",
         _ => "some gear",
     };
-
-    /// <summary>
-    /// Owner ruling 2026-09-15 ("cut both — the banner AND the counter's closed-state body"):
-    /// this used to render the "counter is quiet" label and the Open Counter button straight into
-    /// <see cref="_body"/>, ~130px measured, sitting above <c>ShopPanel</c>'s Shelf/Unshelved
-    /// sections — which by themselves already consume the Shop's whole 425px fold (measured,
-    /// correcting the design doc's own "425 exactly" arithmetic, which had left no room for this
-    /// body at ANY size). Folded the same way <c>ForgePanel</c> folds "What This Needs": collapsed
-    /// by default, one press of "More" away.
-    ///
-    /// <para>Unlike that precedent the verb does NOT live in the disclosure header. A closed
-    /// counter has no customer waiting and nothing at stake while it stays shut — folding it costs
-    /// no player a decision they can no longer see the shape of (laws 3/7 are about a VERB's own
-    /// cost, not a resting surface) — so the whole body, button included, is one deliberate click
-    /// away rather than free-standing. Decision 2 ("price for the sale or the relationship") stays
-    /// reachable, it is just no longer parked open in the Shop.</para>
-    /// </summary>
-    private void BuildClosedState(GameState state)
-    {
-        var section = UiKit.Disclosure("Counter Closed");
-        _body!.AddChild(section.Root);
-        section.Summary.Text = state.Phase == DayPhase.Morning
-            ? "open it to serve today's customers"
-            : "opens in the Morning";
-        // SimPanel._GetMinimumSize's own documented hazard, retriggered: CounterPanel is a plain
-        // Control nested as a SIBLING of ShopPanel's Shelf/Unshelved sections inside a
-        // VBoxContainer, and a plain Control is never told when a child's minimum size changes.
-        // The toggle flips section.Body.Visible internally (UiKit.Disclosure's own handler, wired
-        // before this one), which changes CounterPanel's OWN combined minimum height — without
-        // this nudge the enclosing VBox keeps reserving the COLLAPSED height, so "Open Counter"
-        // renders past CounterPanel's old boundary and the shelf sections below swallow its
-        // clicks. The exact historical bug this override exists for (see SimPanel.cs), retriggered
-        // by a toggle instead of a Refresh.
-        section.Toggle.Toggled += _ => UpdateMinimumSize();
-
-        AddLabel(section.Body, "The counter is quiet — open it to serve this morning's customers.");
-        // Real-click playtest, 2027-01-01: on day 1 customers are waiting, and the one verb that
-        // serves them was behind "More". The button now sits in the section's header row, beside
-        // the toggle: visible without unfolding, and no taller than the folded section was (the
-        // 2026-09-15 ruling's concern was height, not the button). The body keeps the explanation.
-        var open = AddButton(section.Header, "OpenCounter", "Serve a customer", Verdict.Ok, () =>
-        {
-            var action = new OpenCounterAction();
-            Adapter!.Queue(action);
-            SetCounterFeedback(Confirm(action, "Opened the counter"));
-        });
-        // Mirrors CounterHandlers.ApplyOpen: Morning-only CanHandle, and rejects only while an
-        // unclosed session is already live — which can't be true here (this branch only runs
-        // when Counter is null or already Closed).
-        GateButton(open, state.Phase == DayPhase.Morning, "The counter only opens in the Morning.");
-        section.Header.MoveChild(open, section.Toggle.GetIndex()); // before the More toggle
-    }
 
     private void BuildOpenSession(GameState state, CounterState counter)
     {
@@ -231,8 +217,14 @@ public partial class CounterPanel : SimPanel
         }
         else
         {
-            var offerStands = counter.Round > 0 && counter.StandingOfferGold is not null && counter.Presented is not null;
+            var offerStands = OfferStands(counter);
             BuildCustomer(body, state, counter, hero, offerStands);
+            if (offerStands && _leaveAskedAt == Moment)
+            {
+                BuildLeaveQuestion(body, counter, hero);
+                return;
+            }
+
             if (offerStands)
             {
                 BuildAnswer(body, state, counter, hero);
@@ -342,6 +334,32 @@ public partial class CounterPanel : SimPanel
         AddAnswer(answers, "Counter", "Name a price", "ends it; too high and they remember", legal, () => QueueCounter(price.Value));
     }
 
+    /// <summary>The bell's question, in place of the three answers until it is settled. The cost it names
+    /// is the sim's: closing drops the offer, and a hero who has not bought then shops the shelf at its
+    /// tags (<c>HeroShoppingSystem</c>).</summary>
+    private void BuildLeaveQuestion(Control body, CounterState counter, Hero hero)
+    {
+        var question = AddLabel(body, $"Leave {hero.Name} waiting?");
+        question.Name = "LeaveQuestion";
+        question.AddThemeFontSizeOverride("font_size", GameTheme.HudValueFontSize);
+        AddLabel(
+            body,
+            $"Their {counter.StandingOfferGold}g offer for the {ItemName(counter.Presented!.Value)} ends. "
+            + "They can still buy off your shelf, at its price.");
+
+        var row = AddRow(body);
+        var stay = AddButton(row, "StayWithCustomer", $"Stay with {hero.Name}", Verdict.Ok, () =>
+        {
+            _leaveAskedAt = null;
+            Refresh();
+        });
+        stay.CustomMinimumSize = new Vector2(0, AnswerButtonHeight);
+        stay.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        StylePrimary(stay);
+        var leave = AddButton(row, "LeaveCustomer", "Leave and send them off", Verdict.Ok, () => LeaveConfirmed?.Invoke());
+        leave.CustomMinimumSize = new Vector2(0, AnswerButtonHeight);
+    }
+
     private const float PriceLabelWidth = 112f;
 
     private static string OfferAgainstTag(int offer, int? tag) => tag switch
@@ -382,7 +400,10 @@ public partial class CounterPanel : SimPanel
         if (fitting.Count == 0)
         {
             AddLabel(body, $"Nothing on your shelf suits {hero.Name}.");
-            AddButton(body, "CounterForgeIt", "Forge something for them", Verdict.Ok, () => OpenForgeRequested?.Invoke());
+            var forge = AddButton(
+                body, "CounterForgeIt", $"Forge it, {hero.Name} waits", Verdict.Ok, () => OpenForgeRequested?.Invoke());
+            forge.CustomMinimumSize = new Vector2(0, AnswerButtonHeight);
+            StylePrimary(forge);
             return;
         }
 
@@ -527,22 +548,17 @@ public partial class CounterPanel : SimPanel
         SetCounterFeedback(Confirm(action, $"Offered the {ItemName(itemId)} — {consequence}"));
     }
 
-    /// <summary>Takes the standing offer, then names the sale it closed and who is next. "Sold" is said
-    /// only off the sim's own <see cref="CounterSaleClosed"/>.</summary>
+    /// <summary>Takes the standing offer, then names who is next. The sale itself is on the receipt line
+    /// (<see cref="BuildSoldToday"/>), which outlives this confirmation.</summary>
     private void QueueAccept()
     {
-        var before = Adapter!.CurrentState.Counter;
-        var itemName = before?.Presented is { } presentedId ? ItemName(presentedId) : "the item";
-        var heroName = before?.Active is { } activeId ? HeroName(activeId) : "the customer";
         var beforeCount = Adapter!.CurrentState.EventLog.Count;
 
         var action = new HaggleResponseAction(HaggleResponseKind.Accept);
         Adapter!.Queue(action);
 
-        var closed = Adapter!.CurrentState.EventLog.Skip(beforeCount).OfType<CounterSaleClosed>().LastOrDefault();
-        SetCounterFeedback(closed is null
-            ? "No sale was made."
-            : Confirm(action, $"Sold {itemName} to {heroName} for {closed.Price}g — {DescribeNextCustomer()}"));
+        var sold = Adapter!.CurrentState.EventLog.Skip(beforeCount).OfType<CounterSaleClosed>().Any();
+        SetCounterFeedback(sold ? Confirm(action, $"Sale closed: {DescribeNextCustomer()}") : "No sale was made.");
     }
 
     /// <summary>Names what the counter looks like right after an action just resolved it — the
@@ -637,9 +653,6 @@ public partial class CounterPanel : SimPanel
     /// outcomes all do); what differs is how the customer remembers it.</summary>
     private void QueueCounter(int price)
     {
-        var before = Adapter!.CurrentState.Counter;
-        var itemName = before?.Presented is { } presentedId ? ItemName(presentedId) : "the item";
-        var heroName = before?.Active is { } activeId ? HeroName(activeId) : "the customer";
         var beforeCount = Adapter!.CurrentState.EventLog.Count;
 
         var action = new HaggleResponseAction(HaggleResponseKind.Counter, price);
@@ -654,8 +667,7 @@ public partial class CounterPanel : SimPanel
                 : closed.Fleeced
                     ? "but that price felt like a fleece — their goodwill dropped"
                     : "sale closed";
-            consequence = $"sold {itemName} to {heroName} for {closed.Price}g ({flavor}) — " +
-                          DescribeNextCustomer();
+            consequence = $"{flavor}. {DescribeNextCustomer()}";
 
             // U25 (§11.14.14, KTD2): the counter's own dormant act — see
             // TutorialFlow.ConsumeFirstFleeceBeat's own doc. Fires once ever, after the sale
@@ -671,6 +683,26 @@ public partial class CounterPanel : SimPanel
         }
 
         SetCounterFeedback(Confirm(action, $"Named a price of {price}g — {consequence}"));
+    }
+
+    /// <summary>Today's receipt: what left the player's shop, who has it and what they paid, off the sim's
+    /// own sale events, so it is still there after the customer and the morning are gone.</summary>
+    private void BuildSoldToday(GameState state)
+    {
+        var sales = state.EventLog.Where(e => e.Day == state.Day).Select(e => e switch
+        {
+            CounterSaleClosed c => $"{ItemName(c.Item)} to {HeroName(c.Hero)} for {c.Price}g",
+            ItemSold { FromPlayerShop: true } s => $"{ItemName(s.Item)} to {HeroName(s.Buyer)} for {s.Price}g",
+            _ => null,
+        }).OfType<string>().ToList();
+        if (sales.Count == 0)
+        {
+            return;
+        }
+
+        var line = AddLabel(_body!, $"Sold today: {string.Join(", ", sales)}.");
+        line.Name = "SoldToday";
+        line.AddThemeColorOverride("font_color", GameTheme.GoldColor);
     }
 
     /// <summary>Today's <see cref="CustomerWalked"/> reasons (R8 prose half), in the customer's own
@@ -738,7 +770,6 @@ public partial class CounterPanel : SimPanel
         var root = new VBoxContainer { Name = "CounterRoot" };
         margin.AddChild(root);
 
-        AddHeader(root, "COUNTER SERVICE");
         _body = new VBoxContainer { Name = "CounterBody" };
         root.AddChild(_body);
 

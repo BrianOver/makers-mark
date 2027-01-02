@@ -274,6 +274,31 @@ public partial class ShopPanel : SimPanel
         Refresh();
     }
 
+    /// <summary>Forwards <see cref="CounterPanel.LeaveConfirmed"/>: ring the bell, offer or not.</summary>
+    public event Action? LeaveCounterConfirmed;
+
+    /// <summary>See <see cref="CounterPanel.AskBeforeLeaving"/>. Scrolls to the top, where the question is.</summary>
+    public bool AskBeforeLeavingCounter()
+    {
+        EnsureBuilt();
+        if (!_counter!.AskBeforeLeaving())
+        {
+            return false;
+        }
+
+        _scroll!.ScrollVertical = 0;
+        return true;
+    }
+
+    /// <summary>The player stepped up to the counter: see <see cref="CounterPanel.ServeIfWaiting"/>.
+    /// Scrolls to the top, where the customer is.</summary>
+    public void ServeAtCounter()
+    {
+        EnsureBuilt();
+        _counter!.ServeIfWaiting();
+        _scroll!.ScrollVertical = 0;
+    }
+
     /// <summary>Opens the picker on one craft in the player's hands, priced and ready to shelve, and
     /// scrolls to it. Ignored when the item is not in hand (already shelved, sold or worn).</summary>
     public void FocusUnshelved(int itemId)
@@ -514,14 +539,7 @@ public partial class ShopPanel : SimPanel
         if (!soldConsumable)
         {
             stock.CustomMinimumSize = new Vector2(0, MainButtonHeight);
-            foreach (var ink in new[] { "font_color", "font_hover_color", "font_pressed_color" })
-            {
-                stock.AddThemeColorOverride(ink, GameTheme.SurfaceDeep); // pale text on the ember fill is hard to read
-            }
-
-            stock.AddThemeStyleboxOverride("normal", GameTheme.ButtonStylePrimary());
-            stock.AddThemeStyleboxOverride("hover", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Hover));
-            stock.AddThemeStyleboxOverride("pressed", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Pressed));
+            StylePrimary(stock);
         }
 
         AddButton(buttons, $"Provenance_{item.Id.Value}", "History", Verdict.Ok, () => OnShowProvenance(item.Id));
@@ -999,6 +1017,7 @@ public partial class ShopPanel : SimPanel
         // re-bound every Refresh (see call site above).
         _counter = new CounterPanel { Name = "CounterPanel" };
         _counter.OpenForgeRequested += () => OpenForgeRequested?.Invoke();
+        _counter.LeaveConfirmed += () => LeaveCounterConfirmed?.Invoke();
         body.AddChild(_counter);
 
         _content = new VBoxContainer { Name = "ShopContent" };

@@ -649,7 +649,6 @@ Covered in §3.11 and §3.7 respectively — both are this link's surfaces; ever
 
 | Text | file:line | Fires when |
 |---|---|---|
-| "First at the counter: {Hero} — {wants a weapon/is just browsing…}, {N}g on hand." | :184-185 | Morning header naming the first queued customer |
 | "{Hero}" / "{Hero} +{N}" (in a slot); "As the shelf stands, {Heroes} would buy this." | `FilledSlot`, `BuildShelvedCard` | the sim's own forecast (`HeroForecast`, reasons from §4.3) |
 | "As the shelf stands, nobody would buy: {Items}." | `BuildNobodyWants` | shelved items no hero would buy |
 | "As the shelves stand, {Hero} would buy the rival's {Item}: {reason}" | `BuildRivalSection` | inside the folded Rival Shelf |
@@ -665,23 +664,27 @@ Covered in §3.11 and §3.7 respectively — both are this link's surfaces; ever
 
 ### 6.2 The counter (CounterPanel)
 
-`godot/scripts/panels/CounterPanel.cs` — the face-to-face channel. Header "COUNTER SERVICE" (:615).
+`godot/scripts/panels/CounterPanel.cs` — the face-to-face channel.
 
 | Text | file:line | Fires when |
 |---|---|---|
-| "The counter is quiet — open it to serve this morning's customers." | :96 | closed counter |
-| "Open Counter" / "Close Counter" (buttons) | :97,125 | session controls; gate whyNot "The counter only opens in the Morning." (:106) |
+| "First at the counter: {Hero} — {wants a weapon/is just browsing…}, {N}g on hand." + "Serve a customer" | `BuildClosedState` | morning, counter not open |
+| "Nobody is waiting this morning." | `BuildClosedState` | morning, empty queue |
+| "The counter is closed. Next customers: morning." | `BuildClosedState` | any other phase |
+| "Close Counter" (button) | `BuildOpenSession` | session open |
 | "Opened the counter" / "Closed the counter" (feedback via `Confirm`) | :101,129 | presses |
 | "Nobody is waiting. Arrange your shelf, or close the counter." | `BuildOpenSession` | open session, empty queue |
 | "{Hero}, {Class}, {mood}" and the speech bubble: the want line (§4.3), or "{Item}? I could use that. I'd give {N}g." | `BuildCustomer` | customer at the counter |
 | "{Item}: they offer {N}g. Your tag: {T}g ({M}g under / the same / {M}g over)." / "no longer on your shelf" | `OfferAgainstTag` | an offer stands |
 | "Take the offer" + "sell at {N}g"; "Ask for more" + "{N} patience left" / "they will walk out"; "Name a price" + "ends it; too high and they remember"; "Your price" | `BuildAnswer` | an offer stands |
 | "Offer the {Item}" / "Suggest"; "Offer asks their price. Suggest only raises their interest first." | `BuildOffers` | no offer yet, something suits them |
-| "Nothing on your shelf suits {Hero}." / "Forge something for them" | `BuildOffers` | no offer yet, nothing suits them |
+| "Nothing on your shelf suits {Hero}." / "Forge it, {Hero} waits" | `BuildOffers` | no offer yet, nothing suits them |
 | chips "Interest" (five steps and "none yet" to "set on it") / "Patience" (pips) / standing | `BuildMeters` | customer at the counter |
 | "Offered the {Item} — {Hero} passed …" | `QueuePresent` | an offer refused (an accepted one shows on the card) |
 | "Asked for more: they went from {N}g to {M}g" / "they stay at {N}g" / "{Hero}'s patience ran out …" | `QueueHoldFirm` | after Ask for more |
-| "Sold {Item} to {Hero} for {N}g — {next customer}" | :356 | after Accept |
+| "Sale closed: {next customer}" | `QueueAccept` | after Take the offer |
+| "Sold today: {Item} to {Hero} for {N}g, …" | `BuildSoldToday` | any sale from the player's shop today |
+| "Leave {Hero} waiting?" / "Their {N}g offer for the {Item} ends. They can still buy off your shelf, at its price." / "Stay with {Hero}" / "Leave and send them off" | `BuildLeaveQuestion` | the bell pressed on a standing offer |
 | next-customer phrases: "the counter is closed for the morning" / "{Hero} is up next" / "that was the last customer this morning" / "no one else is waiting — arranging stock only" | :367-377 | appended to closes |
 | "Suggested {Item} — {consequence} — {Hero}: \"{reply}\"" where consequence is "interest rose {a} to {b} — a stronger offer on the next round or item, not this one" / "interest held at {a} — {Item} isn't what {Hero} needs right now" | :418-428 | after Suggest |
 | "Accept" / "Hold Firm" / "Counter" (buttons); shared whyNot "No standing offer to respond to — present an item first." | :442-543 | haggle controls |

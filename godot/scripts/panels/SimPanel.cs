@@ -453,6 +453,19 @@ public abstract partial class SimPanel : Control
         return tag;
     }
 
+    /// <summary>The one button a card is about: ember fill, dark ink (pale text on ember is hard to read).</summary>
+    protected static void StylePrimary(Button button)
+    {
+        foreach (var ink in new[] { "font_color", "font_hover_color", "font_pressed_color" })
+        {
+            button.AddThemeColorOverride(ink, GameTheme.SurfaceDeep);
+        }
+
+        button.AddThemeStyleboxOverride("normal", GameTheme.ButtonStylePrimary());
+        button.AddThemeStyleboxOverride("hover", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Hover));
+        button.AddThemeStyleboxOverride("pressed", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Pressed));
+    }
+
     private static void StepButton(Control row, string name, string text, Action pressed)
     {
         var button = AddButton(row, name, text, Verdict.Ok, pressed);
