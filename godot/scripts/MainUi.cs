@@ -1330,12 +1330,29 @@ public partial class MainUi : Control
         // in effect whenever the banner itself is not visible.
         LayoutNextStepLine(); // Wave 2 part 2: before the mentor card, which stands above it
         Mentor.HeldBack = MinigameOnScreen || Forge.LessonStandsAside;
+        // The night ledger: a lesson about a hero's card stands beside that card, above Close.
+        Rect2? ledgerCard = null;
+        var ledgerReserve = 0f;
+        if (Mentor.Visible && Ledger is { Visible: true })
+        {
+            if (Ledger.FindChild("LedgerCard_*", recursive: true, owned: false) is Control firstCard && firstCard.IsVisibleInTree())
+            {
+                ledgerCard = firstCard.GetGlobalRect();
+            }
+
+            if (Ledger.FindChild("CloseLedger", recursive: true, owned: false) is Control closeLedger && closeLedger.IsVisibleInTree())
+            {
+                ledgerReserve = GetViewportRect().Size.Y - closeLedger.GetGlobalRect().Position.Y + 8f;
+            }
+        }
+
         Mentor.PositionDock(
-            Overlay.PulsingTargetRect(), Mathf.Max(Docket.ReservedFootprintHeight, NextStepReservedBottom()), Drawer.IsOpen,
+            Overlay.PulsingTargetRect(), Mathf.Max(ledgerReserve, Mathf.Max(Docket.ReservedFootprintHeight, NextStepReservedBottom())), Drawer.IsOpen,
             // In a room the line is under the header, in the card's own columns once a drawer narrows
             // the world: the card stops below it rather than reserving room above the bottom edge.
             Town is { InteriorActive: true } && Objective.IsVisibleInTree() ? Objective.GetGlobalRect() : null,
-            inRoom: Town is { InteriorActive: true });
+            inRoom: Town is { InteriorActive: true },
+            keepLeftOf: ledgerCard);
 
 
         // U23 (R5): quick-travel hotkeys — inert until the tutorial chain completes.
@@ -3775,6 +3792,18 @@ public partial class MainUi : Control
             _pendingTickCause = "press:AdvancePhase";
             Clock.AdvanceNow(); // same advance the auto timer fires — player intent wins even engaged
             _pendingTickCause = "";
+
+            // Seen in the running game, 2027-01-02: pressing "Send them off" from inside the shop
+            // did nothing the player could see. The send-off plays at the Mine Gate, the day holds
+            // while a room is open, and the next-step line still said to press the button just
+            // pressed. The press is the player asking to see them off, so it steps them outside;
+            // the deferred Mine Gate beat then fires as it would have on their own way out.
+            if (state.Phase == DayPhase.Morning && Adapter.CurrentState.Phase != DayPhase.Morning
+                && Town is { InteriorActive: true } && !Drawer.IsOpen && !AnOverlayOwnsTheScreen())
+            {
+                Town.ExitInterior();
+                TryFireDeferredMineGateFocus();
+            }
 
             // U2 bug fix: this toast is set AFTER AdvanceNow, not before. AdvanceNow synchronously
             // fires OnPhaseCompleted (the StateChanged subscription below), which unconditionally

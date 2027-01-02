@@ -1245,6 +1245,13 @@ public partial class LedgerModal : SimPanel
 
         // U5: fate prose lives on the card (LedgerPack via FlavorEngine) — hero name, floor, and
         // gold earned are guaranteed verbatim in the line (R4).
+        // Wave 7 (#1011): what the player's own work did leads the card. Seen in the running game,
+        // 2027-01-02, night 1: "Dagger turned the killing blow on floor 1. Torvald lives." was the
+        // last thing on the card, under the fate line, the purse and the XP split, and below the
+        // bottom edge of the ledger. It is the line the whole day exists to produce.
+        var workRows = new VBoxContainer { Name = "LedgerYourWork" };
+        telling.Body.AddChild(workRows);
+
         var fateRow = AddRow(telling.Body);
         if (!card.Survived)
         {
@@ -1418,7 +1425,7 @@ public partial class LedgerModal : SimPanel
 
             // Attribution beats are the spine of the game (R11) — highlighted, and now carrying
             // the actual item's icon so the beat reads as THAT item's moment, not just prose.
-            var beatRow = AddRow(telling.Body);
+            var beatRow = AddRow(workRows);
             AddIcon(beatRow, ResolveItemIcon(state, beat.Item));
 
             // P2-PROOF-20's own copy: plain, past tense, no verdict — the same register the
@@ -1486,7 +1493,7 @@ public partial class LedgerModal : SimPanel
 
                 if (detailText.Length > 0)
                 {
-                    var detailLabel = AddLabel(telling.Body, detailText);
+                    var detailLabel = AddLabel(workRows, detailText);
                     detailLabel.Name = $"BeatLineDetail_{beatIndex}";
                     detailLabel.AddThemeColorOverride("font_color", GameTheme.TextDim);
                 }
@@ -1511,7 +1518,7 @@ public partial class LedgerModal : SimPanel
                 ' ', new[] { channelClause, presenceClause }.Where(clause => clause.Length > 0));
             if (beatMemoryLine.Length > 0)
             {
-                var channelLabel = AddLabel(telling.Body, beatMemoryLine);
+                var channelLabel = AddLabel(workRows, beatMemoryLine);
                 channelLabel.Name = "BeatChannelLine";
                 channelLabel.AddThemeColorOverride("font_color", GameTheme.TextDim);
             }
@@ -1524,7 +1531,7 @@ public partial class LedgerModal : SimPanel
             // this is the only creation site, and it renders nothing on its own).
             if (TellingPanel.FindResult(state, beat) is { } tellingResult)
             {
-                var askRow = AddRow(telling.Body);
+                var askRow = AddRow(workRows);
                 var capturedBeat = beat;
                 AddButton(askRow, $"AskHowItHappened_{beat.Id.Value}", "Ask how it happened.", Verdict.Ok, () =>
                     _tellingPanel!.ShowFor(state, tellingResult, capturedBeat));
@@ -1534,7 +1541,7 @@ public partial class LedgerModal : SimPanel
         // The beat-volume sweep's other half: every KillingBlow the sim decided was NOT decisive
         // (see the loop's own note above) collapses here, one line per item — never its own row,
         // never its own button. There is no counterfactual behind these to ask about.
-        AddIncidentalKillsFold(telling.Body, state, incidentalKills.ToImmutable());
+        AddIncidentalKillsFold(workRows, state, incidentalKills.ToImmutable(), killingBlowFoldExtras.Keys.ToHashSet());
 
         // §11.13 amendment (U5): the apprenticeship warrant's own card — leads with the true roll
         // (KTD-3/law 4's honest-register shape, the same discipline the death cards already use),
@@ -1695,7 +1702,8 @@ public partial class LedgerModal : SimPanel
     /// it cannot prove.</para>
     /// </summary>
     private static void AddIncidentalKillsFold(
-        VBoxContainer body, GameState state, ImmutableList<AttributionBeatEvent> incidentalKills)
+        VBoxContainer body, GameState state, ImmutableList<AttributionBeatEvent> incidentalKills,
+        IReadOnlySet<ItemId> itemsWithADecisiveRow)
     {
         if (incidentalKills.IsEmpty)
         {
@@ -1704,21 +1712,31 @@ public partial class LedgerModal : SimPanel
 
         var groups = incidentalKills
             .GroupBy(beat => beat.Item)
-            .Select(g => (Item: g.Key, Count: g.Count()))
+            .Select(g => (Item: g.Key, Count: g.Count(), Deepest: g.Max(beat => beat.Floor)))
             .OrderByDescending(g => g.Count)
             .ThenBy(g => ItemNameOf(state, g.Item), StringComparer.Ordinal);
 
-        foreach (var (item, count) in groups)
+        foreach (var (item, count, deepest) in groups)
         {
             var row = AddRow(body);
             row.Name = $"IncidentalKillsFold_{item.Value}";
             AddIcon(row, ResolveItemIcon(state, item));
-            var label = AddLabel(row, $"{ItemNameOf(state, item)} added {count} more kill{(count == 1 ? "" : "s")} tonight.");
+            // Wave 7 (#1011): this line is often the only thing a new smith's work earns on night 1
+            // (measured: a day-1 dagger's kill is ordinary in 27 of 40 seeds), and it used to read
+            // "added 1 more kill" in dim text — "more" than nothing, and easy to miss. It now says
+            // what the sim recorded (the piece, the count, the floor) in the card's normal colour.
+            // Still one line, still no claim that the kill needed this piece.
+            // A piece with a decisive row above keeps the older wording: these are the kills on
+            // top of that one, and a bare "made 2 kills" would read as its whole night.
+            var label = AddLabel(row, itemsWithADecisiveRow.Contains(item)
+                ? $"{ItemNameOf(state, item)} added {count} more kill{(count == 1 ? "" : "s")} tonight."
+                : count == 1
+                    ? $"{ItemNameOf(state, item)} made a kill on floor {deepest} tonight."
+                    : $"{ItemNameOf(state, item)} made {count} kills tonight, the deepest on floor {deepest}.");
             // Named per item, not a shared literal — a card with two+ folded items would otherwise
             // hand Godot two same-named siblings, and Godot silently renames the second (the exact
             // GoldChip_Purse/GoldChip_Earned trap this file's own header comment already documents).
             label.Name = $"IncidentalKillsFoldLine_{item.Value}";
-            label.AddThemeColorOverride("font_color", GameTheme.TextDim);
         }
     }
 

@@ -2851,6 +2851,12 @@ public class LedgerModalTests
                 .IsNotNull();
             AssertThat(foldLine!.Text).Contains("Rusty Shiv");
             AssertThat(foldLine.Text).Contains("2");
+            // Wave 7: it says what happened in plain words -- the count and the floor -- and never
+            // "more", which on a card with no other row is more than nothing.
+            AssertThat(foldLine.Text)
+                .OverrideFailureMessage($"the ordinary-kill line does not read as a plain fact: \"{foldLine.Text}\"")
+                .Contains("made 2 kills tonight, the deepest on floor");
+            AssertThat(foldLine.Text).NotContains("more");
 
             // No counterfactual to ask about -- no button anywhere on this card.
             AssertThat(card.FindChildren("AskHowItHappened_*", nameof(Button), recursive: true, owned: false).Count)

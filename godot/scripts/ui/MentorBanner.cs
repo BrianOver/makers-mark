@@ -319,7 +319,7 @@ public partial class MentorBanner : PanelContainer
     /// the docket both already live. <see langword="null"/> (nothing is pulsing right now, or the
     /// current anchor is not a screen-space one) leaves the box at its resting position.</para>
     /// </summary>
-    public void PositionDock(Rect2? avoidPointerTarget, float reserveAboveBottom = 0f, bool drawerOpen = false, Rect2? keepClearBelow = null, bool inRoom = false)
+    public void PositionDock(Rect2? avoidPointerTarget, float reserveAboveBottom = 0f, bool drawerOpen = false, Rect2? keepClearBelow = null, bool inRoom = false, Rect2? keepLeftOf = null)
     {
         var bottomY = Size.Y - DockMargin - reserveAboveBottom;
         var topY = bottomY - DockHeight;
@@ -345,6 +345,16 @@ public partial class MentorBanner : PanelContainer
             dockWidth = Mathf.Clamp((Size.X / 2f) - RoomDoorClearance - DockMargin, MinDockWidth, dockWidth);
         }
 
+        // Seen in the running game, 2027-01-02, night 1: "Look at that line," said the lesson, from
+        // on top of the line. When the caller names a card the lesson is about (the night ledger's),
+        // the box stays in the free column to its left and rests on its bottom edge.
+        var besideACard = keepLeftOf is { } beside
+            && beside.Position.X - AvoidGap - DockMargin >= MinDockWidth;
+        if (besideACard)
+        {
+            dockWidth = Mathf.Min(dockWidth, keepLeftOf!.Value.Position.X - AvoidGap - DockMargin);
+        }
+
         var bodyWidth = dockWidth - (DockWidth - CardBodyWidth);
         // Build() calls this once for the resting position BEFORE the card body exists, so the
         // body is null on that first call and is sized by its own constructor instead.
@@ -354,7 +364,7 @@ public partial class MentorBanner : PanelContainer
             _label.CustomMinimumSize = new Vector2(bodyWidth, 0);
         }
 
-        if (avoidPointerTarget is { } rect)
+        if (avoidPointerTarget is { } rect && !besideACard)
         {
             var resting = new Rect2(DockMargin, topY, dockWidth, DockHeight);
             if (rect.Intersects(resting))
@@ -416,7 +426,7 @@ public partial class MentorBanner : PanelContainer
 
         // In a room the card rests on the bottom edge of the box instead of its centre: the box
         // shrinks to the card's own height, so the centring container has nowhere else to put it.
-        if (inRoom && _dock.GetChildCount() > 0 && _dock.GetChild(0) is Control roomCard)
+        if ((inRoom || besideACard) && _dock.GetChildCount() > 0 && _dock.GetChild(0) is Control roomCard)
         {
             topY = Mathf.Max(topY, bottomY - roomCard.GetCombinedMinimumSize().Y);
         }
