@@ -2667,10 +2667,10 @@ public partial class MainUi : Control
     /// <see cref="GodotClient.Tests.PhaseVocabTests"/> pins the two against drifting apart.</para>
     /// </summary>
     public const string PhaseLegend =
-        "Dawn/Prepare — parties muster and recruits arrive. Buy materials from the vendor, post bounties, craft, stock, and price.\n" +
-        "Quest — parties descend toward their target floor. Craft, stock, and price; nothing else resolves until they return.\n" +
-        "Vigil — a party pauses at its checkpoint before the deep floors. Send supply or recall the party; craft, stock, and price.\n" +
-        "Deep Vigil — camped parties push into the deeper floors and the run is decided. Craft, stock, and price; nothing else to do but wait.\n" +
+        "Dawn/Serving — parties muster and recruits arrive. Buy materials from the vendor, post bounties, craft, stock, and price.\n" +
+        "Send-off — parties descend toward their target floor. Craft, stock, and price; nothing else resolves until they return.\n" +
+        "In the mine — a party pauses at its checkpoint before the deep floors. Send supply or recall the party; craft, stock, and price.\n" +
+        "Deep in the mine — camped parties push into the deeper floors and the run is decided. Craft, stock, and price; nothing else to do but wait.\n" +
         "Night — heroes return with loot and news. Buy their ore, post bounties, craft, stock, and price.";
 
     /// <summary>

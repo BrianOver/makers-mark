@@ -485,7 +485,7 @@ public partial class NewGameSelect : Control
             // envelope's raw DayPhase.ToString(), so this could (and did) render "camp of day 5" or
             // "expeditiondeep of day 12". PhaseVocab reads the same stored string back into the one
             // vocabulary the HUD and timeline now share; the envelope's own format is untouched.
-            Text = $"Pick up where you left off — the {PhaseVocab.Display(save.Phase)} of day {save.Day}" +
+            Text = $"Pick up where you left off — day {save.Day}, {PhaseVocab.Display(save.Phase)}" +
                    (savedAt is null ? "." : $", saved {savedAt}.") +
                    " Starting a new campaign replaces this save.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,

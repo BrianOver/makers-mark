@@ -30,9 +30,9 @@ public static class PhaseVocab
     public static string Display(DayPhase phase) => phase switch
     {
         DayPhase.Morning => "Dawn",
-        DayPhase.Expedition => "Quest",
-        DayPhase.Camp => "Vigil",
-        DayPhase.ExpeditionDeep => "Deep Vigil",
+        DayPhase.Expedition => "Send-off",
+        DayPhase.Camp => "In the mine",
+        DayPhase.ExpeditionDeep => "Deep in the mine",
         DayPhase.Evening => "Night",
         _ => phase.ToString(),
     };
@@ -40,7 +40,7 @@ public static class PhaseVocab
     /// <summary>Morning's live sub-state word (see <see cref="Display(GameState)"/>) — named once
     /// so <see cref="LiveWordsFor"/> can reserve room for it without re-typing the literal
     /// somewhere it could drift from what the switch below actually renders.</summary>
-    private const string PrepareWord = "Prepare";
+    private const string PrepareWord = "Serving";
 
     /// <summary>
     /// The live HUD banner's word (was <c>MainUi.PlayerPhaseName</c>): the same table as <see
