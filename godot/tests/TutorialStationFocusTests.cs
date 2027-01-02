@@ -54,9 +54,20 @@ public class TutorialStationFocusTests
             AssertThat(furnace.Modulate)
                 .OverrideFailureMessage("The furnace must step back while the anvil carries the pulse; at full strength its ember box outshines the anvil.")
                 .IsEqual(Building2D.DampedStationModulate);
-            AssertThat(furnace.TutorialArrow is { Visible: true })
-                .OverrideFailureMessage("Only the pointed station carries the arrow.")
-                .IsFalse();
+            foreach (var station in ui.Town.FindInteriorRoom("forge").Stations)
+            {
+                if (ReferenceEquals(station, anvil))
+                {
+                    continue;
+                }
+
+                AssertThat(station.Modulate)
+                    .OverrideFailureMessage($"Station '{station.Key}' stayed at full strength while the anvil carried the pulse.")
+                    .IsEqual(Building2D.DampedStationModulate);
+                AssertThat(station.TutorialArrow is { Visible: true })
+                    .OverrideFailureMessage($"Station '{station.Key}' shows an arrow; only the pointed station may.")
+                    .IsFalse();
+            }
         }
         finally { Unmount(ui); }
     }
@@ -68,17 +79,18 @@ public class TutorialStationFocusTests
         try
         {
             ui.Town.EnterInterior("forge");
-            var anvil = ui.Town.FindStation("forge", "anvil");
-            var furnace = ui.Town.FindStation("forge", "furnace");
-
             ui.Overlay.RefreshAnchor(TutorialAnchor.ForStation("forge", "anvil"), ui.Town, ui.Drawer, ui);
             ui.Overlay.RefreshAnchor(TutorialAnchor.None, ui.Town, ui.Drawer, ui);
 
-            AssertThat(furnace.Modulate).IsEqual(Colors.White);
-            AssertThat(anvil.Modulate).IsEqual(Colors.White);
-            AssertThat(anvil.TutorialArrow is { Visible: true })
-                .OverrideFailureMessage("The arrow must hide the moment the course stops pointing at the station.")
-                .IsFalse();
+            foreach (var station in ui.Town.FindInteriorRoom("forge").Stations)
+            {
+                AssertThat(station.Modulate)
+                    .OverrideFailureMessage($"Station '{station.Key}' stayed dimmed after the anchor cleared.")
+                    .IsEqual(Colors.White);
+                AssertThat(station.TutorialArrow is { Visible: true })
+                    .OverrideFailureMessage($"Station '{station.Key}' kept its arrow after the course stopped pointing at it.")
+                    .IsFalse();
+            }
         }
         finally { Unmount(ui); }
     }
