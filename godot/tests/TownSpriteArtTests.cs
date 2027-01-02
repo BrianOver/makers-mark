@@ -562,6 +562,58 @@ public class TownSpriteArtTests
     }
 
     /// <summary>
+    /// The owner's first hands-on note (2027-01-01) was "character's feet fade into the ground".
+    /// The smith's standing frame had no legs at all: transparent below the apron, with one stray
+    /// pixel. The skirmisher's five bodies had the same defect. Every walk test passed, because
+    /// each only compares frames above the legs row or counts distinct frames.
+    ///
+    /// <para>The rule: a body's standing frame carries at least half as many opaque pixels in its
+    /// bottom ten rows as its own walk2 frame does. Robed bodies pass on their hem.</para>
+    /// </summary>
+    [TestCase]
+    public void EveryBody_StandsOnLegs_ItsStandingFrameIsNotCutOffAtTheWaist()
+    {
+        var bodies = new List<string> { "player_smith" };
+        var poolBases = Classes.Select(c => $"town2d-hero-{c}")
+            .Concat(Town2d.TownsfolkNpc2D.CivilianIds.Select(c => $"town2d-townsfolk-{c}"));
+        foreach (var baseId in poolBases)
+        {
+            bodies.AddRange(ArtVariants.PoolFor(baseId));
+        }
+
+        foreach (var bodyId in bodies)
+        {
+            var standing = OpaqueInBottomRows(Load(bodyId), 10);
+            var walking = OpaqueInBottomRows(Load($"{bodyId}_walk2"), 10);
+
+            AssertThat(standing * 2 >= walking)
+                .OverrideFailureMessage(
+                    $"{bodyId}: the standing frame has {standing} opaque pixels in its bottom ten rows, "
+                    + $"its walk2 frame has {walking}. The figure has no legs when it stands still.")
+                .IsTrue();
+        }
+
+        AssertThat(bodies.Count).IsGreater(20);
+    }
+
+    private static int OpaqueInBottomRows(Image image, int rows)
+    {
+        var count = 0;
+        for (var y = image.GetHeight() - rows; y < image.GetHeight(); y++)
+        {
+            for (var x = 0; x < image.GetWidth(); x++)
+            {
+                if (image.GetPixel(x, y).A > 0f)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
     /// The gait invariants above, applied to every VARIATION-POOL body rather than just the six
     /// base ids — because the pool is where they were about to silently stop holding.
     ///
