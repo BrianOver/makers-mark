@@ -372,19 +372,25 @@ public class InteriorRoomTests
     [TestCase(1152f, 578f, 320f, 192f, 3)] // market
     [TestCase(1152f, 578f, 352f, 208f, 3)] // tavern
     [TestCase(1152f, 578f, 288f, 176f, 4)] // gatehouse
-    [TestCase(1440f, 740f, 384f, 224f, 3)] // forge
+    [TestCase(1440f, 740f, 384f, 224f, 4)] // forge
     [TestCase(1440f, 740f, 320f, 192f, 4)] // market
     [TestCase(1440f, 740f, 352f, 208f, 4)] // tavern
     [TestCase(1440f, 740f, 288f, 176f, 5)] // gatehouse
-    public void InteriorShrink_ShowsTheRoomsFullWidth_AndAtMostOneStepPastItsFullHeight(
+    public void InteriorShrink_FillsTheView_AndOverflowsItOnlyALittle(
         float viewWidth, float viewHeight, float roomWidth, float roomHeight, int expected)
     {
         var shrink = Town2D.InteriorShrinkFor(new Vector2(viewWidth, viewHeight), new Vector2(roomWidth, roomHeight));
 
         AssertThat(shrink).IsEqual(expected);
         AssertThat(roomWidth * shrink)
-            .OverrideFailureMessage("The room is wider than the view at this shrink, so part of the station row is off screen.")
-            .IsLessEqual(viewWidth);
+            .OverrideFailureMessage("More than a tenth of the room's width is off screen at this shrink.")
+            .IsLessEqual(viewWidth * 1.1f);
+        AssertThat(roomHeight * shrink)
+            .OverrideFailureMessage("More than a quarter of the room's height is off screen at this shrink.")
+            .IsLessEqual(viewHeight * 1.25f);
+        AssertThat(roomWidth * (shrink + 1) > viewWidth * 1.1f || roomHeight * (shrink + 1) > viewHeight * 1.25f)
+            .OverrideFailureMessage("One more step would still fit: the room is smaller on screen than it needs to be.")
+            .IsTrue();
         AssertThat(shrink)
             .OverrideFailureMessage("Walking indoors zoomed out: a room's shrink must never be below the town's.")
             .IsGreaterEqual(Town2D.ShrinkFor(viewWidth));

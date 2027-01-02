@@ -130,10 +130,11 @@ public partial class Town2D : Control
     /// Rooms are 288 to 384 world pixels wide, so at the town's own shrink (about 480 world pixels
     /// across) a room covered little more than half the window.</para>
     ///
-    /// <para>The largest whole number that still shows the room's full width, but no more than one
-    /// step past showing its full height: when the two disagree the room overflows a little at the
-    /// top, which is ceiling, and the camera follows the player as it does in town. Never below the
-    /// town's shrink, so walking indoors never zooms out. Pure, so a test can check the ladder.</para>
+    /// <para>The largest whole number at which the room overflows the view by no more than a tenth
+    /// of its width and a quarter of its height. A small overflow is better than a frame: the part
+    /// that leaves the screen first is ceiling, and the camera follows the player as it does in
+    /// town. Never below the town's shrink, so walking indoors never zooms out. Pure, so a test can
+    /// check the ladder.</para>
     /// </summary>
     public static int InteriorShrinkFor(Vector2 viewSize, Vector2 roomSizePx)
     {
@@ -143,10 +144,16 @@ public partial class Town2D : Control
             return town;
         }
 
-        var showsFullWidth = (int)MathF.Floor(viewSize.X / roomSizePx.X);
-        var oneStepPastFullHeight = (int)MathF.Ceiling(viewSize.Y / roomSizePx.Y);
-        return Math.Max(town, Math.Min(showsFullWidth, oneStepPastFullHeight));
+        var byWidth = (int)MathF.Floor(viewSize.X * InteriorWidthOverflow / roomSizePx.X);
+        var byHeight = (int)MathF.Floor(viewSize.Y * InteriorHeightOverflow / roomSizePx.Y);
+        return Math.Max(town, Math.Min(byWidth, byHeight));
     }
+
+    /// <summary>How far past the view a room may reach, as a multiple of the view's own size.</summary>
+    private const float InteriorWidthOverflow = 1.1f;
+
+    /// <inheritdoc cref="InteriorWidthOverflow"/>
+    private const float InteriorHeightOverflow = 1.25f;
 
     private const int TileSize = TownLayout2D.TileSize;
 
@@ -1592,7 +1599,9 @@ public partial class Town2D : Control
         // Inside a room with a drawer open, look to the right of the player by half the drawer's
         // width, so the player stands in the middle of the part of the room the drawer leaves
         // uncovered. ApplyDrawerBiasedRoomClamp lets the view travel that far past the right wall.
-        var drawerWorldWidth = InteriorActive ? OpenDrawerWidthPx / CanvasShrink : 0f;
+        // Not during a focus beat: that asked for an exact point.
+        var followingPlayer = !(_focusRemaining > 0f && _focusTarget is not null);
+        var drawerWorldWidth = InteriorActive && followingPlayer ? OpenDrawerWidthPx / CanvasShrink : 0f;
         anchor.X += drawerWorldWidth / 2f;
         Cam.GlobalPosition = anchor;
 
