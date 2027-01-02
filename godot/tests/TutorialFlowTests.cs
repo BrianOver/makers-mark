@@ -316,7 +316,7 @@ public class TutorialFlowTests
     /// Real-click playtest, 2027-01-01: after stocking on day 1 the card said "Press Send them
     /// off" while customers stood at the Shop; the counter lesson only came on day 2. With
     /// customers waiting on a Morning, the counter lesson now comes first, once, and hands back to
-    /// the send-off once a customer is answered.
+    /// the send-off once a customer is served (Present, then an answer).
     /// </summary>
     [TestCase]
     public void CustomersWaitingAfterStocking_TheCounterLessonComesFirst_ThenHandsBackToTheSendOff()
@@ -327,7 +327,7 @@ public class TutorialFlowTests
         {
             ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
             var crafted = ScriptedSession.CraftedItem(ui.Adapter.CurrentState);
-            ui.Adapter.Queue(new StockAction(crafted, 50));
+            ui.Adapter.Queue(new StockAction(crafted, 20)); // a price the first customer will bid on
 
             AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Morning);
             AssertThat(ui.Tutorial.Step)
@@ -338,8 +338,21 @@ public class TutorialFlowTests
             ui.Adapter.Queue(new PresentItemAction(crafted));
             ui.Tutorial.Advance(ui.Adapter.CurrentState);
 
+            // Present alone is half a sale: while an offer stands, the lesson stays and the card
+            // names the answer. (A customer who walks on the Present has been served already.)
+            AssertThat(ui.Adapter.CurrentState.Counter is { StandingOfferGold: not null })
+                .OverrideFailureMessage("Setup check: no offer stands after Present, so this cannot test the answer step.")
+                .IsTrue();
             AssertThat(ui.Tutorial.Step)
-                .OverrideFailureMessage($"Answering a customer left the chain on {ui.Tutorial.Step}; it should hand back to the send-off.")
+                .OverrideFailureMessage("Presenting handed the chain back before the customer was answered.")
+                .IsEqual(TutorialStep.OpenCounter);
+            AssertThat(ui.Tutorial.TopSlotText(ui.Adapter.CurrentState) ?? string.Empty).Contains("**Accept**");
+
+            ui.Adapter.Queue(new HaggleResponseAction(HaggleResponseKind.Accept));
+            ui.Tutorial.Advance(ui.Adapter.CurrentState);
+
+            AssertThat(ui.Tutorial.Step)
+                .OverrideFailureMessage($"Serving the customer left the chain on {ui.Tutorial.Step}; it should hand back to the send-off.")
                 .IsEqual(TutorialStep.WatchDeparture);
 
             ui.Tutorial.Advance(ui.Adapter.CurrentState);

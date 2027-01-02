@@ -53,6 +53,38 @@ public class CounterReachTests
         }
     }
 
+    /// <summary>Real-click playtest, 2027-01-01: after Present, Accept sat at y=1012 in a 648px
+    /// window. Once an offer stands, the answer row sits right under the customer card.</summary>
+    [TestCase]
+    public async System.Threading.Tasks.Task AfterPresent_AcceptIsOnScreenWithoutScrolling()
+    {
+        var ui = MountMainUi(new SimAdapter(Day1MorningWithAStockedCraft(out var crafted)));
+        try
+        {
+            ui.Adapter.Queue(new OpenCounterAction());
+            ui.OpenPanel("Shop");
+            ui.Shop.Refresh();
+            var present = (Button)Find<Control>(ui.Shop, "ActiveCustomerCard").FindChild($"CardPresent_{crafted.Value}", recursive: true, owned: false)!;
+            present.EmitSignal(BaseButton.SignalName.Pressed);
+            await SettleLayout(ui);
+
+            AssertThat(ui.Adapter.CurrentState.Counter?.StandingOfferGold is not null)
+                .OverrideFailureMessage("Setup check: no offer stands after Present.")
+                .IsTrue();
+
+            var accept = Find<Button>(ui.Shop, "Accept");
+            var window = ui.GetViewport().GetVisibleRect();
+            var rect = accept.GetGlobalRect();
+            AssertThat(accept.IsVisibleInTree() && window.Encloses(rect))
+                .OverrideFailureMessage($"Accept is at {rect}, outside the {window.Size} window; closing a sale needs a scroll.")
+                .IsTrue();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     [TestCase]
     public void TheCustomerCard_OffersPresentForAShelvedItem_AndItPresents()
     {

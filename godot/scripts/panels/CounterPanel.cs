@@ -229,14 +229,31 @@ public partial class CounterPanel : SimPanel
         var hero = counter.Active is { } activeId && state.Heroes.TryGetValue(activeId.Value, out var h) ? h : null;
 
         BuildActiveCustomerCard(state, hero);
+
+        // Real-click playtest, 2027-01-01: after Present, the customer's offer and the Accept / Hold
+        // Firm / Counter row sat at the bottom of the counter, past the meters and the desk — Accept
+        // at y=1012 in a 648px window, so closing a sale meant a long scroll. Once an offer stands,
+        // the offer, the customer's reply and the answer row come straight under the customer card.
+        // Decision 2027-01-01 (reversible). Same controls, same names, only their order changes.
+        var offerStands = counter.Active is not null && counter.StandingOfferGold is not null && counter.Presented is not null;
+        if (offerStands)
+        {
+            BuildHaggleControls(counter, hero); // the answer first: it must fit the first screen
+            BuildPresentedAndOffer(state, counter);
+            BuildPresentReplyBubble(counter);
+        }
+
         BuildNextStep(counter, hero);
         BuildMeters(state, counter, hero);
         BuildDesk(state, counter, hero);
-        BuildPresentedAndOffer(state, counter);
-        BuildPresentReplyBubble(counter);
-        // U8: Present/Suggest no longer render a second shelf list HERE — see QueuePresent/
-        // QueueSuggest's own doc. ShopPanel's single shelf list calls them directly.
-        BuildHaggleControls(counter, hero);
+        if (!offerStands)
+        {
+            BuildPresentedAndOffer(state, counter);
+            BuildPresentReplyBubble(counter);
+            // U8: Present/Suggest no longer render a second shelf list HERE — see QueuePresent/
+            // QueueSuggest's own doc. ShopPanel's single shelf list calls them directly.
+            BuildHaggleControls(counter, hero);
+        }
 
         // CounterHandlers.ApplyClose only ever rejects when Counter is null — never true in this
         // branch — so CloseCounter is unconditionally legal here; no GateButton mirror needed.
