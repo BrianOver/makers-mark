@@ -2078,7 +2078,7 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string TalentsLessonText =
-        "A talent needs its prerequisite first, and deeper smithing ones need a "
+        "Talent nodes need their prerequisite first, and deeper smithing ones need a "
         + "matching Forge Tier. Each unlock spends one of today's action slots.";
 
     /// <summary>The once-ever id <see cref="ShowLadderOpenedBeat"/> fires under — a

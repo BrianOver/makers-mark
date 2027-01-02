@@ -68,14 +68,14 @@ public static class MentorCorpus
         + "you already know. Both share the same forge and the same day's action slots.";
 
     public const string OreStandingIsFactionFavourText =
-        "Ore costs every buyer the same; there's no haggling it. Buy from the same "
-        + "faction again and their price to you keeps easing.";
+        "Ore costs every buyer the same; there's no haggling it. The choice is whose "
+        + "favour you bank: buy from the same faction again and their price keeps easing.";
 
     // ── CommissionBoard.cs ────────────────────────────────────────────────────────────────────
 
     public const string ShelfIsPublicCaption =
-        "Anyone may buy off the shelf, and a shelved piece can't be sent to a camped "
-        + "party. Press **Unstock** to hold one back for somebody.";
+        "The shelf pays now; a commission pays more, later. Anyone may buy off the "
+        + "shelf, so press **Unstock** to hold a piece back for somebody.";
 
     // ── LegendsWall.cs ────────────────────────────────────────────────────────────────────────
 
