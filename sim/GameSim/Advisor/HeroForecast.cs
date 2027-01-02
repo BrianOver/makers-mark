@@ -5,7 +5,8 @@ namespace GameSim.Advisor;
 
 /// <summary>One hero's shopping forecast, "as the shelf stands" (B1b): what they would buy right
 /// now if Morning shopping ran this instant, or why they'd pass. Presentation data only.</summary>
-public sealed record HeroShoppingForecast(bool WouldBuy, string? ItemName, string? Reason);
+public sealed record HeroShoppingForecast(
+    bool WouldBuy, string? ItemName, string? Reason, ItemId? Item = null, bool FromPlayerShelf = false);
 
 /// <summary>
 /// Phase B (B1b, R-B2): the advisor's hero forecast — "as the shelf stands, Torvald buys the Iron
@@ -41,6 +42,6 @@ public static class HeroForecast
         var (best, _) = HeroShoppingSystem.EvaluateGearCandidates(state, hero);
         return best is null
             ? new HeroShoppingForecast(WouldBuy: false, ItemName: null, Reason: "nothing on either shelf is worth buying today")
-            : new HeroShoppingForecast(WouldBuy: true, best.Item.Name, best.Verdict!.Reason);
+            : new HeroShoppingForecast(WouldBuy: true, best.Item.Name, best.Verdict!.Reason, best.Item.Id, best.FromPlayerShelf);
     }
 }

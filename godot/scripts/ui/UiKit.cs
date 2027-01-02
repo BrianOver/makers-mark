@@ -278,7 +278,7 @@ public static class UiKit
     /// cref="SectionName"/>), not the one literal "Section" every section used to share. Before
     /// this unit every <see cref="Section"/>-built root in a panel answered to the SAME name —
     /// harmless for a panel with exactly one section, but <see cref="Panels.ShopPanel"/> alone
-    /// composes four ("Who Would Buy This", "Your Shelf", "Unshelved Crafts", "Rival Shelf") in
+    /// composes two ("Your Shelf", "Rival Shelf") in
     /// the same scroll, so <c>FindChild("Section", recursive: true)</c> could only ever reach
     /// whichever one happens to sit first in tree order. <c>ForgePanel.BuildUi</c>'s own
     /// "Morning Vendor" section already worked around this by hand-patching
