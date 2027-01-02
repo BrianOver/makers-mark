@@ -338,7 +338,7 @@ public partial class ShopPanel : SimPanel
         var buyer = new Label
         {
             Name = $"Buyer_{item.Id.Value}",
-            Text = buyers.Count switch { 0 => string.Empty, 1 => buyers[0], var n => $"{buyers[0]} +{n - 1}" },
+            Text = BuyerLine(buyers),
             HorizontalAlignment = HorizontalAlignment.Center,
             ClipText = true,
             MouseFilter = MouseFilterEnum.Ignore,
@@ -374,12 +374,42 @@ public partial class ShopPanel : SimPanel
     private List<string> BuyersOf(ItemId item) =>
         _forecasts.Where(f => f.Answer.FromPlayerShelf && f.Answer.Item == item).Select(f => HeroName(f.Hero)).ToList();
 
-    /// <summary>One line for everything on the shelf that no hero would buy as it stands.</summary>
+    /// <summary>"Torvald", or "Torvald +2" when more would buy it. A name too long for the slot is cut
+    /// short before the count, so the count is never what gets lost.</summary>
+    private static string BuyerLine(IReadOnlyList<string> buyers)
+    {
+        if (buyers.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var count = buyers.Count > 1 ? $" +{buyers.Count - 1}" : string.Empty;
+        var name = buyers[0];
+        while (name.Length > 1 && UiKit.WidestTextWidth([$"{name}{count}"], GameTheme.BodyFontSize) > BuyerTextWidth)
+        {
+            name = name.TrimEnd('…')[..^1].TrimEnd() + "…";
+        }
+
+        return name + count;
+    }
+
+    /// <summary>One line for the gear on the shelf that no hero would buy as it stands. The forecast
+    /// covers ordinary gear shopping only, so a consumable or a piece that fills an accepted
+    /// commission is left out: nobody has said they don't want those.</summary>
     private void BuildNobodyWants(Control parent, GameState state)
     {
-        var unwanted = state.Player.Shelf
-            .Where(e => BuyersOf(e.Item).Count == 0)
-            .Select(e => state.Items[e.Item.Value].Name)
+        var unwantedEntries = state.Player.Shelf
+            .Where(e => BuyersOf(e.Item).Count == 0
+                && state.Items[e.Item.Value].Effect is null
+                && CommissionHandlers.ForecastQueueFor(state, state.Items[e.Item.Value]) is null)
+            .ToList();
+
+        // Two pieces can share a name and only one of them be unwanted; the price tells them apart.
+        var shared = state.Player.Shelf.GroupBy(e => state.Items[e.Item.Value].Name)
+            .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+        var unwanted = unwantedEntries
+            .Select(e => (state.Items[e.Item.Value].Name, e.Price))
+            .Select(e => shared.Contains(e.Name) ? $"{e.Name} at {e.Price}g" : e.Name)
             .Distinct()
             .ToList();
         if (unwanted.Count > 0)
@@ -990,6 +1020,9 @@ public partial class ShopPanel : SimPanel
 
     /// <summary>An empty slot's height. A row with something on it grows to fit the buyer's name.</summary>
     private const float SlotHeight = 92f;
+
+    /// <summary>What a slot's text has to fit in: the slot less its margins.</summary>
+    private const float BuyerTextWidth = SlotWidth - (2 * GameTheme.Space4);
 
     /// <summary>A craft in the player's hands: the item art plus the box's margins.</summary>
     private const float TileSize = 66f;

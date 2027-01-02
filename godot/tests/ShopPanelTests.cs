@@ -854,11 +854,86 @@ public class ShopPanelTests
         try
         {
             ui.OpenPanel("Shop");
-            AssertThat(Find<Label>(ui.Shop, $"Buyer_{KnownForecastItemId.Value}").Text).StartsWith(KnownForecastHeroName);
+            AssertThat(Find<Label>(ui.Shop, $"Buyer_{KnownForecastItemId.Value}").Text)
+                .StartsWith("Torvald").Contains("…"); // the slot is narrower than this name; the card has it whole
             AssertThat(Find<Label>(ui.Shop, $"WouldBuy_{KnownForecastItemId.Value}").Text)
                 .StartsWith("As the shelf stands, ").Contains(KnownForecastHeroName);
             AssertThat(ui.Shop.FindChild("NobodyWants", recursive: true, owned: false)).IsNull();
             AssertThat(RenderedText(ui.Shop)).NotContains("Who Would Buy This"); // the folded list it replaces
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>A long name is cut before the count, and the line always fits its slot.</summary>
+    [TestCase]
+    public async Task ALongBuyerName_KeepsTheCount_AndFitsTheSlot()
+    {
+        var world = KnownBuyerAndItemState();
+        var first = world.Heroes.Values.First(h => h.Name == KnownForecastHeroName);
+        world = world with { Heroes = world.Heroes.ToImmutableSortedDictionary(
+            p => p.Key, p => first with { Id = p.Value.Id, Name = $"{KnownForecastHeroName} {p.Key}" }) };
+        var ui = MountMainUi(new SimAdapter(world));
+        try
+        {
+            ui.Town.WorldViewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+            ui.OpenPanel("Shop");
+            await SettleLayout(ui);
+
+            var label = Find<Label>(ui.Shop, $"Buyer_{KnownForecastItemId.Value}");
+            AssertThat(label.Text).EndsWith($" +{world.Heroes.Count - 1}");
+            AssertThat(UiKit.WidestTextWidth([label.Text], GameTheme.BodyFontSize))
+                .OverrideFailureMessage($"\"{label.Text}\" is wider than its {label.Size.X}px slot, so part of it is clipped.")
+                .IsLessEqual(label.Size.X);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    [TestCase]
+    public void NobodyWants_LeavesOutCommissionedPiecesAndConsumables_AndTellsTwinsApart()
+    {
+        var kael = QueueForecastHero(1, "Kael", gold: 0); // can afford nothing, so the forecast names no buyer
+        var sword = QueueForecastWeapon(1, "Iron Sword");
+        var commission = new Commission(kael.Id, ItemSlot.Weapon, QualityGrade.Common, DeadlineDay: 99, PremiumGold: 40)
+        {
+            Accepted = true,
+        };
+        var heroes = ImmutableSortedDictionary<int, Hero>.Empty.Add(1, kael);
+
+        var ui = MountMainUi(new SimAdapter(QueueForecastWorld(heroes, sword, shelfPrice: 20, commission)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            AssertThat(ui.Shop.FindChild("NobodyWants", recursive: true, owned: false))
+                .OverrideFailureMessage("A piece that fills an accepted commission was called unwanted.")
+                .IsNull();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+
+        var world = QueueForecastWorld(heroes, sword, shelfPrice: 20, commission: null);
+        var twin = QueueForecastWeapon(2, "Iron Sword");
+        var salve = UnshelvedConsumableState().Items[ConsumableTestItemId.Value];
+        ui = MountMainUi(new SimAdapter(world with
+        {
+            Items = world.Items.Add(twin.Id.Value, twin).Add(salve.Id.Value, salve),
+            Player = world.Player with
+            {
+                Shelf = world.Player.Shelf.Add(new ShelfEntry(twin.Id, 500)).Add(new ShelfEntry(salve.Id, 9)),
+            },
+        }));
+        try
+        {
+            ui.OpenPanel("Shop");
+            AssertThat(Find<Label>(ui.Shop, "NobodyWants").Text)
+                .IsEqual("As the shelf stands, nobody would buy: Iron Sword at 20g, Iron Sword at 500g.");
         }
         finally
         {
