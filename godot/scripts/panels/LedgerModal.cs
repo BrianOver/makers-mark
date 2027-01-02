@@ -1557,8 +1557,8 @@ public partial class LedgerModal : SimPanel
                 AddIcon(warrantRow, IconRegistry.Glyph("rune"));
                 var warrantLabel = AddLabel(
                     warrantRow,
-                    $"The blow that landed on {card.HeroName} would have killed {card.HeroName}. The " +
-                    $"apprenticeship's warrant held — {card.HeroName} came home at death's door. {DawnsLeftLine(night)}");
+                    // Was three sentences that named the hero three times (audit #1021).
+                    $"{card.HeroName} should have died on floor {save.Floor}. The warrant held. {DawnsLeftLine(night)}");
                 warrantLabel.Name = "LedgerWarrantSave";
                 warrantLabel.AddThemeColorOverride("font_color", GameTheme.WarnColor);
             }
