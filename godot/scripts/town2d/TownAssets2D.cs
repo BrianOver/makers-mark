@@ -207,12 +207,12 @@ public static class TownAssets2D
     /// tints so six placeholder boxes crowded into one small room still read apart from each other.</summary>
     private static readonly Dictionary<string, (Vector2 Size, Color Color)> StationPlaceholders = new()
     {
-        ["town2d-station-anvil"] = (new Vector2(24, 20), new Color(0.32f, 0.32f, 0.36f)),
-        ["town2d-station-furnace"] = (new Vector2(32, 40), new Color(0.55f, 0.24f, 0.12f)),
-        ["town2d-station-bellows"] = (new Vector2(20, 14), new Color(0.40f, 0.28f, 0.18f)),
-        ["town2d-station-quench"] = (new Vector2(24, 14), new Color(0.20f, 0.32f, 0.38f)),
-        ["town2d-station-shelf"] = (new Vector2(28, 32), new Color(0.38f, 0.30f, 0.20f)),
-        ["town2d-station-rack"] = (new Vector2(28, 32), new Color(0.34f, 0.26f, 0.30f)),
+        ["town2d-station-anvil"] = (new Vector2(30, 40), new Color(0.32f, 0.32f, 0.36f)),
+        ["town2d-station-furnace"] = (new Vector2(42, 56), new Color(0.55f, 0.24f, 0.12f)),
+        ["town2d-station-bellows"] = (new Vector2(36, 40), new Color(0.40f, 0.28f, 0.18f)),
+        ["town2d-station-quench"] = (new Vector2(42, 34), new Color(0.20f, 0.32f, 0.38f)),
+        ["town2d-station-shelf"] = (new Vector2(38, 48), new Color(0.38f, 0.30f, 0.20f)),
+        ["town2d-station-rack"] = (new Vector2(44, 42), new Color(0.34f, 0.26f, 0.30f)),
 
         // U36 (§11, R27): Bryn's own dedicated body (Ui.MentorVoice.SpriteId — a literal here,
         // like every sibling key above, rather than a cross-namespace reference from this generic
