@@ -121,6 +121,33 @@ public partial class Town2D : Control
     public static int ShrinkFor(float screenWidth) =>
         Math.Max(2, (int)MathF.Round(screenWidth / TargetVisibleWorldWidth));
 
+    /// <summary>
+    /// The integer shrink used while the player is inside a room <paramref name="roomSizePx"/> world
+    /// pixels in size, for a town area <paramref name="viewSize"/> logical pixels in size.
+    ///
+    /// <para>The owner's note on the shop was "confusing af looking inside", and the plan's rule for
+    /// rooms is that each one fills the window instead of sitting as a small picture in a dark frame.
+    /// Rooms are 288 to 384 world pixels wide, so at the town's own shrink (about 480 world pixels
+    /// across) a room covered little more than half the window.</para>
+    ///
+    /// <para>The largest whole number that still shows the room's full width, but no more than one
+    /// step past showing its full height: when the two disagree the room overflows a little at the
+    /// top, which is ceiling, and the camera follows the player as it does in town. Never below the
+    /// town's shrink, so walking indoors never zooms out. Pure, so a test can check the ladder.</para>
+    /// </summary>
+    public static int InteriorShrinkFor(Vector2 viewSize, Vector2 roomSizePx)
+    {
+        var town = ShrinkFor(viewSize.X);
+        if (roomSizePx.X <= 0f || roomSizePx.Y <= 0f || viewSize.Y <= 0f)
+        {
+            return town;
+        }
+
+        var showsFullWidth = (int)MathF.Floor(viewSize.X / roomSizePx.X);
+        var oneStepPastFullHeight = (int)MathF.Ceiling(viewSize.Y / roomSizePx.Y);
+        return Math.Max(town, Math.Min(showsFullWidth, oneStepPastFullHeight));
+    }
+
     private const int TileSize = TownLayout2D.TileSize;
 
     /// <summary>How long the camera lingers on the gate when a party leaves. Long enough to read the
@@ -997,6 +1024,7 @@ public partial class Town2D : Control
         InteriorVenueKey = venueKey;
 
         Player.SpawnAt(room.DoorAnchorGlobal);
+        ApplyCanvasShrink(); // the room's own shrink, so it fills the window (InteriorShrinkFor)
 
         Cam.LimitLeft = (int)room.RoomRect.Position.X;
         Cam.LimitTop = (int)room.RoomRect.Position.Y;
@@ -1026,6 +1054,7 @@ public partial class Town2D : Control
         InteriorVenueKey = null;
 
         Player.SpawnAt(doorAnchor);
+        ApplyCanvasShrink(); // back to the town's shrink
 
         Cam.LimitLeft = 0;
         Cam.LimitTop = 0;
@@ -1527,8 +1556,10 @@ public partial class Town2D : Control
         // The control's own width, not the OS window's: the town is full-rect inside MainUi, so these
         // agree in the real game, and in a test that mounts it small the framing still follows the box
         // it was actually given.
-        var width = Size.X > 1f ? Size.X : GetViewportRect().Size.X;
-        var shrink = ShrinkFor(width);
+        var view = Size.X > 1f ? Size : GetViewportRect().Size;
+        var shrink = InteriorActive && InteriorVenueKey is { } venue && _interiorRooms.TryGetValue(venue, out var room)
+            ? InteriorShrinkFor(view, room.RoomRect.Size)
+            : ShrinkFor(view.X);
         if (shrink == CanvasShrink && ViewportContainer.StretchShrink == shrink)
         {
             return;
@@ -1557,9 +1588,23 @@ public partial class Town2D : Control
         // underneath; the camera simply looks elsewhere and then glides back, since Camera2D's own
         // position smoothing eases both directions for free.
         var anchor = _focusRemaining > 0f && _focusTarget is { } focus ? focus : Player.GlobalPosition;
+
+        // Inside a room with a drawer open, look to the right of the player by half the drawer's
+        // width, so the player stands in the middle of the part of the room the drawer leaves
+        // uncovered. ApplyDrawerBiasedRoomClamp lets the view travel that far past the right wall.
+        var drawerWorldWidth = InteriorActive ? OpenDrawerWidthPx / CanvasShrink : 0f;
+        anchor.X += drawerWorldWidth / 2f;
         Cam.GlobalPosition = anchor;
 
         ApplyDrawerBiasedRoomClamp();
+
+        // A drawer opening or closing moves the view at once: easing there would leave the player
+        // under the drawer for the first moments of every panel.
+        if (!Mathf.IsEqualApprox(drawerWorldWidth, _lastDrawerWorldWidth))
+        {
+            _lastDrawerWorldWidth = drawerWorldWidth;
+            Cam.ResetSmoothing();
+        }
     }
 
     /// <summary>
@@ -1611,8 +1656,18 @@ public partial class Town2D : Control
             return;
         }
 
-        Cam.LimitRight = (int)Mathf.Max(trueRight, Cam.LimitLeft + TargetVisibleWorldWidth);
+        // Far enough for the room's right wall to reach the drawer's left edge, and at least far
+        // enough that the limits span a whole view (a room narrower than the view would otherwise
+        // stay pinned against its right wall, under the drawer). Capped so an oversized drawer width
+        // cannot push the clamp out without bound.
+        var drawerWorldWidth = OpenDrawerWidthPx / CanvasShrink;
+        var wanted = Mathf.Max(trueRight + drawerWorldWidth, Cam.LimitLeft + TargetVisibleWorldWidth);
+        Cam.LimitRight = (int)Mathf.Clamp(wanted, trueRight, trueRight + TargetVisibleWorldWidth);
     }
+
+    /// <summary>The drawer bias <see cref="FollowPlayer"/> last applied, in world pixels, so it can
+    /// tell the frame a drawer opens or closes.</summary>
+    private float _lastDrawerWorldWidth;
 
     /// <summary>
     /// Points the camera at <paramref name="worldTarget"/> for <paramref name="seconds"/>, then hands it

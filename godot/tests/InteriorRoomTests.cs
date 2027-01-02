@@ -362,6 +362,63 @@ public class InteriorRoomTests
     }
 
     /// <summary>
+    /// Plan rule for rooms (issue #1011, Wave 3): a room fills the window instead of sitting as a
+    /// small picture in a dark frame. <see cref="Town2D.InteriorShrinkFor"/> is the whole rule, so
+    /// the ladder is pinned here at the two window sizes every screen change is reviewed at: the
+    /// town area of a 1152x648 window (1152x578) and of a 1920x1080 one (1440x740 logical pixels
+    /// once the UI has grown with the window).
+    /// </summary>
+    [TestCase(1152f, 578f, 384f, 224f, 3)] // forge
+    [TestCase(1152f, 578f, 320f, 192f, 3)] // market
+    [TestCase(1152f, 578f, 352f, 208f, 3)] // tavern
+    [TestCase(1152f, 578f, 288f, 176f, 4)] // gatehouse
+    [TestCase(1440f, 740f, 384f, 224f, 3)] // forge
+    [TestCase(1440f, 740f, 320f, 192f, 4)] // market
+    [TestCase(1440f, 740f, 352f, 208f, 4)] // tavern
+    [TestCase(1440f, 740f, 288f, 176f, 5)] // gatehouse
+    public void InteriorShrink_ShowsTheRoomsFullWidth_AndAtMostOneStepPastItsFullHeight(
+        float viewWidth, float viewHeight, float roomWidth, float roomHeight, int expected)
+    {
+        var shrink = Town2D.InteriorShrinkFor(new Vector2(viewWidth, viewHeight), new Vector2(roomWidth, roomHeight));
+
+        AssertThat(shrink).IsEqual(expected);
+        AssertThat(roomWidth * shrink)
+            .OverrideFailureMessage("The room is wider than the view at this shrink, so part of the station row is off screen.")
+            .IsLessEqual(viewWidth);
+        AssertThat(shrink)
+            .OverrideFailureMessage("Walking indoors zoomed out: a room's shrink must never be below the town's.")
+            .IsGreaterEqual(Town2D.ShrinkFor(viewWidth));
+    }
+
+    /// <summary>The live half of the rule above: entering a room applies that room's shrink, and
+    /// walking out restores the town's.</summary>
+    [TestCase("forge")]
+    [TestCase("market")]
+    [TestCase("tavern")]
+    [TestCase("minegate")]
+    public async Task EnteringARoom_AppliesItsShrink_AndLeavingRestoresTheTowns(string venueKey)
+    {
+        var town = Mount();
+        try
+        {
+            town.WorldViewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+            await SettleLayout(town);
+            var townShrink = town.CanvasShrink;
+
+            town.EnterInterior(venueKey);
+            await SettleLayout(town);
+            var expected = Town2D.InteriorShrinkFor(town.Size, town.FindInteriorRoom(venueKey).RoomRect.Size);
+            AssertThat(town.CanvasShrink).IsEqual(expected);
+            AssertThat(town.ViewportContainer.StretchShrink).IsEqual(expected);
+
+            town.ExitInterior();
+            await SettleLayout(town);
+            AssertThat(town.CanvasShrink).IsEqual(townShrink);
+        }
+        finally { town.Free(); }
+    }
+
+    /// <summary>
     /// P2-SCREEN-21 negative control: <see cref="Town2D.OpenDrawerWidthPx"/> defaults to 0, and
     /// <see cref="Town2D.ApplyDrawerBiasedRoomClamp"/> must no-op at 0 — every room's clamp stays
     /// exactly at its own true right edge, byte-identical to before this unit, when nothing covers
