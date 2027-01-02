@@ -56,7 +56,7 @@ internal abstract partial class ForgeSceneCanvas : Control
     public static Vector2 BilletOnAnvil(Vector2 size)
     {
         var u = UnitFor(size);
-        return new Vector2(size.X * 0.505f + 16f * u, size.Y * FloorLine - 152f * u);
+        return new Vector2(size.X * 0.505f + 16f * u, size.Y * FloorLine - 143f * u);
     }
 
     /// <summary>The middle of the water in the trough.</summary>
@@ -158,7 +158,11 @@ internal abstract partial class ForgeSceneCanvas : Control
         var goodY = Math.Clamp((goodTop + goodBottom) / 2f, top + line * 1.5f, bottom - line * 1.5f);
         var hotY = Math.Min((top + goodTop) / 2f, goodY - line);
         var coldY = Math.Max((goodBottom + bottom) / 2f, goodY + line);
-        var textX = x + w + 9f * u;
+        var textX = x + w + 12f * u;
+
+        // The words get their own dark strip: drawn straight on the tool wall they vanished into it.
+        var widest = GetThemeDefaultFont().GetStringSize("Too hot", HorizontalAlignment.Left, -1, font).X;
+        DrawRect(new Rect2(x + w + 5f * u, top - 5f * u, widest + 13f * u, h + 10f * u), new Color(Ink, 0.72f));
         DrawWords("Too hot", new Vector2(textX, hotY), font, TooHotColor.Lightened(0.15f));
         DrawWords("Good", new Vector2(textX, goodY), font, GoodColor.Lightened(0.15f));
         if (bottom - goodBottom > 1f) // a soft quench's band can reach the very bottom: then nothing is too cold

@@ -623,6 +623,40 @@ public class ForgeTwoActTests
         });
     }
 
+    /// <summary>However hot the piece arrives, the gold band must stay open long enough to press in.</summary>
+    [TestCase(1000)]
+    [TestCase(600)]
+    public void TheGoldBand_IsOpenForAFairWhile_BeforeTimeRunsOut(int heat)
+    {
+        foreach (var tier in new[] { 1, 3 })
+        {
+            var quench = new QuenchMinigame();
+            try
+            {
+                var recipe = ProfessionRegistry.Blacksmith.Recipes.Values.First(r => r.Tier == tier);
+                quench.Configure(recipe, ScriptedSession.CraftMaterial, ProfessionRegistry.Blacksmith, ImmutableSortedSet<string>.Empty,
+                    new ForgeMinigame.ShapingResult(ImmutableList<int>.Empty, ImmutableList<int>.Empty, PathSeed: 0, HeatYPermille: heat, StrikesLanded: 0));
+                var open = 0.0;
+                while (!quench.Completed)
+                {
+                    quench.Advance(0.02);
+                    if (!quench.Completed && Math.Abs(quench.HeatYPermille - quench.TargetTroughPermille) <= quench.BandHalfWidthPermille)
+                    {
+                        open += 0.02;
+                    }
+                }
+
+                AssertThat(open >= 0.5)
+                    .OverrideFailureMessage($"Tier {tier} from heat {heat}: the gold band was open for only {open:0.00}s.")
+                    .IsTrue();
+            }
+            finally
+            {
+                quench.Free();
+            }
+        }
+    }
+
     /// <summary>#1018: the result says what the one press was, and a run nobody pressed says so.</summary>
     [TestCase(900, 0.1, "Early")]
     [TestCase(150, 0.1, "In range")]

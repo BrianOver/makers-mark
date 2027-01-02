@@ -1296,7 +1296,7 @@ public sealed partial class ForgeMinigame : PanelContainer
                     "Too hot" => TooHotColor,
                     _ => new Color(0.92f, 0.88f, 0.95f),
                 };
-                DrawWords(_word, billet + new Vector2(-62f, -26f - 16f * t) * u, Mathf.RoundToInt(26f * u),
+                DrawWords(_word, billet + new Vector2(-14f, -84f - 14f * t) * u, Mathf.RoundToInt(26f * u),
                     new Color(color, Math.Min(1f, _wordLife / 0.3f)), centred: true);
             }
         }

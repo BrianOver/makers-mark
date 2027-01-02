@@ -60,6 +60,9 @@ internal sealed class ScenePlaque
         Line.AddThemeFontSizeOverride("font_size", 18);
         Line.AddThemeColorOverride("font_outline_color", new Color(0.07f, 0.05f, 0.08f));
         Line.AddThemeConstantOverride("outline_size", 6);
+        var backing = new StyleBoxFlat { BgColor = new Color(0.07f, 0.05f, 0.08f, 0.72f) };
+        backing.SetCornerRadiusAll(4);
+        Line.AddThemeStyleboxOverride("normal", backing);
         column.AddChild(Line);
         Root = column;
     }

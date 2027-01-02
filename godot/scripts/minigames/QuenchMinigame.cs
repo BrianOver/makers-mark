@@ -72,6 +72,13 @@ public sealed partial class QuenchMinigame : PanelContainer
         _ => Tier3BandHalfWidthPermille,
     };
 
+    /// <summary>A billet always crosses the whole band at least this long before the time runs out.
+    /// At the plain rate a white-hot one reached the gold with 0.3 of its 4 seconds left, so the
+    /// player who finished shaping hottest had no fair press at all. It now cools faster instead.</summary>
+    public const double BandLeadSeconds = 0.4;
+
+    private double _coolingPerSecond = QuenchHeatDrainPermillePerSecond;
+
     public string RecipeId { get; private set; } = string.Empty;
     public string MaterialKey { get; private set; } = string.Empty;
     public int PathSeed { get; private set; }
@@ -236,6 +243,10 @@ public sealed partial class QuenchMinigame : PanelContainer
 
         XPermille = ForgeMinigame.ShapingFinishPermille;
         HeatYPermille = handoff.HeatYPermille;
+        var bandBottom = Math.Max(0, TargetTroughPermille - BandHalfWidthPermille);
+        _coolingPerSecond = Math.Max(
+            QuenchHeatDrainPermillePerSecond,
+            (HeatYPermille - bandBottom) / (QuenchDurationSeconds - BandLeadSeconds));
         Completed = false;
         WasCancelled = false;
         EmittedAction = null;
@@ -271,7 +282,7 @@ public sealed partial class QuenchMinigame : PanelContainer
         var t = Math.Clamp(_elapsed / QuenchDurationSeconds, 0.0, 1.0);
         XPermille = ForgeMinigame.ShapingFinishPermille +
             (int)Math.Round(t * (1000 - ForgeMinigame.ShapingFinishPermille));
-        HeatYPermille = Math.Max(0, HeatYPermille - (int)Math.Round(QuenchHeatDrainPermillePerSecond * delta));
+        HeatYPermille = Math.Max(0, HeatYPermille - (int)Math.Round(_coolingPerSecond * delta));
 
         _sampleAccumulator += delta;
         while (_sampleAccumulator >= SampleIntervalSeconds && _samples.Count / 2 < MaxSamples)
@@ -509,8 +520,8 @@ public sealed partial class QuenchMinigame : PanelContainer
             DrawRoom(Size);
             DrawHeatGauge(Size);
 
-            var piece = TroughWater(Size) + new Vector2(-4f, -58f + 2f * Mathf.Sin(Anim * 2f)) * u;
-            DrawBillet(_billet, piece, shapeFraction: 1f, u, scale: 2.8f);
+            var piece = TroughWater(Size) + new Vector2(10f, -58f + 2f * Mathf.Sin(Anim * 2f)) * u;
+            DrawBillet(_billet, piece, shapeFraction: 1f, u, scale: 2.2f);
 
             // The tongs come down from above and close on the middle of the piece.
             foreach (var (width, color) in new[] { (7f, new Color(0.10f, 0.09f, 0.12f)), (4f, new Color(0.48f, 0.48f, 0.55f)) })
