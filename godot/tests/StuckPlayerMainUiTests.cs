@@ -81,6 +81,10 @@ public class StuckPlayerMainUiTests
         {
             var step = ui.Tutorial.Step;
 
+            // Two-thirds of a window standing still first: the walk must discard it, not pause it.
+            ui._Process(MainUi.StuckIdleThresholdSeconds * 2 / 3);
+            AssertThat(ui.Mentor.Visible).IsFalse();
+
             ui.Town.Player.Velocity = new Godot.Vector2(130f, 0f);
             ui._Process(MainUi.StuckIdleThresholdSeconds + 0.1);
             AssertThat(ui.Mentor.Visible)

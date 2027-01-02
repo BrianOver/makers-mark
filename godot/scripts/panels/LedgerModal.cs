@@ -1558,7 +1558,8 @@ public partial class LedgerModal : SimPanel
                 var warrantLabel = AddLabel(
                     warrantRow,
                     // Was three sentences that named the hero three times (audit #1021).
-                    $"{card.HeroName} should have died on floor {save.Floor}. The warrant held. {DawnsLeftLine(night)}");
+                    // No floor number: WarrantCopy_NeverStatesASurvivalNumber allows no digit in this line.
+                    $"{card.HeroName} should have died tonight. The warrant held. {DawnsLeftLine(night)}");
                 warrantLabel.Name = "LedgerWarrantSave";
                 warrantLabel.AddThemeColorOverride("font_color", GameTheme.WarnColor);
             }
