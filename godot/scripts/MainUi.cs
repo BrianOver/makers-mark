@@ -1761,7 +1761,7 @@ public partial class MainUi : Control
 
         Objective.Refresh(
             state,
-            Tutorial.TopSlotText(state, locationId), // U23: tutorial overrides the top slot only
+            Tutorial.TopSlotText(state, locationId, workshopDrawerOpen: Drawer.CurrentPanelId == "Forge"), // U23: tutorial overrides the top slot only; W1-6: names the drawer button once it is open
             Tutorial.Active ? Tutorial.CurrentActPositionLabel : null); // P2-SCREEN-06: title bar suffix
         // U10 (§11.14.14): used to be a hardcoded conditional chain here — "the forge spotlight,
         // else the current chain step, else the loss row" — that every new pointing feature had to
@@ -1849,6 +1849,20 @@ public partial class MainUi : Control
     /// this stays its own short, hand-picked list rather than every id <see cref="ModalContent"/> can
     /// now resolve.</summary>
     private static readonly string[] ModalAnchorSurfaces = ["Ledger", "Commissions", "Legends", "Camp", "Forecast"];
+
+    /// <summary>W1-6 (#1011, Brian's note 5: "The intro text stays even after opening the forge"):
+    /// Bryn's cold open is spoken in the square, about the square. It sat on screen until "Got it",
+    /// so the forge's own first lessons queued BEHIND it and the player stood at the bench reading
+    /// the welcome. Walking into any building now retires it as if "Got it" had been pressed: it
+    /// was already consumed and stays in the Lessons book, so nothing is lost, and whatever was
+    /// queued behind it (or the room's own lesson, next) takes the banner.</summary>
+    private void RetireColdOpenOnArrival()
+    {
+        if (Mentor.Visible && Mentor.CurrentLine == ObjectiveTracker.Plain(MentorVoice.Speak(TutorialFlow.FirstMorningBeatText)))
+        {
+            Mentor.Dismiss();
+        }
+    }
 
     private string? CurrentLocationPanelId() =>
         Drawer.CurrentPanelId ?? (Town.InteriorActive ? PanelIdForVenue(Town.InteriorVenueKey!) : null);
@@ -3343,7 +3357,7 @@ public partial class MainUi : Control
 
         var state = Adapter.CurrentState;
         var anchor = Tutorial.AnchorFor(state, CurrentOpenSurfaceId());
-        var line = Tutorial.TopSlotText(state, CurrentLocationPanelId());
+        var line = Tutorial.TopSlotText(state, CurrentLocationPanelId(), workshopDrawerOpen: Drawer.CurrentPanelId == "Forge");
         if (line is null)
         {
             return;
@@ -4108,6 +4122,7 @@ public partial class MainUi : Control
         {
             TabFade.Trigger();
             UpdateEngaged(); // click-out/Esc close the same latch update an OpenPanel("Town") gets
+            RefreshObjectiveLine(); // W1-6: the card names the drawer's button only while it is open
         };
 
         // --- ledger modal overlay (sibling after the drawer = draws on top) --
@@ -5015,6 +5030,7 @@ public partial class MainUi : Control
             // P2-SCREEN-15: its return is whichever first-touch lesson this exact arrival spoke
             // (the forge's slot-budget/station-press pair, empty everywhere else and on any later
             // arrival) — spoken here, same once-ever gate, rather than discarded as it used to be.
+            RetireColdOpenOnArrival();
             foreach (var line in Tutorial.NotifyEnteredBuilding(venueKey))
             {
                 Mentor.ShowFirstTouch(line);
@@ -5049,6 +5065,8 @@ public partial class MainUi : Control
 
         if (venueKey is not null)
         {
+            RetireColdOpenOnArrival();
+
             // P2-SCREEN-15: same routing as the walkable-interior branch above — no split lesson
             // currently anchors a drawer-only venue, so this loop runs empty in practice today, but
             // the NEXT one that does is covered here for free rather than needing its own wiring.

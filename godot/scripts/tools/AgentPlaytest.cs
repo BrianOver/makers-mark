@@ -1260,6 +1260,14 @@ public partial class AgentPlaytest : Node
         var maxTurns = EnvInt("AGENT_PLAYTEST_MAX_TURNS", DefaultMaxTurns);
         var timeoutMs = EnvInt("AGENT_PLAYTEST_TIMEOUT_MS", DefaultCommandTimeoutMs);
 
+        // AGENT_PLAYTEST_FRONT_DOOR=1 opens the campaign the way NewGameSelect's Begin press does,
+        // with Bryn's cold open on screen, so a run can check what a real first morning shows.
+        // Off by default: every earlier run started without it.
+        if (EnvInt("AGENT_PLAYTEST_FRONT_DOOR", 0) == 1)
+        {
+            MainUi.FirstMorningBeatPending = true;
+        }
+
         var ui = GD.Load<PackedScene>("res://scenes/panels/main_ui.tscn").Instantiate<MainUi>();
         AddChild(ui);
         await Settle(24); // let the fresh campaign finish laying out before the first observation
