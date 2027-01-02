@@ -448,6 +448,7 @@ public class CounterPanelTests
         try
         {
             PressEnabled(ui, "AdvancePhase");
+            AssertThat(RenderedText(ui.Shop)).Contains("they would buy the Test Blade off your shelf for 8g.");
             PressEnabled(ui.Shop, "LeaveCustomer");
 
             AssertThat(ui.Adapter.CurrentState.Phase).IsNotEqual(DayPhase.Morning);
@@ -456,6 +457,25 @@ public class CounterPanelTests
             // What the question promised: no sale at 45g, and they still bought off the shelf at its 8g.
             ui.OpenPanel("Shop");
             AssertThat(Find<Label>(ui.Shop, "SoldToday").Text).IsEqual("Sold today: Test Blade to Buyer1 for 8g.");
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>On day 1 the question promised a shelf sale and the customer went to the rival.</summary>
+    [TestCase]
+    public void Bell_OnAStandingOffer_SaysWhenTheRivalWouldGetTheSale()
+    {
+        var state = CounterFixture(
+            round: 1, interest: 0, patience: 3, goodwill: 0, standingOffer: 45, presented: ShopItemId) with { NextItemId = 9000 };
+        var plain = state.Items[ShopItemId.Value] with { Stats = new ItemStats(Attack: 1, Defense: 0, Weight: 2) };
+        var ui = MountMainUi(new SimAdapter(state with { Items = state.Items.SetItem(ShopItemId.Value, plain) }));
+        try
+        {
+            PressEnabled(ui, "AdvancePhase");
+            AssertThat(RenderedText(ui.Shop)).Contains("they would buy from the rival.");
         }
         finally
         {

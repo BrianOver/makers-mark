@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameSim.Advisor;
 using GameSim.Classes;
 using GameSim.Contracts;
 using GameSim.Counter;
@@ -228,7 +229,7 @@ public partial class CounterPanel : SimPanel
             BuildCustomer(body, state, counter, hero, offerStands);
             if (offerStands && _leaveAskedAt == Moment)
             {
-                BuildLeaveQuestion(body, counter, hero);
+                BuildLeaveQuestion(body, state, counter, hero);
                 return;
             }
 
@@ -344,9 +345,9 @@ public partial class CounterPanel : SimPanel
     }
 
     /// <summary>The bell's question, in place of the three answers until it is settled. The cost it names
-    /// is the sim's: closing drops the offer, and a hero who has not bought then shops the shelf at its
-    /// tags (<c>HeroShoppingSystem</c>).</summary>
-    private void BuildLeaveQuestion(Control body, CounterState counter, Hero hero)
+    /// is the sim's: closing drops the offer, and a hero who has not bought then shops both shelves, which
+    /// is what <see cref="HeroForecast"/> answers.</summary>
+    private void BuildLeaveQuestion(Control body, GameState state, CounterState counter, Hero hero)
     {
         var question = AddLabel(body, $"Leave {hero.Name} waiting?");
         question.Name = "LeaveQuestion";
@@ -354,7 +355,7 @@ public partial class CounterPanel : SimPanel
         AddLabel(
             body,
             $"Their {counter.StandingOfferGold}g offer for the {ItemName(counter.Presented!.Value)} ends. "
-            + "They can still buy off your shelf, at its price.");
+            + $"As the shelf stands, they would {InsteadOfTheOffer(state, hero)}.");
 
         var row = AddRow(body);
         var stay = AddButton(row, "StayWithCustomer", $"Stay with {hero.Name}", Verdict.Ok, () =>
@@ -367,6 +368,19 @@ public partial class CounterPanel : SimPanel
         StylePrimary(stay);
         var leave = AddButton(row, "LeaveCustomer", "Leave and send them off", Verdict.Ok, () => LeaveConfirmed?.Invoke());
         leave.CustomMinimumSize = new Vector2(0, AnswerButtonHeight);
+    }
+
+    private static string InsteadOfTheOffer(GameState state, Hero hero)
+    {
+        var next = HeroForecast.ForShelfAsItStands(state, hero.Id);
+        if (!next.WouldBuy)
+        {
+            return "buy no gear today";
+        }
+
+        return state.Player.Shelf.FirstOrDefault(e => next.FromPlayerShelf && e.Item == next.Item) is { } entry
+            ? $"buy the {next.ItemName} off your shelf for {entry.Price}g"
+            : "buy from the rival";
     }
 
     private const float PriceLabelWidth = 112f;
