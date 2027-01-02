@@ -339,7 +339,7 @@ public sealed partial class AlchemyBrewPuzzle : PanelContainer
                 ? "Recipe — match the top row, pour left to right:"
                 : "Brewed from memory — hover the recipe book to peek, free, any time.";
         _pouredLabel.Text = Completed
-            ? $"Brewed! (score {EmittedAction?.SubScores?[2]}‰)"
+            ? "Brewed!"
             : WasCancelled
                 ? "Cancelled."
                 : $"Cauldron: {Poured.Count}/{RequiredPours} poured";

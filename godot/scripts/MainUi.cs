@@ -1323,7 +1323,7 @@ public partial class MainUi : Control
         // own doc for why that distinction matters). Cheap (a handful of float comparisons); a no-op
         // in effect whenever the banner itself is not visible.
         LayoutNextStepLine(); // Wave 2 part 2: before the mentor card, which stands above it
-        Mentor.HeldBack = MinigameOnScreen;
+        Mentor.HeldBack = MinigameOnScreen || Forge.LessonStandsAside;
         Mentor.PositionDock(
             Overlay.PulsingTargetRect(), Mathf.Max(Docket.ReservedFootprintHeight, NextStepReservedBottom()), Drawer.IsOpen,
             null);
