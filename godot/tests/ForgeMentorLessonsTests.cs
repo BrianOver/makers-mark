@@ -79,8 +79,17 @@ public class ForgeMentorLessonsTests
             // settle is needed to read the result, same discipline PanelControlAnchorTests uses.
             await SettleLayout(ui);
             ui.Overlay.Tick(0.016);
+            // W1-5 (#1011 rule 2): the dropdown sits under the open minigame, so its outline waits
+            // until the run ends rather than drawing over the minigame.
             AssertThat(Find<ColorRect>(ui, "TutorialOverlayTop").Visible)
-                .OverrideFailureMessage("MentorSpotlightChanged fired but the tutorial overlay never actually pulsed the spotlighted control.")
+                .OverrideFailureMessage("The spotlight's outline drew over the open minigame.")
+                .IsFalse();
+            PressEnabled(ui.Forge, "ForgeMinigameCancel");
+            ui.RefreshAll();
+            await SettleLayout(ui);
+            ui.Overlay.Tick(0.016);
+            AssertThat(Find<ColorRect>(ui, "TutorialOverlayTop").Visible)
+                .OverrideFailureMessage("MentorSpotlightChanged fired but the tutorial overlay never pulsed the spotlighted control once the minigame closed.")
                 .IsTrue();
         }
         finally

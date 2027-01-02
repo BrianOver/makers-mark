@@ -346,6 +346,8 @@ public partial class ForgePanel : SimPanel
 
     public override void _Process(double delta)
     {
+        PlaceMentorBanner();
+
         // G1: drive the furnace glow continuously off the LIVE heat gauge whenever the overlay is
         // open — a per-frame poll rather than an event, since the gauge itself changes every
         // frame the minigame's own _Process ticks Advance(delta).
@@ -2883,6 +2885,7 @@ public partial class ForgePanel : SimPanel
 
         _mentorLabel!.Text = fired;
         _mentorBanner!.Visible = true;
+        PlaceMentorBanner();
         MentorSpotlight = spotlight;
         MentorSpotlightChanged?.Invoke();
         return true;
@@ -2894,6 +2897,56 @@ public partial class ForgePanel : SimPanel
     /// <summary>True while Bryn's lesson card is covering the drawer — the timed minigames wait on
     /// it (<see cref="ForgeMinigame.HoldClock"/>), so reading a lesson never costs a grade.</summary>
     public bool LessonIsUp() => _mentorBanner is { Visible: true };
+
+    /// <summary>W1-5 (#1011 rule 2, Brian's notes 8 and 11): true while any of the five minigames
+    /// (forge, quench, brew, bench, frame) is open in this panel.</summary>
+    public bool MinigameOpen =>
+        _minigame is { Visible: true } || _quench is { Visible: true } || _brewPuzzle is { Visible: true }
+        || _engineeringBench is { Visible: true } || _tanningFrame is { Visible: true };
+
+    /// <summary>W1-5: the room the lesson card keeps clear below it in the world area, for the
+    /// next-step line and the "Tomorrow at the Counter" chip.</summary>
+    private const float MentorWorldBottomReserve = 140f;
+
+    /// <summary>
+    /// W1-5 (#1011 rule 2: nothing covers a live minigame). The lesson card used to fill this panel
+    /// from edge to edge, so the lessons that teach a minigame ("this is the shaping heat", "the
+    /// material sets a ceiling") sat on top of the very thing they explained, and the player read
+    /// them over a paused anvil they could not see. While a minigame is open the card leaves the
+    /// drawer: it takes the world area to the panel's left (below the top strip, above the
+    /// next-step line), with no backdrop, so the whole minigame stays in view beside it. Outside a
+    /// minigame it stays where it always was.
+    /// </summary>
+    private void PlaceMentorBanner()
+    {
+        if (_mentorBanner is null)
+        {
+            return;
+        }
+
+        var aside = _mentorBanner.Visible && MinigameOpen && IsVisibleInTree() && GetGlobalRect().Position.X > MentorBannerWrapWidth;
+        if (aside == _mentorBanner.TopLevel && !aside)
+        {
+            return;
+        }
+
+        if (!aside)
+        {
+            _mentorBanner.TopLevel = false;
+            _mentorBanner.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            _mentorBanner.AddThemeStyleboxOverride("panel", GameTheme.PanelStyleWood());
+            return;
+        }
+
+        var panel = GetGlobalRect();
+        var viewportHeight = GetViewportRect().Size.Y;
+        _mentorBanner.TopLevel = true;
+        _mentorBanner.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        _mentorBanner.GlobalPosition = new Vector2(0f, panel.Position.Y);
+        _mentorBanner.Size = new Vector2(
+            panel.Position.X,
+            Mathf.Max(120f, viewportHeight - MentorWorldBottomReserve - panel.Position.Y));
+    }
 
     private void DismissMentorBanner()
     {
