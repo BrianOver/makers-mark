@@ -92,9 +92,28 @@ public partial class LessonsPanel : SimPanel
     };
 
     /// <summary>Copy for <paramref name="id"/>'s card heading — see <see cref="FirstTouchTitles"/>'s
-    /// own doc for why an unrecognized id falls back to itself instead of throwing.</summary>
-    private static string FirstTouchTitle(string id) =>
-        FirstTouchTitles.TryGetValue(id, out var title) ? title : id;
+    /// own doc for why an unrecognized id falls back to itself instead of throwing.
+    /// <para>Two families of ids are built at run time and carry a colon (audit #1017: the book
+    /// showed headings such as "idle-help:BuyMaterial"). Each family gets one plain title.</para></summary>
+    public static string FirstTouchTitle(string id)
+    {
+        if (FirstTouchTitles.TryGetValue(id, out var title))
+        {
+            return title;
+        }
+
+        if (id.StartsWith("idle-help:", System.StringComparison.Ordinal))
+        {
+            return "Bryn's reminder";
+        }
+
+        if (id.StartsWith("refusal-x", System.StringComparison.Ordinal))
+        {
+            return "When something will not work";
+        }
+
+        return id;
+    }
 
     private VBoxContainer? _content;
 

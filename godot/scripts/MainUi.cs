@@ -1651,6 +1651,16 @@ public partial class MainUi : Control
             return;
         }
 
+        // Playtest finding (2027-01-02): on a fresh save, walking from the forge to the tavern
+        // takes about as long as the idle window, and walking is not a submitted action, so the
+        // material-vendor lesson opened as the player stepped into the tavern. A player who is
+        // walking is exploring, not stuck. The clock starts fresh when they stop.
+        if (Town?.Player is { } smith && smith.Velocity.LengthSquared() > 1f)
+        {
+            _stuck.ResetIdle();
+            return;
+        }
+
         if (_stuck.TickIdle(delta, StuckIdleThresholdSeconds))
         {
             Mentor.ShowFirstTouch(Tutorial.ConsumeFirstTouch(

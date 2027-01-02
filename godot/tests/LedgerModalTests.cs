@@ -1103,7 +1103,7 @@ public class LedgerModalTests
             ui.Ledger.ShowFor(2);
             var ledgerText = RenderedText(ui.Ledger);
 
-            AssertThat(ledgerText).Contains("would have killed Torvald");
+            AssertThat(ledgerText).Contains("Torvald should have died tonight");
             AssertThat(ledgerText).Contains("warrant held");
             AssertThat(ledgerText)
                 .OverrideFailureMessage($"expected the dawns-left line for day 2; got: {ledgerText}")

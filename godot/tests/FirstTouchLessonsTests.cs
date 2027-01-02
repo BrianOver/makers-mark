@@ -18,6 +18,21 @@ namespace GodotClient.Tests;
 [TestSuite]
 public class FirstTouchLessonsTests
 {
+    /// <summary>Audit #1017: lesson ids built at run time reached the Lessons book as headings
+    /// ("idle-help:BuyMaterial"). No heading may show a colon id.</summary>
+    [TestCase("idle-help:BuyMaterial")]
+    [TestCase("idle-help:Craft")]
+    [TestCase("refusal-x3:You need two copper first.")]
+    public void RunTimeLessonIds_GetAPlainTitle_NeverTheRawId(string id)
+    {
+        var title = GodotClient.Panels.LessonsPanel.FirstTouchTitle(id);
+
+        AssertThat(title).IsNotEqual(id);
+        AssertThat(title).NotContains(":");
+        AssertThat(title).NotContains("idle-help");
+        AssertThat(title).NotContains("refusal-x");
+    }
+
     [TestCase]
     public void Consume_ReturnsTheText_TheFirstTimeAnIdIsPassed()
     {
