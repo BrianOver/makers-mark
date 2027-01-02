@@ -742,7 +742,10 @@ function Get-PilotForgeMinigameCommand {
     # run; map the word to a representative heat so the thresholds below keep their meaning.
     $act1 = [regex]::Match($screen, '(?<word>White-hot|Cold|Hot)(?<pump>, pumping)?\s+\u2014')
     if ($act1.Success) {
-        $heat = switch ($act1.Groups['word'].Value) { 'Cold' { 0 } 'White-hot' { 1000 } default { 500 } }
+        # "Hot" maps above $pumpUntil on purpose: the word does not change between 121 and 999, so
+        # waiting for "White-hot" would hold one unchanged screen for ~3.5 s and trip the generic
+        # stuck detector. Hot is already workable, so the pilot stops pumping and strikes.
+        $heat = switch ($act1.Groups['word'].Value) { 'Cold' { 0 } 'White-hot' { 1000 } default { 800 } }
         $pumping = $act1.Groups['pump'].Success
         # Per-run jitter (seeded, not per-call) would need extra state to stay stable across a whole
         # craft attempt; a fixed skilled-but-not-perfect threshold pair is honest enough here -- the
