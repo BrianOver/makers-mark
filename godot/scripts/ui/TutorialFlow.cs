@@ -1401,14 +1401,14 @@ public sealed partial class TutorialFlow : PanelContainer
             // wrapper, quoting the live tooltip verbatim still does not fit 3 lines — the tooltip text
             // itself is the floor, not this row's own wording.
             TutorialStep.MeetHeroes =>
-                $"{StepPrefix(def)}: top right tray icon: \"{GodotClient.MainUi.RenownTrayTooltip}\".",
+                $"{StepPrefix(def)}: **Menu** (top right) → **Heroes**: every hero's card, standing and deeds.",
             // P2-SCREEN-31: trimmed hard — same shape as MeetHeroes above, and the same HONEST
             // EXCEPTION: MainUi.CommissionsTrayTooltip (67 chars) plus the mandatory "No one is
             // asking today" gating fold (GatingFoldedIntoInstructionTests) together outrun the
             // 3-line budget before this row's own wording adds anything at all. MustName only
             // requires "tray"/"Commissions"/"Accept"/"Decline", all still present.
             TutorialStep.Commission =>
-                $"{StepPrefix(def)}: tray icon: \"{GodotClient.MainUi.CommissionsTrayTooltip}\" " +
+                $"{StepPrefix(def)}: **Menu** → **Commissions**: the open board of hero requests " +
                 "— **Accept** or **Decline** one.",
             _ => string.Empty,
         };

@@ -5581,8 +5581,26 @@ public partial class MainUi : Control
             return;
         }
 
+        // The Menu list closes on a press anywhere outside it (and outside the Menu button, whose own
+        // handler toggles it). Not consumed: the press still reaches whatever was pressed.
+        if (MenuPopup is { Visible: true }
+            && @event is InputEventMouseButton { Pressed: true } press
+            && !MenuPopup.GetGlobalRect().HasPoint(press.GlobalPosition)
+            && !MenuButton.GetGlobalRect().HasPoint(press.GlobalPosition))
+        {
+            CloseMenu();
+        }
+
         if (@event is not InputEventKey { PhysicalKeycode: Key.Escape, Pressed: true })
         {
+            return;
+        }
+
+        // Escape closes the Menu list first, before any other rung of the ladder below.
+        if (MenuPopup is { Visible: true })
+        {
+            CloseMenu();
+            GetViewport()?.SetInputAsHandled();
             return;
         }
 
