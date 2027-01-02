@@ -419,7 +419,7 @@ public partial class ShopPanel : SimPanel
             if (state.Counter is { Closed: false } counter && counter.Active is not null)
             {
                 var counterRow = AddRow(cardBody);
-                AddButton(counterRow, $"Present_{itemId.Value}", "Present", Verdict.Ok, () => _counter!.QueuePresent(itemId));
+                AddButton(counterRow, $"Present_{itemId.Value}", "Offer it", Verdict.Ok, () => _counter!.QueuePresent(itemId));
                 AddButton(counterRow, $"Suggest_{itemId.Value}", "Suggest", Verdict.Ok, () => _counter!.QueueSuggest(itemId, item.Name));
             }
 
@@ -586,7 +586,7 @@ public partial class ShopPanel : SimPanel
             {
                 ["kind"] = UnshelvedKind, ["itemId"] = itemId.Value, ["price"] = (int)priceSpin.Value,
             };
-            var stock = new Button { Name = $"Stock_{item.Id.Value}", Text = "Stock" };
+            var stock = new Button { Name = $"Stock_{item.Id.Value}", Text = "Put on the shelf" };
             stock.Pressed += () => PlaceOnShelf(itemId.Value, (int)priceSpin.Value);
             var soldConsumable = item.Effect is not null
                 && state.EventLog.Any(e => e is ItemSold sold && sold.Item == itemId);

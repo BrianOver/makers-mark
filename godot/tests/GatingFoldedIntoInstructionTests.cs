@@ -45,7 +45,7 @@ public class GatingFoldedIntoInstructionTests
 
             AssertThat(copy)
                 .OverrideFailureMessage("OpenCounter's own instruction (press Open Counter) must survive the fold, not be replaced by it.")
-                .Contains("Open Counter");
+                .Contains("Serve a customer");
             AssertThat(copy)
                 .OverrideFailureMessage("An empty shelf's own reason never reached the card's one instruction line.")
                 .Contains("Nothing on the shelf yet");
@@ -217,6 +217,23 @@ public class GatingFoldedIntoInstructionTests
     /// them survives byte-identical, since this unit never touches <see cref="TutorialFlow.WaitText"/>'s
     /// real (non-fallback) cases, only deletes the one line that could never legitimately be reached.
     /// </summary>
+    /// <summary>W1-3 review: an open counter with nobody at it shows only Close Counter, so the
+    /// card must not send the player to "Serve a customer", which is not on screen then.</summary>
+    [TestCase]
+    public void AnOpenCounterWithNobodyAtIt_NeverNamesServeACustomer()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            var openEmpty = ui.Adapter.CurrentState with { Day = 1, Phase = DayPhase.Morning, Counter = CounterState.Empty };
+            var copy = ui.Tutorial.CopyFor(TutorialStep.OpenCounter, openEmpty);
+            AssertThat(copy)
+                .OverrideFailureMessage($"Open, empty counter copy: \"{copy}\"")
+                .Contains("Close Counter");
+        }
+        finally { Unmount(ui); }
+    }
+
     [TestCase]
     public void TheHonestWaitCopyCorpus_SurvivesVerbatim()
     {

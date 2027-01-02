@@ -346,7 +346,7 @@ public class TutorialFlowTests
             AssertThat(ui.Tutorial.Step)
                 .OverrideFailureMessage("Presenting handed the chain back before the customer was answered.")
                 .IsEqual(TutorialStep.OpenCounter);
-            AssertThat(ui.Tutorial.TopSlotText(ui.Adapter.CurrentState) ?? string.Empty).Contains("**Accept**");
+            AssertThat(ui.Tutorial.TopSlotText(ui.Adapter.CurrentState) ?? string.Empty).Contains("**Take the offer**");
 
             ui.Adapter.Queue(new HaggleResponseAction(HaggleResponseKind.Accept));
             ui.Tutorial.Advance(ui.Adapter.CurrentState);

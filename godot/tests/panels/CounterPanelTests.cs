@@ -128,7 +128,7 @@ public class CounterPanelTests
             ui.OpenPanel("Shop");
             var text = RenderedText(ui.Shop);
 
-            AssertThat(text).Contains("Open Counter");
+            AssertThat(text).Contains("Serve a customer"); // W1-3 words (#1011)
             Find<Button>(ui.Shop, "OpenCounter"); // exists and is reachable — throws if missing
 
             // Async prep stays live even with no session — the shelf sections still render.
@@ -615,8 +615,8 @@ public class CounterPanelTests
             AssertThat(text).Contains("Next step");
             AssertThat(text).Contains("10g");
             AssertThat(text).Contains("Test Blade");
-            AssertThat(text).Contains("Accept to close the sale now");
-            AssertThat(text).Contains("Hold Firm");
+            AssertThat(text).Contains("Take the offer to close the sale now"); // W1-3 words (#1011)
+            AssertThat(text).Contains("Ask for more");
             AssertThat(text).Contains("3 patience rounds left");
             AssertThat(text).Contains("walks away with nothing bought");
         }
@@ -637,7 +637,7 @@ public class CounterPanelTests
             var text = RenderedText(ui.Shop);
 
             AssertThat(text).Contains("Next step");
-            AssertThat(text).Contains("present an item from the shelf to Buyer1");
+            AssertThat(text).Contains("offer Buyer1 an item from the shelf"); // W1-3 words (#1011)
         }
         finally
         {
@@ -705,7 +705,7 @@ public class CounterPanelTests
             PressEnabled(ui.Shop, "HoldFirm"); // patience 3 -> 2; not exhausted
 
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
-            AssertThat(feedback).Contains("Held firm");
+            AssertThat(feedback).Contains("Asked for more");
             AssertThat(feedback).Contains("reconsider");
             AssertThat(feedback).Contains("new standing offer");
             AssertThat(feedback).Contains("2 patience rounds left");
@@ -808,7 +808,7 @@ public class CounterPanelTests
             PressEnabled(ui.Shop, "Counter");
 
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
-            AssertThat(feedback).Contains("Countered at 8g");
+            AssertThat(feedback).Contains("Named a price of 8g");
             AssertThat(feedback).Contains("sold Test Blade 801 to Buyer1 for 8g");
             AssertThat(feedback).Contains("felt like a fleece");
             AssertThat(feedback).Contains("goodwill dropped");

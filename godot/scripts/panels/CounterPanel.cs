@@ -211,7 +211,7 @@ public partial class CounterPanel : SimPanel
         // serves them was behind "More". The button now sits in the section's header row, beside
         // the toggle: visible without unfolding, and no taller than the folded section was (the
         // 2026-09-15 ruling's concern was height, not the button). The body keeps the explanation.
-        var open = AddButton(section.Header, "OpenCounter", "Open Counter", Verdict.Ok, () =>
+        var open = AddButton(section.Header, "OpenCounter", "Serve a customer", Verdict.Ok, () =>
         {
             var action = new OpenCounterAction();
             Adapter!.Queue(action);
@@ -326,7 +326,7 @@ public partial class CounterPanel : SimPanel
             }
 
             var id = entry.Item;
-            AddButton(presentRow, $"CardPresent_{id.Value}", $"Present {shelved.Name}", Verdict.Ok, () => QueuePresent(id));
+            AddButton(presentRow, $"CardPresent_{id.Value}", $"Offer the {shelved.Name}", Verdict.Ok, () => QueuePresent(id));
         }
 
         if (presentRow.GetChildCount() > 0)
@@ -431,13 +431,13 @@ public partial class CounterPanel : SimPanel
         {
             var word = counter.PatienceRounds == 1 ? "round" : "rounds";
             text = $"Next step: {hero.Name}'s standing offer is {offer}g for {ItemName(presentedId)}. " +
-                   "Accept to close the sale now, Counter with your own price (always closes the deal — " +
-                   $"for better or worse), or Hold Firm to push for more — {counter.PatienceRounds} " +
+                   "Take the offer to close the sale now, Name a price of your own (always closes the deal — " +
+                   $"for better or worse), or Ask for more — {counter.PatienceRounds} " +
                    $"patience {word} left before {hero.Name} walks away with nothing bought.";
         }
         else
         {
-            text = $"Next step: present an item from the shelf to {hero.Name} to open the negotiation " +
+            text = $"Next step: offer {hero.Name} an item from the shelf to open the negotiation " +
                    "(Suggest a fitting item first to raise their interest for a stronger opening offer).";
         }
 
@@ -538,8 +538,8 @@ public partial class CounterPanel : SimPanel
         string consequence;
         if (newEvents.OfType<CustomerCountered>().LastOrDefault() is { } countered)
         {
-            consequence = $"they're interested — standing offer {countered.OfferGold}g. Accept it, " +
-                          "Counter with your own price, or Hold Firm for more";
+            consequence = $"they're interested — standing offer {countered.OfferGold}g. Take the offer, " +
+                          "Name a price, or Ask for more";
         }
         else if (newEvents.OfType<CustomerWalked>().LastOrDefault() is { } walked)
         {
@@ -560,7 +560,7 @@ public partial class CounterPanel : SimPanel
             consequence = "no reaction yet — try again";
         }
 
-        SetCounterFeedback(Confirm(action, $"Presented {ItemName(itemId)} — {consequence}"));
+        SetCounterFeedback(Confirm(action, $"Offered the {ItemName(itemId)} — {consequence}"));
     }
 
     /// <summary>The ONE seam both the Accept button and the desk's handshake click call (KTD-A) —
@@ -613,11 +613,11 @@ public partial class CounterPanel : SimPanel
         var row = AddRow(_body!);
         if (counter.Presented is { } presentedId && state.Items.TryGetValue(presentedId.Value, out var item))
         {
-            row.AddChild(StatChip("Presented", item.Name));
+            row.AddChild(StatChip("Offered", item.Name));
         }
         else
         {
-            AddLabel(row, "Nothing presented yet.");
+            AddLabel(row, "Nothing offered yet.");
         }
 
         row.AddChild(StatChip(
@@ -670,10 +670,10 @@ public partial class CounterPanel : SimPanel
             && counter.StandingOfferGold is not null && counter.Presented is not null;
 
         var row = AddRow(section.Body);
-        const string noStandingOfferReason = "No standing offer to respond to — present an item first.";
-        AddButton(row, "Accept", "Accept", new Verdict(legal, noStandingOfferReason), QueueAccept);
+        const string noStandingOfferReason = "No standing offer to respond to — offer an item first.";
+        AddButton(row, "Accept", "Take the offer", new Verdict(legal, noStandingOfferReason), QueueAccept);
 
-        AddButton(row, "HoldFirm", "Hold Firm", new Verdict(legal, noStandingOfferReason), () =>
+        AddButton(row, "HoldFirm", "Ask for more", new Verdict(legal, noStandingOfferReason), () =>
         {
             // U2: same press-feedback cue as Present/Accept — Hold Firm has no closing outcome of
             // its own to acknowledge (a walk plays no cue either; CustomerWalked's own reveal stays
@@ -702,7 +702,7 @@ public partial class CounterPanel : SimPanel
                 consequence = "no reaction yet — try again";
             }
 
-            SetCounterFeedback(Confirm(action, $"Held firm — {consequence}"));
+            SetCounterFeedback(Confirm(action, $"Asked for more — {consequence}"));
         });
 
         // U2 (design doc §B5): a coin stack you count out, not a SpinBox you type into — the SAME
@@ -717,7 +717,7 @@ public partial class CounterPanel : SimPanel
             Value = counter.StandingOfferGold ?? 1,
         };
         row.AddChild(priceStack);
-        AddButton(row, "Counter", "Counter", new Verdict(legal, noStandingOfferReason), () =>
+        AddButton(row, "Counter", "Name a price", new Verdict(legal, noStandingOfferReason), () =>
         {
             // U2 (loud-failures-and-quiet-channels plan): same press-feedback cue as Present/
             // Accept/Hold Firm — never Coin here either, for the same double-play reason QueueAccept
@@ -768,7 +768,7 @@ public partial class CounterPanel : SimPanel
                 consequence = "no reaction yet — try again";
             }
 
-            SetCounterFeedback(Confirm(action, $"Countered at {price}g — {consequence}"));
+            SetCounterFeedback(Confirm(action, $"Named a price of {price}g — {consequence}"));
         });
     }
 
@@ -1108,7 +1108,7 @@ public partial class CounterPanel : SimPanel
             if (font is not null)
             {
                 DrawString(
-                    font, new Vector2(rect.Position.X + 6f, rect.Position.Y + rect.Size.Y / 2f), "present here",
+                    font, new Vector2(rect.Position.X + 6f, rect.Position.Y + rect.Size.Y / 2f), "offer here",
                     HorizontalAlignment.Left, rect.Size.X - 12f, GetThemeDefaultFontSize());
             }
         }
