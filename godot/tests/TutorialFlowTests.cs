@@ -327,7 +327,7 @@ public class TutorialFlowTests
         {
             ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
             var crafted = ScriptedSession.CraftedItem(ui.Adapter.CurrentState);
-            ui.Adapter.Queue(new StockAction(crafted, 50));
+            ui.Adapter.Queue(new StockAction(crafted, 20)); // a price the first customer will bid on
 
             AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Morning);
             AssertThat(ui.Tutorial.Step)

@@ -238,9 +238,9 @@ public partial class CounterPanel : SimPanel
         var offerStands = counter.Active is not null && counter.StandingOfferGold is not null && counter.Presented is not null;
         if (offerStands)
         {
+            BuildHaggleControls(counter, hero); // the answer first: it must fit the first screen
             BuildPresentedAndOffer(state, counter);
             BuildPresentReplyBubble(counter);
-            BuildHaggleControls(counter, hero);
         }
 
         BuildNextStep(counter, hero);
