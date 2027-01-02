@@ -45,11 +45,10 @@ public class PanelSectionAnchorTests
     [TestCase]
     public void SectionName_DerivesATitleCasedIdentifier_WithSectionSuffix()
     {
-        // Pins the SAME three titles ShopPanel.cs actually builds (Refresh's own BuildXSection
+        // Pins the SAME two titles ShopPanel.cs actually builds (Refresh's own BuildXSection
         // calls) — if any one of those titles is edited without this test being touched too, the
         // mismatch is a live resolution failure the next test proves, never a silent rename.
         AssertThat(UiKit.SectionName("Your Shelf")).IsEqual(ShelfSectionName);
-        AssertThat(UiKit.SectionName("Who Would Buy This")).IsEqual("WhoWouldBuyThisSection");
         AssertThat(UiKit.SectionName("Rival Shelf")).IsEqual("RivalShelfSection");
     }
 

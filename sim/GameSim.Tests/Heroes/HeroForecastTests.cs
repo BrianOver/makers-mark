@@ -46,6 +46,8 @@ public class HeroForecastTests
         var forecast = HeroForecast.ForShelfAsItStands(state, hero.Id);
         Assert.True(forecast.WouldBuy);
         Assert.Equal("Iron Sword", forecast.ItemName);
+        Assert.Equal(sword.Id, forecast.Item);   // the exact piece, since two on the shelf can share a name
+        Assert.True(forecast.FromPlayerShelf);
 
         // Now actually run the real system against the SAME (unmutated) state and confirm it
         // bought exactly what the forecast said it would.

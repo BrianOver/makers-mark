@@ -650,10 +650,9 @@ Covered in §3.11 and §3.7 respectively — both are this link's surfaces; ever
 | Text | file:line | Fires when |
 |---|---|---|
 | "First at the counter: {Hero} — {wants a weapon/is just browsing…}, {N}g on hand." | :184-185 | Morning header naming the first queued customer |
-| "Who Would Buy This" (section) | :217 | the shelf forecast |
-| "Nothing on the shelf to forecast yet." | :222 | empty shelf |
-| "  (no heroes in town to forecast for)" | :229 | no roster |
-| "  {Hero} — as the shelf stands: would buy {Item} — {reason}" / "  {Hero} — as the shelf stands: would buy nothing — {reason}" | :238-239 | per-hero forecast rows (reasons from §4.3; also `HeroForecast` fallbacks "not present" and "nothing on either shelf is worth buying today", sim/GameSim/Advisor/HeroForecast.cs:38,43) |
+| "{Hero}" / "{Hero} +{N}" (in a slot); "As the shelf stands, {Heroes} would buy this." | `FilledSlot`, `BuildShelvedCard` | the sim's own forecast (`HeroForecast`, reasons from §4.3) |
+| "As the shelf stands, nobody would buy: {Items}." | `BuildNobodyWants` | shelved items no hero would buy |
+| "As the shelves stand, {Hero} would buy the rival's {Item}: {reason}" | `BuildRivalSection` | inside the folded Rival Shelf |
 | "Your Shelf" (section); "+" (empty slot); "{N}g" (a shelved item's slot) | `BuildSlots` | — |
 | "In your hands" / "Nothing to sell yet: craft at the forge, then set it out here." / "Your hands are empty. Drag an item here to take it back." | `BuildHandStrip` | crafts not shelved yet |
 | "the suggested price" / "your custom price ({N}g suggested)" | `PriceNote` | beside the picked item's price |

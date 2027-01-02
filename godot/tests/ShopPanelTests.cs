@@ -848,16 +848,17 @@ public class ShopPanelTests
     // this only proves the PRESENTATION reads it correctly, never re-derives the verdict itself.
 
     [TestCase]
-    public void ForecastSection_KnownHeroAndKnownItem_RendersAForecastRowNamingBoth()
+    public void AShelvedItemAHeroWouldBuy_NamesThatHero_OnItsSlotAndItsCard()
     {
         var ui = MountMainUi(new SimAdapter(KnownBuyerAndItemState()));
         try
         {
-            var shopText = RenderedText(ui.Shop);
-            AssertThat(shopText).Contains("Who Would Buy This");
-            AssertThat(shopText).Contains(KnownForecastHeroName);
-            AssertThat(shopText).Contains(KnownForecastItemName);
-            AssertThat(shopText).Contains($"as the shelf stands: would buy {KnownForecastItemName}");
+            ui.OpenPanel("Shop");
+            AssertThat(Find<Label>(ui.Shop, $"Buyer_{KnownForecastItemId.Value}").Text).StartsWith(KnownForecastHeroName);
+            AssertThat(Find<Label>(ui.Shop, $"WouldBuy_{KnownForecastItemId.Value}").Text)
+                .StartsWith("As the shelf stands, ").Contains(KnownForecastHeroName);
+            AssertThat(ui.Shop.FindChild("NobodyWants", recursive: true, owned: false)).IsNull();
+            AssertThat(RenderedText(ui.Shop)).NotContains("Who Would Buy This"); // the folded list it replaces
         }
         finally
         {
@@ -865,17 +866,20 @@ public class ShopPanelTests
         }
     }
 
+    /// <summary>The name follows the sim's answer: price it out of everyone's reach and it goes.</summary>
     [TestCase]
-    public void FreshCampaign_EmptyShelf_ForecastSection_RendersHonestEmptyState_NotBlank()
+    public void AnItemPricedOutOfReach_LosesItsBuyer_AndIsListedAsUnwanted()
     {
-        var ui = MountMainUi();
+        var ui = MountMainUi(new SimAdapter(KnownBuyerAndItemState()));
         try
         {
-            AssertThat(ui.Adapter.CurrentState.Player.Shelf.IsEmpty).IsTrue();
+            ui.OpenPanel("Shop");
+            Find<PriceTag>(ui.Shop, $"Price_{KnownForecastItemId.Value}").Value = 99999;
 
-            var shopText = RenderedText(ui.Shop);
-            AssertThat(shopText).Contains("Who Would Buy This");
-            AssertThat(shopText).Contains("Nothing on the shelf to forecast");
+            AssertThat(Find<Label>(ui.Shop, $"Buyer_{KnownForecastItemId.Value}").Text).IsEmpty();
+            AssertThat(ui.Shop.FindChild($"WouldBuy_{KnownForecastItemId.Value}", recursive: true, owned: false)).IsNull();
+            AssertThat(Find<Label>(ui.Shop, "NobodyWants").Text)
+                .IsEqual($"As the shelf stands, nobody would buy: {KnownForecastItemName}.");
         }
         finally
         {

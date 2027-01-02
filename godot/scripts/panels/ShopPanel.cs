@@ -11,8 +11,8 @@ using GodotClient.Ui;
 namespace GodotClient.Panels;
 
 /// <summary>
-/// The storefront: the counter, then the shelf as one panel (#1011 Wave 5), then two folded
-/// read-only sections (who would buy, the rival's stall).
+/// The storefront: the counter, then the shelf as one panel (#1011 Wave 5), then the
+/// rival's stall, folded and read-only.
 ///
 /// <para><b>The shelf panel.</b> Five slots, the crafts in the player's hands, and one card for the
 /// picked item: its price with minus / plus around <see cref="SuggestedPrice.For"/>, and its buttons.
@@ -41,6 +41,11 @@ public partial class ShopPanel : SimPanel
     private Label? _feedback;
     private VBoxContainer? _content;
     private ScrollContainer? _scroll;
+
+    /// <summary>What each living hero would buy as the shelf stands, by the sim's own shopping answer
+    /// (<see cref="HeroForecast.ForShelfAsItStands"/>). Recomputed every refresh, so it can never lag
+    /// a price change.</summary>
+    private IReadOnlyList<(HeroId Hero, HeroShoppingForecast Answer)> _forecasts = [];
 
     /// <summary>How many actions this phase had seen when the confirmation line was written.</summary>
     private int _feedbackAt;
@@ -139,9 +144,11 @@ public partial class ShopPanel : SimPanel
         Clear(_content!);
 
         var passesToday = PassesToday(state);
+        _forecasts = state.Heroes.Values.Where(h => h.Alive)
+            .Select(h => (h.Id, HeroForecast.ForShelfAsItStands(state, h.Id)))
+            .ToList();
 
         BuildShelfSection(state, passesToday);
-        BuildForecastSection(state);
         BuildRivalSection(state);
 
         if (typing is not null && _priceTag is { } next && next.Name == typing.Name && next.IsVisibleInTree())
@@ -168,67 +175,6 @@ public partial class ShopPanel : SimPanel
         _feedback!.Text = text;
         _feedback.Visible = !string.IsNullOrEmpty(text);
         _feedbackAt = Adapter?.AppliedThisPhase.Count ?? 0;
-    }
-
-    /// <summary>
-    /// U2 (plan "who would buy this"): surfaces <see cref="HeroForecast.ForShelfAsItStands"/> —
-    /// the same "as the shelf stands" shadow-tick the CLI's hero card already prints
-    /// (<c>Program.PrintHeroCard</c>) — for every living hero, right where the player is standing
-    /// when they make the sell-the-good-one-or-hold-it-for-the-hero-who-needs-it call. Read-only:
-    /// no action queued, no sim mutation, recomputed fresh every <see cref="Refresh"/> off the
-    /// live <c>state</c> so it can never go stale against a reprice/stock/unstock that just landed.
-    ///
-    /// <para>Wording is deliberately the CLI's own ("as the shelf stands: would buy X — reason" /
-    /// "would buy nothing — reason") with only the hero's name prefixed — two phrasings of one
-    /// forecast is a drift bug waiting to happen.</para>
-    /// </summary>
-    /// <para><b>481px re-lay (owner ruling 2026-09-14).</b> A <see cref="UiKit.Disclosure"/>, not a
-    /// Section. This block renders one line PER LIVING HERO — six of them on a full roster — and it
-    /// sits between "Your Shelf" and "Unshelved Crafts", i.e. between the drop TARGET and the drag
-    /// SOURCE of this panel's core verb. In a 481px drawer that is the whole reason
-    /// <c>RealDragOntoShelfTests</c> cannot get both ends of the gesture on screen at once. Folding
-    /// it keeps the forecast exactly where it is (moving it was tried and reverted — see
-    /// <c>HudBoundsTests</c>' own note) and returns ~5 rows of height to the two sections that
-    /// actually need to be co-visible. The header still counts the buyers, so the sell-or-hold
-    /// decision never depends on opening it.</para>
-    private void BuildForecastSection(GameState state)
-    {
-        var section = UiKit.Disclosure("Who Would Buy This");
-        _content!.AddChild(section.Root);
-
-        if (state.Player.Shelf.IsEmpty)
-        {
-            section.Summary.Text = "nothing shelved yet";
-            AddLabel(section.Body, "Nothing on the shelf to forecast yet.");
-            return;
-        }
-
-        var aliveHeroes = state.Heroes.Values.Where(h => h.Alive).ToList();
-        if (aliveHeroes.Count == 0)
-        {
-            section.Summary.Text = "no heroes in town";
-            AddLabel(section.Body, "  (no heroes in town to forecast for)");
-            return;
-        }
-
-        var wouldBuy = 0;
-        foreach (var hero in aliveHeroes)
-        {
-            var forecast = HeroForecast.ForShelfAsItStands(state, hero.Id);
-            var heroName = HeroName(hero.Id);
-            if (forecast.WouldBuy)
-            {
-                wouldBuy++;
-            }
-
-            AddLabel(section.Body, forecast.WouldBuy
-                ? $"  {heroName} — as the shelf stands: would buy {forecast.ItemName} — {forecast.Reason}"
-                : $"  {heroName} — as the shelf stands: would buy nothing — {forecast.Reason}");
-        }
-
-        // The one fact the fold may not eat: whether ANYONE would buy the shelf as it stands. That
-        // is the sell-or-hold call this section exists for; the per-hero reasons are the detail.
-        section.Summary.Text = $"{wouldBuy} of {aliveHeroes.Count} would buy as the shelf stands";
     }
 
     /// <summary>The day's pass-reasons, grouped per item (R8/AE4 — the legible half).</summary>
@@ -273,6 +219,7 @@ public partial class ShopPanel : SimPanel
         var picked = PickedItem(state, inHand);
 
         BuildSlots(section.Body, state, picked);
+        BuildNobodyWants(section.Body, state);
         BuildHandStrip(section.Body, state, inHand, picked);
 
         if (picked is not null)
@@ -375,7 +322,10 @@ public partial class ShopPanel : SimPanel
         var held = entry.EarmarkedFor is { } hero ? $", held for {HeroName(hero)}" : string.Empty;
         var slot = NewBox($"ShelfCard_{item.Id.Value}", new Vector2(SlotWidth, SlotHeight), isPicked);
         slot.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        slot.TooltipText = $"{item.Name}, {entry.Price}g{held}";
+        var reasons = _forecasts.Where(f => f.Answer.FromPlayerShelf && f.Answer.Item == entry.Item)
+            .Select(f => $"{HeroName(f.Hero)} ({f.Answer.Reason})").ToList();
+        var wanted = reasons.Count > 0 ? $". Would buy it: {string.Join(", ", reasons)}" : string.Empty;
+        slot.TooltipText = $"{item.Name}, {entry.Price}g{held}{wanted}";
         slot.PreviewText = item.Name;
         slot.Payload = () => new Godot.Collections.Dictionary { ["kind"] = ShelvedKind, ["itemId"] = item.Id.Value };
         slot.Clicked = () => Pick(item.Id);
@@ -384,6 +334,17 @@ public partial class ShopPanel : SimPanel
         slot.AddChild(column);
         column.AddChild(ItemArt(item));
         column.AddChild(ShelfEdgePrice(entry.Price));
+        var buyers = BuyersOf(entry.Item);
+        var buyer = new Label
+        {
+            Name = $"Buyer_{item.Id.Value}",
+            Text = buyers.Count switch { 0 => string.Empty, 1 => buyers[0], var n => $"{buyers[0]} +{n - 1}" },
+            HorizontalAlignment = HorizontalAlignment.Center,
+            ClipText = true,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        buyer.AddThemeColorOverride("font_color", GameTheme.GoodColor);
+        column.AddChild(buyer);
         return slot;
     }
 
@@ -407,6 +368,26 @@ public partial class ShopPanel : SimPanel
         plus.AddThemeColorOverride("font_color", GameTheme.TextDim);
         slot.AddChild(plus);
         return slot;
+    }
+
+    /// <summary>The living heroes who would buy this shelved item as the shelf stands.</summary>
+    private List<string> BuyersOf(ItemId item) =>
+        _forecasts.Where(f => f.Answer.FromPlayerShelf && f.Answer.Item == item).Select(f => HeroName(f.Hero)).ToList();
+
+    /// <summary>One line for everything on the shelf that no hero would buy as it stands.</summary>
+    private void BuildNobodyWants(Control parent, GameState state)
+    {
+        var unwanted = state.Player.Shelf
+            .Where(e => BuyersOf(e.Item).Count == 0)
+            .Select(e => state.Items[e.Item.Value].Name)
+            .Distinct()
+            .ToList();
+        if (unwanted.Count > 0)
+        {
+            var line = AddLabel(parent, $"As the shelf stands, nobody would buy: {string.Join(", ", unwanted)}.");
+            line.Name = "NobodyWants";
+            line.AddThemeColorOverride("font_color", GameTheme.TextDim);
+        }
     }
 
     /// <summary>A click on an empty slot asks "what goes here?": the card turns to the newest craft in
@@ -531,6 +512,15 @@ public partial class ShopPanel : SimPanel
         var priceRow = AddRow(body);
         AddPricePicker(priceRow, $"Price_{id.Value}", $"PriceOrigin_{id.Value}", entry.Price, item,
             price => Reprice(id.Value, price));
+
+        // Who would buy it; their reasons are on the slot's tooltip. Nobody at all is the line under the slots.
+        var buyers = BuyersOf(id);
+        if (buyers.Count > 0)
+        {
+            var line = AddLabel(body, $"As the shelf stands, {string.Join(", ", buyers)} would buy this.");
+            line.Name = $"WouldBuy_{id.Value}";
+            line.AddThemeColorOverride("font_color", GameTheme.GoodColor);
+        }
 
         var buttons = AddRow(body);
 
@@ -803,6 +793,12 @@ public partial class ShopPanel : SimPanel
         AddChip(section.Body, StatChip("Rival Edge", edge.Phrase, edge.Tone));
         section.Summary.Text = edge.Phrase;
 
+        // The other half of the same forecast: who would rather buy over there.
+        foreach (var (hero, answer) in _forecasts.Where(f => f.Answer.WouldBuy && !f.Answer.FromPlayerShelf))
+        {
+            AddLabel(section.Body, $"As the shelves stand, {HeroName(hero)} would buy the rival's {answer.ItemName}: {answer.Reason}");
+        }
+
         if (state.RivalShelf.IsEmpty)
         {
             AddLabel(section.Body, "The rival stall sits empty.");
@@ -992,6 +988,7 @@ public partial class ShopPanel : SimPanel
     /// 100px readable-width canary once the box's margins are taken off.</summary>
     private const float SlotWidth = 108f;
 
+    /// <summary>An empty slot's height. A row with something on it grows to fit the buyer's name.</summary>
     private const float SlotHeight = 92f;
 
     /// <summary>A craft in the player's hands: the item art plus the box's margins.</summary>
