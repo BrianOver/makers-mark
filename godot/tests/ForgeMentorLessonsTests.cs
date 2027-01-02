@@ -85,8 +85,7 @@ public class ForgeMentorLessonsTests
                 .OverrideFailureMessage("The spotlight's outline drew over the open minigame.")
                 .IsFalse();
             PressEnabled(ui.Forge, "ForgeMinigameCancel");
-            ui.RefreshAll();
-            await SettleLayout(ui);
+            await SettleLayout(ui); // no manual refresh: closing the minigame must bring the outline back by itself
             ui.Overlay.Tick(0.016);
             AssertThat(Find<ColorRect>(ui, "TutorialOverlayTop").Visible)
                 .OverrideFailureMessage("MentorSpotlightChanged fired but the tutorial overlay never pulsed the spotlighted control once the minigame closed.")

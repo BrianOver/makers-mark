@@ -348,6 +348,16 @@ public partial class ForgePanel : SimPanel
     {
         PlaceMentorBanner();
 
+        // W1-5: MainUi hides a lesson's spotlight while a minigame is open. Opening or closing one
+        // (Work the forge, Cancel, a finished run) queues no action, so say so here, through the
+        // same event a spotlight change uses, and the outline follows on the very frame it changes.
+        var minigameOpen = MinigameOpen;
+        if (minigameOpen != _minigameWasOpen)
+        {
+            _minigameWasOpen = minigameOpen;
+            MentorSpotlightChanged?.Invoke();
+        }
+
         // G1: drive the furnace glow continuously off the LIVE heat gauge whenever the overlay is
         // open — a per-frame poll rather than an event, since the gauge itself changes every
         // frame the minigame's own _Process ticks Advance(delta).
@@ -2908,6 +2918,12 @@ public partial class ForgePanel : SimPanel
     /// next-step line and the "Tomorrow at the Counter" chip.</summary>
     private const float MentorWorldBottomReserve = 140f;
 
+    /// <summary>W1-5: the narrowest the lesson card may wrap to beside the drawer before it gives up
+    /// and stays in the drawer (never reached at the smallest supported window, 1152px).</summary>
+    private const float MentorAsideMinWrapWidth = 240f;
+
+    private bool _minigameWasOpen;
+
     /// <summary>
     /// W1-5 (#1011 rule 2: nothing covers a live minigame). The lesson card used to fill this panel
     /// from edge to edge, so the lessons that teach a minigame ("this is the shaping heat", "the
@@ -2917,6 +2933,20 @@ public partial class ForgePanel : SimPanel
     /// next-step line), with no backdrop, so the whole minigame stays in view beside it. Outside a
     /// minigame it stays where it always was.
     /// </summary>
+    private void SetMentorWrapWidth(float width)
+    {
+        if (_mentorLabel is null || Mathf.IsEqualApprox(_mentorLabel.CustomMinimumSize.X, width))
+        {
+            return;
+        }
+
+        _mentorLabel.CustomMinimumSize = new Vector2(width, 0);
+        if (_mentorLabel.GetParent() is Control body)
+        {
+            body.CustomMinimumSize = new Vector2(width, 0);
+        }
+    }
+
     private void PlaceMentorBanner()
     {
         if (_mentorBanner is null)
@@ -2924,7 +2954,10 @@ public partial class ForgePanel : SimPanel
             return;
         }
 
-        var aside = _mentorBanner.Visible && MinigameOpen && IsVisibleInTree() && GetGlobalRect().Position.X > MentorBannerWrapWidth;
+        // The card's card/body padding is about 48px on top of its wrap width.
+        var asideWrap = Mathf.Min(MentorBannerWrapWidth, GetGlobalRect().Position.X - 48f);
+        var aside = _mentorBanner.Visible && MinigameOpen && IsVisibleInTree() && asideWrap >= MentorAsideMinWrapWidth;
+        SetMentorWrapWidth(aside ? asideWrap : MentorBannerWrapWidth);
         if (aside == _mentorBanner.TopLevel && !aside)
         {
             return;
