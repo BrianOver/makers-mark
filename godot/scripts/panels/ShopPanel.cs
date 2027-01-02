@@ -47,8 +47,8 @@ public partial class ShopPanel : SimPanel
     /// a price change.</summary>
     private IReadOnlyList<(HeroId Hero, HeroShoppingForecast Answer)> _forecasts = [];
 
-    /// <summary>How many actions this phase had seen when the confirmation line was written.</summary>
-    private int _feedbackAt;
+    /// <summary>When the confirmation line was written.</summary>
+    private (int Day, DayPhase Phase, int Actions) _feedbackAt;
 
     /// <summary>The item the player picked, or null for the default (see <see cref="PickedItem"/>).</summary>
     private ItemId? _picked;
@@ -135,7 +135,7 @@ public partial class ShopPanel : SimPanel
         var typing = _priceTag is { } tag && IsInstanceValid(tag) && tag.IsInsideTree() && tag.HasFocus() ? tag : null;
         var focusedBox = IsInsideTree() && GetViewport().GuiGetFocusOwner() is ItemBox box && IsAncestorOf(box) ? box.Name : null;
         _priceTag = null;
-        if (Adapter.AppliedThisPhase.Count != _feedbackAt)
+        if (Moment != _feedbackAt)
         {
             SetShopFeedback(string.Empty); // it confirmed an earlier action; something has happened since
         }
@@ -174,7 +174,7 @@ public partial class ShopPanel : SimPanel
     {
         _feedback!.Text = text;
         _feedback.Visible = !string.IsNullOrEmpty(text);
-        _feedbackAt = Adapter?.AppliedThisPhase.Count ?? 0;
+        _feedbackAt = Moment;
     }
 
     /// <summary>The day's pass-reasons, grouped per item (R8/AE4 — the legible half).</summary>
