@@ -45,8 +45,9 @@ public partial class ShopPanel : SimPanel
     /// <summary>The item the player picked, or null for the default (see <see cref="PickedItem"/>).</summary>
     private ItemId? _picked;
 
-    /// <summary>The price the player set on a craft still in hand, kept across rebuilds.</summary>
-    private (ItemId Item, int Price)? _draft;
+    /// <summary>Prices the player set on crafts still in hand, by item, kept across rebuilds and
+    /// while another craft is picked.</summary>
+    private readonly Dictionary<ItemId, int> _drafts = [];
 
     /// <summary>The picked card's price tag, so a rebuild can hand keyboard focus to its successor.</summary>
     private PriceTag? _priceTag;
@@ -124,6 +125,7 @@ public partial class ShopPanel : SimPanel
         // Changing a shelved item's price rebuilds this panel. Without this hand-over the tag lost
         // focus after the first typed digit, so "25" became "2".
         var typing = _priceTag is { } tag && IsInstanceValid(tag) && tag.IsInsideTree() && tag.HasFocus() ? tag : null;
+        var focusedBox = IsInsideTree() && GetViewport().GuiGetFocusOwner() is ItemBox box && IsAncestorOf(box) ? box.Name : null;
         _priceTag = null;
         _feedback!.GetParent()?.RemoveChild(_feedback); // it lives in the shelf's title row, rebuilt below
         Clear(_content!);
@@ -137,6 +139,11 @@ public partial class ShopPanel : SimPanel
         if (typing is not null && _priceTag is { } next && next.Name == typing.Name && next.IsVisibleInTree())
         {
             next.ContinueTypingFrom(typing);
+        }
+        else if (focusedBox is not null
+            && _content!.FindChild(focusedBox, recursive: true, owned: false) is ItemBox again && again.IsVisibleInTree())
+        {
+            again.GrabFocus(); // a keyboard player keeps their place after picking
         }
     }
 
@@ -444,11 +451,15 @@ public partial class ShopPanel : SimPanel
             var tile = NewBox($"UnshelvedCard_{item.Id.Value}", new Vector2(TileSize, TileSize), picked?.Id == item.Id);
             tile.TooltipText = $"{item.Name} [{ItemVocab.Display(item.Quality)}]";
             tile.PreviewText = item.Name;
-            // Read at drag time, so a drop sells at the price the card shows.
-            tile.Payload = () => new Godot.Collections.Dictionary
+            if (!IsSoldConsumable(state, item))
             {
-                ["kind"] = UnshelvedKind, ["itemId"] = item.Id.Value, ["price"] = AskingPrice(item),
-            };
+                // Read at drag time, so a drop sells at the price the card shows.
+                tile.Payload = () => new Godot.Collections.Dictionary
+                {
+                    ["kind"] = UnshelvedKind, ["itemId"] = item.Id.Value, ["price"] = AskingPrice(item),
+                };
+            }
+
             tile.Clicked = () => Pick(item.Id);
             tile.AddChild(ItemArt(item));
             tiles.AddChild(tile);
@@ -458,7 +469,12 @@ public partial class ShopPanel : SimPanel
     /// <summary>The price the card would shelve this item at: what the player typed for it, else
     /// <see cref="SuggestedPrice.For"/>.</summary>
     private int AskingPrice(Item item) =>
-        _draft is { } draft && draft.Item == item.Id ? draft.Price : SuggestedPrice.For(item);
+        _drafts.TryGetValue(item.Id, out var draft) ? draft : SuggestedPrice.For(item);
+
+    /// <summary>Mirrors ShopHandlers.ApplyStock check 3b: the one refusal a craft in hand can meet.
+    /// The button and the drag both ask this.</summary>
+    private static bool IsSoldConsumable(GameState state, Item item) =>
+        item.Effect is not null && state.EventLog.Any(e => e is ItemSold sold && sold.Item == item.Id);
 
     private void BuildInHandCard(Control body, GameState state, Item item)
     {
@@ -466,11 +482,9 @@ public partial class ShopPanel : SimPanel
 
         var priceRow = AddRow(body);
         AddPricePicker(priceRow, $"StockPrice_{item.Id.Value}", $"PriceHint_{item.Id.Value}", AskingPrice(item), item,
-            price => _draft = (item.Id, price));
+            price => _drafts[item.Id] = price);
 
-        // Mirrors ShopHandlers.ApplyStock check 3b; the other refusals cannot reach this card.
-        var soldConsumable = item.Effect is not null
-            && state.EventLog.Any(e => e is ItemSold sold && sold.Item == item.Id);
+        var soldConsumable = IsSoldConsumable(state, item);
         const string soldReason = "Sold consumables don't come back.";
         var buttons = AddRow(body);
         var stock = AddButton(
@@ -1025,7 +1039,7 @@ public partial class ShopPanel : SimPanel
         // suggested price and never once touches a price tag must still hear it exactly once.
         ShowShelfPricingLesson();
         _picked = null; // the card moves on to the next craft in hand, or to this item on the shelf
-        _draft = null;
+        _drafts.Remove(id);
         var stock = new StockAction(id, price);
         Adapter.Queue(stock);
         GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.Shelve);
@@ -1190,8 +1204,33 @@ public partial class ShopPanel : SimPanel
 
         private bool _pressedInside;
 
+        public override void _Ready()
+        {
+            if (Clicked is not null)
+            {
+                FocusMode = FocusModeEnum.All;
+                FocusEntered += QueueRedraw;
+                FocusExited += QueueRedraw;
+            }
+        }
+
+        public override void _Draw()
+        {
+            if (HasFocus())
+            {
+                DrawRect(new Rect2(Vector2.Zero, Size).Grow(-1f), GameTheme.GoldColor, filled: false, width: 1f);
+            }
+        }
+
         public override void _GuiInput(InputEvent @event)
         {
+            if (Clicked is not null && @event.IsActionPressed("ui_accept"))
+            {
+                AcceptEvent();
+                Clicked();
+                return;
+            }
+
             if (Clicked is null || @event is not InputEventMouseButton { ButtonIndex: MouseButton.Left } button)
             {
                 return;

@@ -57,6 +57,7 @@ public partial class PriceTag : Control, IHarnessValueControl
         FocusMode = FocusModeEnum.All;
         MouseFilter = MouseFilterEnum.Stop;
         _value = MinValue;
+        FocusEntered += () => _typedRun = 0;
     }
 
     /// <summary>Set the price outright (binding an item's current price into the tag).</summary>
@@ -78,8 +79,8 @@ public partial class PriceTag : Control, IHarnessValueControl
     /// keyboard focus, and where they are in the number.</summary>
     public void ContinueTypingFrom(PriceTag previous)
     {
+        GrabFocus(); // starts a fresh number, so the run is restored after it
         _typedRun = previous._typedRun;
-        GrabFocus();
     }
 
     /// <summary>Adjust the price by a signed step.</summary>
@@ -107,6 +108,7 @@ public partial class PriceTag : Control, IHarnessValueControl
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 GrabFocus();
+                _typedRun = 0; // a click starts a new number, even on a tag that already has focus
                 AcceptEvent();
                 break;
             // As CoinStack: the wheel nudges the tag only once it has focus; otherwise it scrolls.
@@ -130,7 +132,10 @@ public partial class PriceTag : Control, IHarnessValueControl
             case Key.Down: AcceptEvent(); _typedRun = 0; Nudge(-1); break;
             case Key.Pageup: AcceptEvent(); _typedRun = 0; Nudge(10); break;
             case Key.Pagedown: AcceptEvent(); _typedRun = 0; Nudge(-10); break;
-            case Key.Backspace: AcceptEvent(); _typedRun = 0; SetValue(_value / 10); break;
+            case Key.Backspace: 
+                // What is left stays editable: 25, Backspace, 7 is 27.
+                AcceptEvent(); _typedRun = _value >= 10 ? 1 : 0; SetValue(_value / 10);
+                break;
             default:
                 if (key.Keycode >= Key.Key0 && key.Keycode <= Key.Key9)
                 {

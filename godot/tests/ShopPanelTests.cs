@@ -539,6 +539,13 @@ public class ShopPanelTests
             PickInShop(ui, FirstInHandId);
             AssertThat(Find<PriceTag>(ui.Shop, $"StockPrice_{FirstInHandId}").Value)
                 .IsEqual(SuggestedPrice.For(ui.Adapter.CurrentState.Items[FirstInHandId]));
+
+            // Pricing the second craft leaves the first one's price alone, and a drag sells at it.
+            Find<PriceTag>(ui.Shop, $"StockPrice_{FirstInHandId}").Value = 31;
+            var payload = Find<Control>(ui.Shop, $"UnshelvedCard_{FirstInHandId + 1}")._GetDragData(Vector2.Zero);
+            Find<Control>(ui.Shop, "EmptyShelfSlot_0")._DropData(Vector2.Zero, payload);
+            AssertThat(ui.Adapter.CurrentState.Player.Shelf.Single().Price).IsEqual(77);
+            AssertThat(Find<PriceTag>(ui.Shop, $"StockPrice_{FirstInHandId}").Value).IsEqual(31);
         }
         finally
         {
@@ -561,6 +568,60 @@ public class ShopPanelTests
             await player.EnterNumber($"Price_{FirstShelvedId}", 25);
 
             AssertThat(ui.Adapter.CurrentState.Player.Shelf.Single().Price).IsEqual(25);
+
+            // A second price starts over instead of appending (it used to read 2530).
+            await player.EnterNumber($"Price_{FirstShelvedId}", 30);
+            AssertThat(ui.Adapter.CurrentState.Player.Shelf.Single().Price).IsEqual(30);
+
+            player.Tap(Key.Backspace);
+            player.Tap(Key.Key7);
+            await SettleLayout(ui);
+            AssertThat(ui.Adapter.CurrentState.Player.Shelf.Single().Price).IsEqual(37);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>A consumable that already sold cannot be shelved again, by the button or by a drag.</summary>
+    [TestCase]
+    public void ASoldConsumable_CanBeNeitherPressedNorDraggedOntoTheShelf()
+    {
+        var world = UnshelvedConsumableState();
+        var sold = new ItemSold(ConsumableTestItemId, new HeroId(1), 5, FromPlayerShop: true);
+        var ui = MountMainUi(new SimAdapter(world with { EventLog = world.EventLog.Add(sold) }));
+        try
+        {
+            ui.OpenPanel("Shop");
+            AssertThat(Find<Button>(ui.Shop, $"Stock_{ConsumableTestItemId.Value}").Disabled).IsTrue();
+            var payload = Find<Control>(ui.Shop, $"UnshelvedCard_{ConsumableTestItemId.Value}")._GetDragData(Vector2.Zero);
+            AssertThat(Find<Control>(ui.Shop, "EmptyShelfSlot_0")._CanDropData(Vector2.Zero, payload)).IsFalse();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>One card serves every item, so a keyboard player must be able to change which.</summary>
+    [TestCase]
+    public async Task AKeyboardPlayer_PicksATile_WithFocusAndEnter()
+    {
+        var ui = MountMainUi(new SimAdapter(ShelfAndHandState(shelved: 0, inHand: 2)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            var player = new HumanPlayer(ui);
+            await player.WaitForLayout(ui.Shop);
+            Find<Control>(ui.Shop, $"UnshelvedCard_{FirstInHandId}").GrabFocus();
+            player.Tap(Key.Enter);
+            await SettleLayout(ui);
+
+            AssertThat(ui.Shop.FindChild($"Stock_{FirstInHandId}", recursive: true, owned: false)).IsNotNull();
+            AssertThat(Find<Control>(ui.Shop, $"UnshelvedCard_{FirstInHandId}").HasFocus())
+                .OverrideFailureMessage("The rebuild dropped keyboard focus, so the player loses their place.")
+                .IsTrue();
         }
         finally
         {
