@@ -758,7 +758,46 @@ public sealed partial class ForgeMinigame : PanelContainer
         // Keys reach this overlay through _GuiInput, which needs focus; a click on anything
         // outside it (the mentor's button, the HUD) takes focus away. Take it back on the key.
         UiKit.ReclaimKeyboardOnKey(this, @event);
+
+        // Hold Shift, press the mouse on "Got it", let go of Shift, then let go of the mouse: the
+        // button still holds visible focus when Shift comes up, so the reclaim above rightly leaves
+        // it alone and _GuiInput never sees the release. A pump the key started must still stop on
+        // the key's release, so take that one action here without taking focus or consuming it.
+        if (!HasFocus() && IsVisibleInTree() && !Completed && !WasCancelled
+            && @event.IsActionReleased("bellows"))
+        {
+            OnBellowsKeyReleased();
+        }
+
         ModalEscape.TryClose(@event, GetViewport(), Visible, Cancel);
+    }
+
+    /// <summary>The bellows key coming up, from either input path: <see cref="_GuiInput"/> when
+    /// this overlay has focus, or <see cref="_Input"/> when a visible control elsewhere holds it
+    /// (see there).</summary>
+    private void OnBellowsKeyReleased()
+    {
+        if (_bellowsStartedByButton)
+        {
+            return; // the mouse owns this pump; a key coming up does not end it
+        }
+
+        if (_bellowsGesture != BellowsGesture.AwaitingRelease)
+        {
+            BellowsStop(); // plain hold (IsProcessing() was false at press time) — stop as always
+            return;
+        }
+
+        if ((Time.GetTicksMsec() - _bellowsPressedAtMsec) / 1000.0 < BellowsTapMaxHoldSeconds)
+        {
+            // A quick TAP: leave the bellows running rather than stopping on release. Fixes
+            // FilterKeys/StickyKeys/the one-handed case without touching the hold gesture, which
+            // still works exactly as before for anyone who holds past the threshold.
+            _bellowsGesture = BellowsGesture.ToggledOn;
+            return;
+        }
+
+        BellowsStop();
     }
 
     /// <summary>Real-time input mapping — routes to the SAME public seam methods a scripted test or
@@ -826,27 +865,7 @@ public sealed partial class ForgeMinigame : PanelContainer
 
         if (@event.IsActionReleased("bellows"))
         {
-            if (_bellowsStartedByButton)
-            {
-                return; // the mouse owns this pump; a key coming up does not end it
-            }
-
-            if (_bellowsGesture != BellowsGesture.AwaitingRelease)
-            {
-                BellowsStop(); // plain hold (IsProcessing() was false at press time) — stop as always
-                return;
-            }
-
-            if ((Time.GetTicksMsec() - _bellowsPressedAtMsec) / 1000.0 < BellowsTapMaxHoldSeconds)
-            {
-                // A quick TAP: leave the bellows running rather than stopping on release. Fixes
-                // FilterKeys/StickyKeys/the one-handed case without touching the hold gesture, which
-                // still works exactly as before for anyone who holds past the threshold.
-                _bellowsGesture = BellowsGesture.ToggledOn;
-                return;
-            }
-
-            BellowsStop();
+            OnBellowsKeyReleased();
             return;
         }
 

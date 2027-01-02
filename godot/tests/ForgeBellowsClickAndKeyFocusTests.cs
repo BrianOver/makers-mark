@@ -222,6 +222,40 @@ public class ForgeBellowsClickAndKeyFocusTests
         }
     }
 
+    /// <summary>From review of #1025: the same hold, but Shift comes up while the mouse is still
+    /// down on "Got it", so the button is visible and focused at the release. The pump must still
+    /// stop, and the button must keep its focus.</summary>
+    [TestCase]
+    public async Task AKeyRelease_WhileAVisibleButtonHoldsFocus_StopsThePump_AndLeavesTheButtonFocused()
+    {
+        var (host, forge) = await Mount();
+        var gotIt = new Button { Name = "GotIt", Text = "Got it" };
+        try
+        {
+            forge.GrabFocus();
+            forge._GuiInput(ShiftKey(pressed: true));
+            await WaitPastTheTapWindow(forge);
+            AssertThat(forge.IsPumping).IsTrue();
+
+            host.GetParent().AddChild(gotIt);
+            gotIt.GrabFocus();
+
+            forge._Input(ShiftKey(pressed: false));
+
+            AssertThat(forge.IsPumping)
+                .OverrideFailureMessage("Letting go of Shift while a visible button held focus left the pump running.")
+                .IsFalse();
+            AssertThat(gotIt.HasFocus())
+                .OverrideFailureMessage("Stopping the pump took focus from the visible button the player was pressing.")
+                .IsTrue();
+        }
+        finally
+        {
+            gotIt.QueueFree();
+            host.QueueFree();
+        }
+    }
+
     private static InputEventKey ShiftKey(bool pressed) =>
         new() { PhysicalKeycode = Key.Shift, Keycode = Key.Shift, Pressed = pressed };
 
