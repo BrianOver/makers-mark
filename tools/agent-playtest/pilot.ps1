@@ -792,7 +792,7 @@ function Get-PilotForgeMinigameCommand {
         # was the distribution of plunging immediately. The 'wait' verb spends the same real frames
         # against the quench's real-time heat-fall clock and presses nothing. Never 'cancel', which
         # would forfeit the craft (Act 2's own Cancel()).
-        return (Build-PilotCommandJson -Action 'wait' -Frames 6 -Why 'pilot: quench not in band yet, waiting')
+        return (Build-PilotCommandJson -Action 'wait' -Frames 30 -Why 'pilot: quench not in band yet, waiting')
     }
 
     return $null

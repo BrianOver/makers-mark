@@ -77,6 +77,7 @@ public sealed partial class QuenchMinigame : PanelContainer
     /// player who finished shaping hottest had no fair press at all. It now cools faster instead.</summary>
     public const double BandLeadSeconds = 0.4;
 
+    private int _startHeat;
     private double _coolingPerSecond = QuenchHeatDrainPermillePerSecond;
 
     public string RecipeId { get; private set; } = string.Empty;
@@ -242,7 +243,7 @@ public sealed partial class QuenchMinigame : PanelContainer
         _strikes.AddRange(handoff.Strikes);
 
         XPermille = ForgeMinigame.ShapingFinishPermille;
-        HeatYPermille = handoff.HeatYPermille;
+        HeatYPermille = _startHeat = handoff.HeatYPermille;
         var bandBottom = Math.Max(0, TargetTroughPermille - BandHalfWidthPermille);
         _coolingPerSecond = Math.Max(
             QuenchHeatDrainPermillePerSecond,
@@ -282,7 +283,9 @@ public sealed partial class QuenchMinigame : PanelContainer
         var t = Math.Clamp(_elapsed / QuenchDurationSeconds, 0.0, 1.0);
         XPermille = ForgeMinigame.ShapingFinishPermille +
             (int)Math.Round(t * (1000 - ForgeMinigame.ShapingFinishPermille));
-        HeatYPermille = Math.Max(0, HeatYPermille - (int)Math.Round(_coolingPerSecond * delta));
+        // From the start and the whole elapsed time, never frame by frame: rounding each frame's own
+        // share lost it all at a high frame rate, and the piece never cooled.
+        HeatYPermille = Math.Max(0, _startHeat - (int)Math.Round(_coolingPerSecond * _elapsed));
 
         _sampleAccumulator += delta;
         while (_sampleAccumulator >= SampleIntervalSeconds && _samples.Count / 2 < MaxSamples)

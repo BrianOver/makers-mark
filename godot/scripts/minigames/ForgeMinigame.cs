@@ -437,6 +437,7 @@ public sealed partial class ForgeMinigame : PanelContainer
     private Label _titleLabel = null!;
     private AnvilMapCanvas _canvas = null!;
     private Label _readoutLabel = null!;
+    private Control _plaque = null!;
     private Label _shapeLabel = null!;
     private ProgressBar _shapeBar = null!;
     private Button _hammerButton = null!;
@@ -1079,7 +1080,8 @@ public sealed partial class ForgeMinigame : PanelContainer
         _shapeLabel = plaque.Title;
         _shapeBar = plaque.Bar;
         _readoutLabel = plaque.Line;
-        _canvas.AddChild(plaque.Root);
+        _plaque = plaque.Root;
+        _canvas.AddChild(_plaque);
 
         // C2: the cap reads the LIVE InputMap binding instead of a hardcoded key name.
         _hammerButton = KeyCap.Cap("HammerStrike", MinigameInput.KeyLabelFor("forge_strike"), width: 190f);
@@ -1124,6 +1126,7 @@ public sealed partial class ForgeMinigame : PanelContainer
             return;
         }
 
+        _canvas.PlaqueBottom = _plaque.Position.Y + _plaque.Size.Y;
         _canvas.ShapeFraction = ShapeXPermille / (float)Math.Max(1, ShapingFinishPermille);
         _canvas.HeatPermille = HeatYPermille;
         _canvas.GoodFromPermille = GoodHeatFromPermille;
@@ -1169,6 +1172,7 @@ public sealed partial class ForgeMinigame : PanelContainer
     {
         public float ShapeFraction;
         public bool OnBeat;
+        public float PlaqueBottom;
         public float TempoPhase; // 0..1 through the beat period (fed each frame)
 
         // Deterministic spark directions (deg, speed): -90 is straight up. No RNG.
@@ -1296,7 +1300,11 @@ public sealed partial class ForgeMinigame : PanelContainer
                     "Too hot" => TooHotColor,
                     _ => new Color(0.92f, 0.88f, 0.95f),
                 };
-                DrawWords(_word, billet + new Vector2(-14f, -84f - 14f * t) * u, Mathf.RoundToInt(26f * u),
+                // Over the work, but never up under the plaque, which is a fixed size and would hide it.
+                var wordSize = Mathf.RoundToInt(26f * u);
+                var at = billet + new Vector2(-14f, -84f - 14f * t) * u;
+                at.Y = Math.Max(at.Y, PlaqueBottom + wordSize * 0.6f);
+                DrawWords(_word, at, wordSize,
                     new Color(color, Math.Min(1f, _wordLife / 0.3f)), centred: true);
             }
         }
