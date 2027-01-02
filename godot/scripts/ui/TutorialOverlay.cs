@@ -137,7 +137,29 @@ public sealed partial class TutorialOverlay : Control
     /// never intersect the pointer's live target.
     /// </summary>
     public Rect2? PulsingTargetRect() =>
-        _hudTarget is { } target && target.IsVisibleInTree() ? target.GetGlobalRect() : null;
+        DrawTarget() is { } target ? target.GetGlobalRect() : null;
+
+    /// <summary>Wave 2 (#1011): returns a visible stand-in for a HUD target that is hidden right
+    /// now, or null. MainUi wires this so a target sitting inside the closed Menu list (Heroes,
+    /// Commissions, ...) outlines the Menu button instead of pointing at nothing.</summary>
+    public Func<Control, Control?>? HiddenTargetStandIn { get; set; }
+
+    /// <summary>What the outline is drawn around this frame: the target itself when it is on
+    /// screen, else its stand-in (see <see cref="HiddenTargetStandIn"/>), else nothing.</summary>
+    private Control? DrawTarget()
+    {
+        if (_hudTarget is null || !GodotObject.IsInstanceValid(_hudTarget))
+        {
+            return null;
+        }
+
+        if (_hudTarget.IsVisibleInTree())
+        {
+            return _hudTarget;
+        }
+
+        return HiddenTargetStandIn?.Invoke(_hudTarget) is { } standIn && standIn.IsVisibleInTree() ? standIn : null;
+    }
 
     /// <summary>
     /// P2-SCREEN-10: registers <paramref name="objectiveDock"/> and <paramref name="tutorialDock"/>
@@ -561,9 +583,19 @@ public sealed partial class TutorialOverlay : Control
                                  // anchor never sets _hudTarget, so this must run before the
                                  // early-return just underneath ever gets a chance to skip it.
 
-        if (_hudTarget is null || !_hudTarget.IsVisibleInTree())
+        var drawTarget = DrawTarget();
+        if (drawTarget is null)
         {
             HideOutline();
+            return;
+        }
+
+        if (!ReferenceEquals(drawTarget, _hudTarget))
+        {
+            // Wave 2: the real target is closed inside the Menu; outline the way in, unscrolled.
+            _elapsed += delta;
+            var standInPhase = (float)((_elapsed % PulsePeriodSeconds) / PulsePeriodSeconds);
+            DrawOutline(drawTarget.GetGlobalRect(), PulseMinAlpha + (1f - PulseMinAlpha) * (0.5f + 0.5f * Mathf.Sin(Mathf.Tau * standInPhase)));
             return;
         }
 

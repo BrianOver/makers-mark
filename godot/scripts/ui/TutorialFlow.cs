@@ -1444,14 +1444,14 @@ public sealed partial class TutorialFlow : PanelContainer
             // wrapper, quoting the live tooltip verbatim still does not fit 3 lines — the tooltip text
             // itself is the floor, not this row's own wording.
             TutorialStep.MeetHeroes =>
-                $"{StepPrefix(def)}: top right tray icon: \"{GodotClient.MainUi.RenownTrayTooltip}\".",
+                $"{StepPrefix(def)}: **Menu** (top right) → **Heroes**: every hero's card, standing and deeds.",
             // P2-SCREEN-31: trimmed hard — same shape as MeetHeroes above, and the same HONEST
             // EXCEPTION: MainUi.CommissionsTrayTooltip (67 chars) plus the mandatory "No one is
             // asking today" gating fold (GatingFoldedIntoInstructionTests) together outrun the
             // 3-line budget before this row's own wording adds anything at all. MustName only
             // requires "tray"/"Commissions"/"Accept"/"Decline", all still present.
             TutorialStep.Commission =>
-                $"{StepPrefix(def)}: tray icon: \"{GodotClient.MainUi.CommissionsTrayTooltip}\" " +
+                $"{StepPrefix(def)}: **Menu** → **Commissions**: the open board of hero requests " +
                 "— **Accept** or **Decline** one.",
             _ => string.Empty,
         };
@@ -2576,11 +2576,9 @@ public sealed partial class TutorialFlow : PanelContainer
     public const string SlotBudgetLessonId = "slot-budget";
 
     public const string SlotBudgetLessonText =
-        "Each day gives you a limited run of action slots — buying material, crafting, posting "
-        + "a bounty, and the forge's bigger upgrades each spend one, so the pips beside your "
-        + "gold count down as you go and refill fresh at dawn, spent or not. The shelf, the "
-        + "whole counter session, answering a commission, the camp's send and recall, and "
-        + "honoring the memorial never touch that budget at all.";
+        "Buying material, crafting, posting a bounty and the forge's bigger upgrades "
+        + "each spend one of the day's action slots; they refill at dawn. The shelf, the "
+        + "counter, commissions and the camp are free.";
 
     /// <summary>Stations-and-E — this row's own ORIGINAL TeachNote before U20/U28 bolted anything
     /// onto it (git history: commit bffa29c, "a room has no way out"). Fires alongside <see
@@ -3624,13 +3622,10 @@ public sealed partial class TutorialFlow : PanelContainer
     /// costs mood; a decline costs nothing). No sim constant is quoted (law: stakes named
     /// qualitatively).</summary>
     internal const string CommissionDeliveryLessonText =
-        "A commission is filled from your own shelf: forge the slot they named at or above the "
-        + "grade they asked, and stock it — their own morning shopping checks the board before "
-        + "anything else, and takes it at your list price plus their premium, guaranteed, the "
-        + "moment they can afford both. Price it past their reach and that guarantee fails "
-        + "quietly, with no warning. Nothing reserves the piece, either: an earlier shopper can "
-        + "still buy it out from under the hero it was held for. Miss the deadline on an accepted "
-        + "commission and it costs mood; decline one outright and it costs nothing at all.";
+        "A commission is filled from your shelf: stock the slot they named, at their "
+        + "grade or better, before morning. They buy it at your price plus a premium if "
+        + "they can afford it and nobody buys it first. A missed deadline costs mood; "
+        + "declining costs nothing.";
 
     /// <summary>Which hero's FIRST-EVER accepted commission this dormant act is watching — 0 before
     /// arming, and forever for a campaign that only ever declines. Persisted so a reload mid-window
@@ -3747,10 +3742,8 @@ public sealed partial class TutorialFlow : PanelContainer
     /// <summary>U39 (§11.14.14, R28): pulled out of <see cref="ConsumeDemandBoardBeat"/> so
     /// <c>MentorCorpus</c> holds one reference to it rather than a second hand-copy.</summary>
     internal const string DemandBoardExplainerText =
-        "A hero just passed on something — that reason isn't lost, it's logged. The Demand "
-        + "board rolls up why heroes are walking past your shelf, names the exact slot or "
-        + "quality grade holding a stalled hero's depth back, and lists the price floor every "
-        + "posted bounty gets judged against.";
+        "A hero just passed on something, and the reason is logged. The Demand board "
+        + "shows why heroes walk past your shelf and what each one is missing.";
 
     /// <summary>U26: once-ever consumed flag backing <see cref="ConsumeDemandBoardBeat"/> — same
     /// persisted-flag contract as <see cref="_hasSeenWarrantEndBeat"/>.</summary>

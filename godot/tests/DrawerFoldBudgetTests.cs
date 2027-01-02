@@ -16,12 +16,12 @@ using static GodotClient.Tests.UiTestSupport;
 namespace GodotClient.Tests;
 
 /// <summary>
-/// The 481px drawer (owner ruling, 2026-09-14).
+/// The drawer budget (owner ruling, 2026-09-14; re-derived for Wave 2's slim strip, #1011).
 ///
 /// <para><b>The budget, and why it is a budget rather than a bug.</b> The persistent HUD header
 /// stays visible at all times — the day clock and the Skip verb must never go away while a panel is
-/// open — and it ends at y=167. In the project's smallest supported window (1152x648,
-/// <c>project.godot</c>) that leaves the drawer <b>481px</b>, less
+/// open. It ended at y=167 (481px of drawer); Wave 2's slim strip ends it at y=68, which in the
+/// project's smallest supported window (1152x648, <c>project.godot</c>) leaves the drawer <b>580px</b>, less
 /// <see cref="UiKit.DrawerHeaderHeight"/> for the drawer's own title strip. Hiding the header, and
 /// letting the drawer keep full height, were both considered and rejected. So the panels are laid
 /// out for what is left: the primary control first and always reachable without scrolling, the
@@ -46,7 +46,7 @@ public class DrawerFoldBudgetTests
     /// <summary>The drawer height the ruling names. Derived at run time from the header's own
     /// measured bottom edge — this constant is only the expected ANSWER, so a header that grows
     /// fails here loudly instead of quietly shrinking every panel underneath it.</summary>
-    private const float RuledDrawerHeightPx = 481f;
+    private const float RuledDrawerHeightPx = 580f; // Wave 2 (#1011): 648 - the 68px slim strip
 
     /// <summary>Sub-pixel slack for the window→container→control chain, matching
     /// <see cref="ScreenObservation.EdgeTolerancePx"/>. Never enough to hide a real clip.</summary>

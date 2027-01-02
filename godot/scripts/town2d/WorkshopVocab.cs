@@ -107,25 +107,25 @@ public static class WorkshopVocab
                 // on). CombinesWith wires the owner's "anvil + bellows work together" pairing (R5) —
                 // U7 builds the real paired minigame; this unit is the data link plus the shared
                 // route the reflective guard is told to allow for a MUTUAL pair only.
-                new InteriorLayout2D.StationSpec("anvil", "Anvil", "town2d-station-anvil", new Vector2I(12, 7), "Forge", Focus: "craft",
+                new InteriorLayout2D.StationSpec("anvil", "Anvil", "town2d-station-anvil", new Vector2I(13, 8), "Forge", Focus: "craft",
                     Verb: "Shape", Copy: "You set the glowing bar on the anvil, ready to shape it.", CombinesWith: "bellows"),
                 // U-T1 (register #147): the furnace used to share the shelf's "materials" Focus,
                 // so stoking it opened the ore vendor — the furnace's own business (coal, flux,
                 // the forge-tier upgrade) is the Foundry, ForgePanel's own third section.
-                new InteriorLayout2D.StationSpec("furnace", "Furnace", "town2d-station-furnace", new Vector2I(6, 5), "Forge", Focus: "foundry",
+                new InteriorLayout2D.StationSpec("furnace", "Furnace", "town2d-station-furnace", new Vector2I(7, 8), "Forge", Focus: "foundry",
                     Verb: "Stoke", Copy: "You stoke the furnace, driving the coals hot for the next heat."),
                 // U5: bellows is no longer honest-flavor — it is one half of the anvil's combined
                 // act (R5), so it now shares the anvil's own route on purpose (CombinesWith, above
                 // and below, is checked MUTUAL by the reflective guard). HoverLine/FlavorLine are
                 // flavor-only and are dropped now that Action is real.
-                new InteriorLayout2D.StationSpec("bellows", "Bellows", "town2d-station-bellows", new Vector2I(8, 5), "Forge", Focus: "craft",
+                new InteriorLayout2D.StationSpec("bellows", "Bellows", "town2d-station-bellows", new Vector2I(10, 8), "Forge", Focus: "craft",
                     Verb: "Shape", Copy: "You work the bellows, feeding the anvil's heat while you shape.", CombinesWith: "anvil"),
-                new InteriorLayout2D.StationSpec("quench", "Quench Trough", "town2d-station-quench", new Vector2I(15, 7), Action: null,
+                new InteriorLayout2D.StationSpec("quench", "Quench Trough", "town2d-station-quench", new Vector2I(16, 8), Action: null,
                     HoverLine: "Quench trough — the plunge that finishes what the anvil starts",
                     FlavorLine: "The water sits ready for the plunge. This is the craft's second act — start at the anvil and the quench takes its turn."),
-                new InteriorLayout2D.StationSpec("shelf", "Material Shelf", "town2d-station-shelf", new Vector2I(4, 10), "Forge", Focus: "materials",
+                new InteriorLayout2D.StationSpec("shelf", "Material Shelf", "town2d-station-shelf", new Vector2I(3, 8), "Forge", Focus: "materials",
                     Verb: "Browse", Copy: "You browse the material shelf."),
-                new InteriorLayout2D.StationSpec("rack", "Finished Goods", "town2d-station-rack", new Vector2I(19, 10), "Shop",
+                new InteriorLayout2D.StationSpec("rack", "Finished Goods", "town2d-station-rack", new Vector2I(20, 8), "Shop",
                     Verb: "Sell Goods", Copy: "You look over the finished-goods rack, ready to sell."),
             }),
 

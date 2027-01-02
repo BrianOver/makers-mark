@@ -906,6 +906,9 @@ public partial class MainUi : Control
 
     public override void _Ready()
     {
+        // Keep text readable on a large window (see UiSettings.AutoFitFactor).
+        GodotClient.Ui.UiSettings.FitToWindow();
+
         Adapter = AdapterOverride ?? BuildDefaultAdapter();
         AdapterOverride = null; // consumed — the handoff is one-shot (see property doc)
         Clock = new PhaseClock(Adapter);
@@ -2447,6 +2450,14 @@ public partial class MainUi : Control
 
         calendar.AddChild(actChip);
 
+        // Wave 2 (#1011, option A): "Day 1 · Dawn" as plain words and a five-dot day track. The
+        // chips keep their names and values (tests and the playtest runner read them); only their
+        // boxes and captions go. Act leaves the bar (rule 4: a number the player cannot act on).
+        FlattenChip(calendar.GetNode<Control>("DayChip"), keepCaption: true);
+        FlattenChip(phaseChip, keepCaption: false);
+        actChip.Visible = false;
+        calendar.AddChild(BuildDayTrack(state.Phase));
+
         // ── WEALTH + HANDS cluster: gold (the bar's biggest value), heroes, action-slot pips ─────
         var wealthHands = new HBoxContainer { Name = "WealthHandsCluster" };
         wealthHands.AddThemeConstantOverride("separation", GameTheme.Space8);
@@ -2455,6 +2466,7 @@ public partial class MainUi : Control
         var goldChip = BuildGoldChip(state.Player.Gold);
         wealthHands.AddChild(goldChip);
         _goldValueLabel = goldChip.GetNode<Label>("Value");
+        wealthHands.Visible = false; // Wave 2: gold moves right (below); heroes, pips and standing leave the bar
 
         // Icon stand-in note (UI-3): no dedicated "party/helm" glyph exists in assets/icons yet —
         // reuses "shield" (defense/party) as the closest available fit rather than adding a new
@@ -2502,6 +2514,18 @@ public partial class MainUi : Control
         confidenceChip.TooltipText =
             $"Town confidence {confidence / 10}% — lifts on a paid Guild Assessment, drops on a miss or passive decay. At 0 the era soft-fails (talents + recipes persist).";
         dues.AddChild(confidenceChip);
+        confidenceChip.Visible = false; // Wave 2: Confidence leaves the bar (rule 4)
+        goldChip.Reparent(dues, keepGlobalTransform: false);
+        goldChip.Visible = true;
+
+        // The slot pips stay beside gold for now: Bryn's slot-budget lesson points at "the pips
+        // beside your gold", and the plan's replacement (a slot cost shown on the button that would
+        // spend one) is a later unit. Moved with gold rather than dropped, so nothing lies.
+        if (wealthHands.GetNodeOrNull<Control>("SlotPips") is { } pips)
+        {
+            pips.Reparent(dues, keepGlobalTransform: false);
+            pips.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        }
 
         // LW3 coin flourish (StatusBar half): a player-shelf sale on THIS tick arms the gold-
         // label pop. ShopStage plays the matching coin-arc off the SAME Adapter.LastEvents batch
@@ -2643,10 +2667,10 @@ public partial class MainUi : Control
     /// <see cref="GodotClient.Tests.PhaseVocabTests"/> pins the two against drifting apart.</para>
     /// </summary>
     public const string PhaseLegend =
-        "Dawn/Prepare — parties muster and recruits arrive. Buy materials from the vendor, post bounties, craft, stock, and price.\n" +
-        "Quest — parties descend toward their target floor. Craft, stock, and price; nothing else resolves until they return.\n" +
-        "Vigil — a party pauses at its checkpoint before the deep floors. Send supply or recall the party; craft, stock, and price.\n" +
-        "Deep Vigil — camped parties push into the deeper floors and the run is decided. Craft, stock, and price; nothing else to do but wait.\n" +
+        "Dawn/Serving — parties muster and recruits arrive. Buy materials from the vendor, post bounties, craft, stock, and price.\n" +
+        "Send-off — parties descend toward their target floor. Craft, stock, and price; nothing else resolves until they return.\n" +
+        "In the mine — a party pauses at its checkpoint before the deep floors. Send supply or recall the party; craft, stock, and price.\n" +
+        "Deep in the mine — camped parties push into the deeper floors and the run is decided. Craft, stock, and price; nothing else to do but wait.\n" +
         "Night — heroes return with loot and news. Buy their ore, post bounties, craft, stock, and price.";
 
     /// <summary>
@@ -2669,6 +2693,53 @@ public partial class MainUi : Control
 
     /// <summary>A <see cref="UiKit.StatChip"/> given a discoverable <see cref="Node.Name"/> so
     /// tests can locate the exact chip instead of scanning the whole HUD's rendered text.</summary>
+    /// <summary>Wave 2: a stat chip drawn as plain words on the strip — no box, optionally no
+    /// caption ("Phase"), value kept as the chip's own Value label.</summary>
+    private static void FlattenChip(Control chip, bool keepCaption)
+    {
+        chip.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        if (!keepCaption)
+        {
+            foreach (var label in chip.FindChildren("*", nameof(Label), recursive: true, owned: false).OfType<Label>())
+            {
+                if (label.Name != "Value")
+                {
+                    label.Visible = false;
+                }
+            }
+        }
+    }
+
+    /// <summary>Wave 2 (#1011, option A): the five-dot day track that replaces the phase tabs —
+    /// one dot per phase of the day, the current one lit, the past ones dim-filled.</summary>
+    private static HBoxContainer BuildDayTrack(DayPhase current)
+    {
+        var order = new[] { DayPhase.Morning, DayPhase.Expedition, DayPhase.Camp, DayPhase.ExpeditionDeep, DayPhase.Evening };
+        var at = System.Array.IndexOf(order, current);
+        var track = new HBoxContainer { Name = "DayTrack", SizeFlagsVertical = SizeFlags.ShrinkCenter, TooltipText = PhaseLegend };
+        track.AddThemeConstantOverride("separation", GameTheme.Space4);
+        for (var i = 0; i < order.Length; i++)
+        {
+            var lit = i == at;
+            var dot = new Panel
+            {
+                Name = $"DayDot{i}",
+                CustomMinimumSize = new Vector2(lit ? 10 : 8, lit ? 10 : 8),
+                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            var color = lit ? GameTheme.AccentColor : i < at ? GameTheme.TextDim : new Color(GameTheme.TextDim, 0.35f);
+            dot.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+            {
+                BgColor = color,
+                CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5,
+            });
+            track.AddChild(dot);
+        }
+
+        return track;
+    }
+
     private static Control NamedStatChip(string name, string label, string value, UiKit.ChipTone tone = UiKit.ChipTone.Neutral)
     {
         var chip = UiKit.StatChip(label, value, tone);
@@ -3081,7 +3152,24 @@ public partial class MainUi : Control
             var tail = tailParts.Count > 0 ? $" — {string.Join(" · ", tailParts)}" : string.Empty;
             _clockLabel.Text = $"{PlayerPhaseName(state)}{tail}";
         }
+
+        // Wave 2: inside the Menu list the clock buttons carry words, not glyphs, and the rent sits
+        // on the strip itself every phase (it used to live only in the Morning status sentence).
+        if (MenuButton is not null)
+        {
+            _auto.Text = Clock.AutoAdvance ? "Auto-advance: on" : "Auto-advance: off";
+            _playPause.Text = Clock.Playing ? "Pause the clock" : "Resume the clock";
+            _speed.Text = $"Clock speed: {Clock.SpeedMultiplier}×";
+            RentLabel.Text = RentStripText(state.Rent);
+        }
     }
+
+    /// <summary>Wave 2: the strip's rent words — the same recorded charge <see
+    /// cref="RentMorningLine"/> states, in the mock-up's wording.</summary>
+    private static string RentStripText(RentState rent) =>
+        rent.MissedPayments > 0
+            ? $"Rent {rent.AmountDueGold}g overdue"
+            : $"Rent {rent.AmountDueGold}g in {rent.DaysUntilDue} {(rent.DaysUntilDue == 1 ? "day" : "days")}";
 
     /// <summary>U2 (playtest-three plan, KTD-B): the player-facing phase banner and bell verb now
     /// live in ONE table, <see cref="PhaseVocab"/>, shared with <see
@@ -3932,6 +4020,8 @@ public partial class MainUi : Control
         lessonsButton.Pressed += () => OpenPanel("Lessons");
         trayRow.AddChild(CapTrayIcon(lessonsButton));
 
+        BuildSlimStrip(statRow, headerRow, verbRow, tray, trayRow, fullscreenRow);
+
         // U6/U7 rejection banner: a transient, themed, player-phrased line — hidden
         // except while a toast is live (OnPhaseCompleted shows it, ClearToast/_Process
         // hide it). NOT a persistent status readout, and never the raw kernel string.
@@ -3970,6 +4060,12 @@ public partial class MainUi : Control
         _toastBanner = new PanelContainer { Name = "ToastBanner", Visible = false };
         _toastBanner.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         toastWrap.AddChild(_toastBanner);
+
+        // Wave 2: the toast row no longer reserves a permanent empty band under the strip. The
+        // wrap takes no height; the banner hangs down over the world only while a toast is live.
+        toastWrap.CustomMinimumSize = Vector2.Zero;
+        _toastBanner.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide);
+        _toastBanner.OffsetBottom = ToastRowHeight;
         _toast = new Label
         {
             Name = "RejectionToast",
@@ -4313,6 +4409,7 @@ public partial class MainUi : Control
         //     including a modal card (the Vigil step's CampCard). Ignores the mouse entirely — a
         //     pure visual pointer, never a click target and never in the way of one. -------------
         Overlay = new TutorialOverlay();
+        Overlay.HiddenTargetStandIn = VisibleStandInFor; // Wave 2: point at Menu for a target inside it
         AddChild(Overlay);
         Overlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         Overlay.Build();
@@ -4924,6 +5021,151 @@ public partial class MainUi : Control
     /// a fix. The <c>icon_max_width</c> theme constant is the correct lever: it bounds the glyph at a
     /// definite size, which bounds the button's minimum, and the icon still renders legibly.</para>
     /// </summary>
+    /// <summary>Wave 2 (#1011, option A, docs/design/mockups/hud-a-slim-strip.jpg): the labeled
+    /// list behind the strip's <c>Menu</c> button. Holds the same buttons the icon tray used to,
+    /// now with words, plus fullscreen and the clock controls.</summary>
+    public PanelContainer MenuPopup { get; private set; } = null!;
+
+    /// <summary>Wave 2: the strip's <c>Menu</c> button.</summary>
+    public Button MenuButton { get; private set; } = null!;
+
+    /// <summary>Wave 2: <c>Rent 30g in 10 days</c>, right side of the strip.</summary>
+    public Label RentLabel { get; private set; } = null!;
+
+    /// <summary>
+    /// Wave 2 (#1011, option A): one slim row instead of a header a quarter of the window tall.
+    /// Left: <c>Day 1 · Morning</c> and a five-dot day track (<see cref="RefreshStatus"/>). Right:
+    /// gold, rent, the one primary button (<see cref="_advance"/>, whose label is already the next
+    /// beat) and <c>Menu</c>.
+    ///
+    /// <para>Built by MOVING the existing controls, not replacing them: every button keeps its
+    /// name, its handler and its gate, so the tutorial anchors, the playtest runner and the tests
+    /// that press them by name all still reach the same code. What leaves the bar (the phase
+    /// tabs, the grey status sentence, the icon tray, fullscreen and the clock buttons) stays in
+    /// the tree, hidden or moved into <see cref="MenuPopup"/>.</para>
+    /// </summary>
+    private void BuildSlimStrip(
+        HBoxContainer statRow, HBoxContainer headerRow, HBoxContainer verbRow,
+        PanelContainer tray, HBoxContainer trayRow, HBoxContainer fullscreenRow)
+    {
+        // The second row (phase tabs, verb cluster, tray) and the status sentence leave the bar.
+        _clockLabel.Visible = false;
+        headerRow.Visible = false;
+        statRow.CustomMinimumSize = new Vector2(0, SlimStripHeight);
+        if (statRow.GetNodeOrNull<Control>("StatChipsWrap") is { } statWrap)
+        {
+            statWrap.CustomMinimumSize = new Vector2(statWrap.CustomMinimumSize.X, SlimStripHeight);
+        }
+        statRow.AddThemeConstantOverride("separation", GameTheme.Space8);
+        statRow.ClipContents = false;
+
+        RentLabel = new Label { Name = "RentLabel", VerticalAlignment = VerticalAlignment.Center };
+        RentLabel.AddThemeFontSizeOverride("font_size", GameTheme.BodyFontSize);
+        statRow.AddChild(RentLabel);
+
+        // The one primary button and Watch (shown only while a raid runs) move up into the strip.
+        _advance.Reparent(statRow, keepGlobalTransform: false);
+        _advance.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _watch.Reparent(statRow, keepGlobalTransform: false);
+        _watch.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _bellTray.Reparent(statRow, keepGlobalTransform: false);
+        _bellTray.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+
+        MenuButton = new Button { Name = "MenuButton", Text = "Menu", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        statRow.AddChild(MenuButton);
+
+        MenuPopup = new PanelContainer { Name = "MenuPopup", Visible = false, TopLevel = true, ZIndex = 50 };
+        MenuPopup.AddThemeStyleboxOverride("panel", GameTheme.PanelStyleWood());
+        AddChild(MenuPopup);
+        var list = new VBoxContainer { Name = "MenuList" };
+        list.AddThemeConstantOverride("separation", GameTheme.Space4);
+        MenuPopup.AddChild(list);
+
+        // The tray's buttons, each given the word its tooltip already led with ("Ledger — ...").
+        foreach (var button in trayRow.GetChildren().OfType<Button>().ToList())
+        {
+            var tip = button.TooltipText ?? string.Empty;
+            var dash = tip.IndexOf(" — ", StringComparison.Ordinal);
+            button.Text = tip == RenownTrayTooltip
+                ? "Heroes" // the roster itself (its tooltip leads with "Renown")
+                : dash > 0 ? tip[..dash] : button.Name.ToString().Replace("Open", string.Empty);
+            MakeMenuEntry(button);
+            button.Reparent(list, keepGlobalTransform: false);
+        }
+
+        tray.Visible = false;
+
+        list.AddChild(new HSeparator());
+        _fullscreen.Text = "Fullscreen (F11)";
+        MakeMenuEntry(_fullscreen);
+        _fullscreen.Reparent(list, keepGlobalTransform: false);
+        fullscreenRow.Visible = false;
+
+        foreach (var clockButton in new[] { _auto, _playPause, _speed })
+        {
+            MakeMenuEntry(clockButton);
+            clockButton.Reparent(list, keepGlobalTransform: false);
+        }
+
+        var settingsEntry = new Button { Name = "MenuSettings", Text = "Settings" };
+        MakeMenuEntry(settingsEntry);
+        settingsEntry.Pressed += () =>
+        {
+            OpenSystemMenu();
+            _systemMenuList.Visible = false;
+            _systemMenuSettings.Refresh();
+            _systemMenuSettings.Visible = true;
+        };
+        list.AddChild(settingsEntry);
+
+        foreach (var entry in list.GetChildren().OfType<Button>())
+        {
+            // Choosing an entry closes the list; toggles (fullscreen, auto) stay readable next time.
+            entry.Pressed += CloseMenu;
+        }
+
+        MenuButton.Pressed += () =>
+        {
+            if (MenuPopup.Visible)
+            {
+                CloseMenu();
+                return;
+            }
+
+            MenuPopup.Size = new Vector2(MenuPopupWidth, 0);
+            MenuPopup.Size = new Vector2(MenuPopupWidth, MenuPopup.GetCombinedMinimumSize().Y);
+            var anchorRect = MenuButton.GetGlobalRect();
+            MenuPopup.GlobalPosition = new Vector2(
+                anchorRect.End.X - MenuPopupWidth, anchorRect.End.Y + GameTheme.Space4);
+            MenuPopup.Visible = true;
+        };
+        // The list is placed when it opens; a resized window would leave it where the button was.
+        Resized += CloseMenu;
+        _ = verbRow; // left in place (now hidden with its row); named so the move above reads in one place
+    }
+
+    /// <summary>Wave 2: strip height, about the 44px the plan asks for.</summary>
+    private const float SlimStripHeight = 44f;
+
+    private const float MenuPopupWidth = 240f;
+
+    private void CloseMenu() => MenuPopup.Visible = false;
+
+    private static void MakeMenuEntry(Button button)
+    {
+        button.Alignment = HorizontalAlignment.Left;
+        button.CustomMinimumSize = new Vector2(0, 32);
+        button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        button.AddThemeConstantOverride("icon_max_width", TrayIconSize);
+    }
+
+    /// <summary>Wave 2: the menu entry for a hidden HUD target, so the tutorial can point at
+    /// <see cref="MenuButton"/> while the thing it means sits closed inside the list.</summary>
+    public Control? VisibleStandInFor(Control target) =>
+        MenuPopup is not null && !MenuPopup.Visible && MenuPopup.IsAncestorOf(target) && target.Visible
+            ? MenuButton
+            : null;
+
     private static Button CapTrayIcon(Button button)
     {
         button.AddThemeConstantOverride("icon_max_width", TrayIconSize);
@@ -5362,8 +5604,26 @@ public partial class MainUi : Control
             return;
         }
 
+        // The Menu list closes on a press anywhere outside it (and outside the Menu button, whose own
+        // handler toggles it). Not consumed: the press still reaches whatever was pressed.
+        if (MenuPopup is { Visible: true }
+            && @event is InputEventMouseButton { Pressed: true } press
+            && !MenuPopup.GetGlobalRect().HasPoint(press.GlobalPosition)
+            && !MenuButton.GetGlobalRect().HasPoint(press.GlobalPosition))
+        {
+            CloseMenu();
+        }
+
         if (@event is not InputEventKey { PhysicalKeycode: Key.Escape, Pressed: true })
         {
+            return;
+        }
+
+        // Escape closes the Menu list first, before any other rung of the ladder below.
+        if (MenuPopup is { Visible: true })
+        {
+            CloseMenu();
+            GetViewport()?.SetInputAsHandled();
             return;
         }
 
@@ -5826,6 +6086,12 @@ public partial class MainUi : Control
     /// leaves it mid-Settings from whatever it was showing the last time it closed.</summary>
     private void OpenSystemMenu()
     {
+        // The Menu list never stays open under the system menu (or Escape would need two presses).
+        if (MenuPopup is not null)
+        {
+            CloseMenu();
+        }
+
         _systemMenuSettings.Visible = false;
         _systemMenuList.Visible = true;
         _systemMenu.Visible = true;

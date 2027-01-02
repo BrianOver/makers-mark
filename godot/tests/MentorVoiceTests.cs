@@ -159,6 +159,51 @@ public class MentorVoiceTests
     }
 
     /// <summary>
+    /// The owner's playtest note: "bryn's message is in the way and doesn't match". A how-to
+    /// lesson is a card over the room or the drawer, so it gets two short sentences, not a
+    /// paragraph; the longer explanation belongs in the Lessons book. 260 characters is three
+    /// lines of the card at its normal width. Story beats (the first morning, the graduation,
+    /// the loss lines) are prose on purpose and are not in this list.
+    /// </summary>
+    [TestCase]
+    public void HowToLessons_FitInTwoShortSentences()
+    {
+        const int budget = 260;
+        (string Name, string Text)[] lessons =
+        [
+            (nameof(MentorCorpus.AlchemyBrewLessonText), MentorCorpus.AlchemyBrewLessonText),
+            (nameof(MentorCorpus.EngineeringAssemblyLessonText), MentorCorpus.EngineeringAssemblyLessonText),
+            (nameof(MentorCorpus.FoundryVerbsLessonText), MentorCorpus.FoundryVerbsLessonText),
+            (nameof(MentorCorpus.MaterialCeilingLessonText), MentorCorpus.MaterialCeilingLessonText),
+            (nameof(MentorCorpus.QuenchGaugeLessonText), MentorCorpus.QuenchGaugeLessonText),
+            (nameof(MentorCorpus.ShapingHeatLessonText), MentorCorpus.ShapingHeatLessonText),
+            (nameof(MentorCorpus.TalentsLessonText), MentorCorpus.TalentsLessonText),
+            (nameof(MentorCorpus.TanningFrameLessonText), MentorCorpus.TanningFrameLessonText),
+            (nameof(MentorCorpus.ForecastPreviewCaption), MentorCorpus.ForecastPreviewCaption),
+            (nameof(MentorCorpus.LegendsReforgeText), MentorCorpus.LegendsReforgeText),
+            (nameof(MentorCorpus.OreStandingIsFactionFavourText), MentorCorpus.OreStandingIsFactionFavourText),
+            (nameof(MentorCorpus.PledgeCostsForeverText), MentorCorpus.PledgeCostsForeverText),
+            (nameof(MentorCorpus.ShelfIsPublicCaption), MentorCorpus.ShelfIsPublicCaption),
+            (nameof(MentorCorpus.ShelfPriceGatesAffordabilityText), MentorCorpus.ShelfPriceGatesAffordabilityText),
+            (nameof(MentorCorpus.TomorrowsCounterCaption), MentorCorpus.TomorrowsCounterCaption),
+            (nameof(MentorCorpus.CommissionDeliveryLessonText), MentorCorpus.CommissionDeliveryLessonText),
+            (nameof(MentorCorpus.DemandBoardExplainerText), MentorCorpus.DemandBoardExplainerText),
+            (nameof(MentorCorpus.SlotBudgetLessonText), MentorCorpus.SlotBudgetLessonText),
+            (nameof(MentorCorpus.StationPressLessonText), MentorCorpus.StationPressLessonText),
+            (nameof(MentorCorpus.LeavingARoomLessonText), MentorCorpus.LeavingARoomLessonText),
+        ];
+
+        foreach (var (name, text) in lessons)
+        {
+            AssertThat(text.Length)
+                .OverrideFailureMessage(
+                    $"{name} is {text.Length} characters, over the {budget}-character budget for a how-to " +
+                    "lesson card. Say it in two short sentences; the rest belongs in the Lessons book.")
+                .IsLessEqual(budget);
+        }
+    }
+
+    /// <summary>
     /// U3 (§11.14.14): the register check. Bryn is a townsfolk who has never heard of the engine
     /// she runs on — "the sim" (found live in two lines, read-only-surfaces and the proof
     /// lesson, both fixed alongside this test) and UI-literal words like "button"/"click"/"HUD"
