@@ -148,11 +148,14 @@ public static class MentorVoice
     /// cref="Town2d.Town2D"/>) from <c>TutorialFlow.MentorPresent</c> — she leaves the workshop at
     /// graduation and returns exactly once, never computed by this pure class.
     /// </summary>
+    // Row 12 since 2027-01-02: she stood on row 4, which the painted room draws as the back wall
+    // beside the lantern. The owner's playtest note: "why is there a random floating person".
+    // Row 12 is the front of the floor and is equally unused by every profession's stations.
     public static readonly InteriorLayout2D.StationSpec Station = new(
         StationId,
         Label,
         SpriteId, // U36 (R27): her own dedicated body — class doc's "she has her own body now"
-        new Vector2I(12, 4),
+        new Vector2I(15, 12),
         Action: null,
         HoverLine: HoverLine,
         FlavorLine: Greeting);
@@ -161,15 +164,15 @@ public static class MentorVoice
     /// U37 (§11, R25/R27): "the gate" — where she stands while a party is out, keyed off <see
     /// cref="DayPhase.Expedition"/>/<see cref="DayPhase.Camp"/>/<see cref="DayPhase.ExpeditionDeep"/>
     /// (the three phases in which a party the player mustered is actually away from town). Same
-    /// row (4) as <see cref="Station"/>'s own tile — the one row no profession's <see
+    /// row (12, the front of the floor) as <see cref="Station"/>'s own tile — the one row no profession's <see
     /// cref="WorkshopVocab"/> set ever uses (that class doc's own row scheme) — so this can never
     /// collide with a real station regardless of which craft(s) are selected.
     /// </summary>
-    private static readonly Vector2I GateTile = new(20, 4);
+    private static readonly Vector2I GateTile = new(20, 12);
 
     /// <summary>U37: "near the wall" — where she stands on an evening a hero was just lost. Same
-    /// row-4 safety as <see cref="GateTile"/>.</summary>
-    private static readonly Vector2I WallTile = new(2, 4);
+    /// row-12 safety as <see cref="GateTile"/>.</summary>
+    private static readonly Vector2I WallTile = new(2, 12);
 
     /// <summary>
     /// U37 (§11, R25/R27, "she is sometimes elsewhere"): the pure total function behind her moving
