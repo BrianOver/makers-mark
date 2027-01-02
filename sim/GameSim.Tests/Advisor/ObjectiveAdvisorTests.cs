@@ -695,6 +695,28 @@ public class ObjectiveAdvisorTests
     /// material), stay quiet on every day nothing touched it, and fire again the next time
     /// something does.
     /// </summary>
+    /// <summary>Playtest, 2027-01-01: the objective line read "enough copper to craft 'buckler'" —
+    /// the recipe's raw id in quotes. It names the recipe as the player reads it.</summary>
+    [Fact]
+    public void CraftFallback_NamesTheRecipeByItsName_NotItsId()
+    {
+        var fresh = GameComposition.NewCampaign(Seed);
+        var state = fresh with
+        {
+            Day = 1,
+            Phase = DayPhase.Evening,
+            Player = fresh.Player with { Materials = fresh.Player.Materials.SetItem("copper", 2) },
+            Heroes = ImmutableSortedDictionary<int, Hero>.Empty,
+        };
+
+        var line = ObjectiveAdvisor.Suggest(state)
+            .First(s => s.Action is CraftAction && s.Reason.Contains("already have enough", StringComparison.Ordinal));
+        var recipe = GameSim.Professions.ProfessionRegistry.AllRecipes[((CraftAction)line.Action).RecipeId];
+
+        Assert.Contains($"to craft {recipe.Name}.", line.Reason);
+        Assert.DoesNotContain($"'{recipe.RecipeId}'", line.Reason);
+    }
+
     [Fact]
     public void CraftFallback_FiresOnlyWhenTheMaterialFactChanged_AndIsQuietOtherwise()
     {

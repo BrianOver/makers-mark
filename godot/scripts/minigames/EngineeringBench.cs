@@ -460,7 +460,7 @@ public sealed partial class EngineeringBench : PanelContainer
             return;
         }
 
-        _titleLabel.Text = $"Assembly Bench: {RecipeId}";
+        _titleLabel.Text = $"Assembly Bench: {_recipe?.Name ?? RecipeId}";
         var filled = _seatedPart.Count;
         _readoutLabel.Text = WasCancelled
             ? "Cancelled."

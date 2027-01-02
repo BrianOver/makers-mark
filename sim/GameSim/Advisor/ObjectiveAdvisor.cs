@@ -193,7 +193,7 @@ public static class ObjectiveAdvisor
                     var craft = new CraftAction(recipe.RecipeId, materialKey);
                     if (ActionLegality.IsLegal(state, craft, phase))
                     {
-                        suggestions.Add(new Suggestion(craft, $"You already have enough {MaterialRegistry.Require(materialKey).DisplayName.ToLowerInvariant()} to craft '{recipe.RecipeId}'."));
+                        suggestions.Add(new Suggestion(craft, $"You already have enough {MaterialRegistry.Require(materialKey).DisplayName.ToLowerInvariant()} to craft {recipe.Name}."));
                     }
                 }
             }
