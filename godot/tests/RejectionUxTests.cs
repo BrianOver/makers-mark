@@ -139,7 +139,6 @@ public class RejectionUxTests
             // waited for Gloomwood's day-2 greenheart; day-1 offers also EXPIRE after day-2
             // Evening, so this scenario cannot run a day late.)
             AdvanceDay(ui); // → day 2 Morning (day-1 Evening completed: its ledger is what auto-reveals)
-            ui._Process(MainUi.ReturnRitualDelaySeconds + 0.1);
             AssertThat(ui.Ledger.Visible).IsTrue();
             AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Morning);
 

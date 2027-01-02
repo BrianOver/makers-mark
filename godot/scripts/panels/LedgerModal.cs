@@ -134,7 +134,7 @@ public partial class LedgerModal : SimPanel
     /// a 160-turn scripted playtest left it open on day 2 while ten more evenings ticked underneath
     /// it (HUD read Day 12, world input stayed blocked the whole time) because the ONLY path that
     /// used to refresh <see cref="ShownDay"/> was the automatic Return-Ritual reveal — an unscaled
-    /// wall-clock timer (<c>MainUi.LedgerDelayRemaining</c>) that a fast enough run of evenings
+    /// wall-clock timer (since removed: the reveal is now immediate) that a fast enough run of evenings
     /// (Hurry/Skip chains one press through several days at once, and the bridge's own "advance"
     /// action ticks with zero real time between calls) can outrun indefinitely: every new Evening
     /// re-arms the SAME 3-second countdown from zero before the previous one ever fires, so the

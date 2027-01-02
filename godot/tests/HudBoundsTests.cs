@@ -492,7 +492,6 @@ public class HudBoundsTests
         try
         {
             AdvanceDay(ui);                                     // day 1 -> Evening arms the Return Ritual gate
-            ui._Process(MainUi.ReturnRitualDelaySeconds + 0.1); // gate elapses -> Ledger opens
             AssertThat(ui.Ledger.Visible).IsTrue();
             await SettleLayout(ui);
 

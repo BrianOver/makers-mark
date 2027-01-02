@@ -273,9 +273,8 @@ public class MainUiTests
             AssertThat(ui.Ledger.Visible).IsFalse();
             AdvanceDay(ui); // finish day 1 → Evening completion arms the Return Ritual gate
 
-            // U12 pinned design: the reveal is TIME-gated, never immediate.
-            AssertThat(ui.Ledger.Visible).IsFalse();
-            ui._Process(MainUi.ReturnRitualDelaySeconds + 0.1); // clock paused: only the gate elapses
+            // 2027-01-01: the reveal is immediate — the night's ledger answers the press that ended
+            // the Evening (it used to wait out a 3 s Return Ritual, which put it over the next day).
 
             AssertThat(ui.Ledger.Visible).IsTrue();
             AssertThat(ui.Ledger.ShownDay).IsEqual(1);
@@ -397,7 +396,6 @@ public class MainUiTests
         try
         {
             AdvanceDay(ui);                                     // day 1 → Evening completion arms the gate
-            ui._Process(MainUi.ReturnRitualDelaySeconds + 0.1); // Return Ritual elapses → Ledger opens
             AssertThat(ui.Ledger.Visible).IsTrue();
             AssertThat(ui.Ledger.ShownDay).IsEqual(1);
 
@@ -631,6 +629,7 @@ public class MainUiTests
             AdvanceDay(ui); // day 1 -> day 2, lands back on Morning
             AssertThat(ui.Adapter.CurrentState.Day).IsEqual(2);
             AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Morning);
+            ReadTheNightsLedger(ui); // the night's ledger opens at the Evening tick and holds the clock
 
             ui.Clock.SetAutoAdvance(true);
             ui.Clock.Play();
@@ -781,15 +780,16 @@ public class MainUiTests
         // was written when nothing ever closed the drawer programmatically); now it would just
         // prove the send-off fix itself, which is U1's own test file's job
         // (SendOffOpensTheShowTests.cs), not this one's. Opening Forge AFTER the day has already
-        // turned over — and before the Return Ritual's delayed Ledger reveal, which is a wall-clock
-        // gate independent of any further phase tick — isolates what THIS test is actually about:
-        // the LEDGER opening/closing does not touch the drawer underneath it.
+        // turned over isolates what THIS test is actually about: the LEDGER opening/closing does
+        // not touch the drawer underneath it. The night's own ledger opens at the Evening tick, so
+        // it is read first, then the Forge opens, then the ledger is opened over it from the tray.
         var ui = MountMainUi();
         try
         {
             AdvanceDay(ui);
+            ReadTheNightsLedger(ui);
             ui.OpenPanel("Forge");
-            ui._Process(MainUi.ReturnRitualDelaySeconds + 0.1); // Ledger opens
+            Press(ui, "OpenLedger");
 
             AssertThat(ui.Ledger.Visible).IsTrue();
             AssertThat(ui.Drawer.CurrentPanelId).IsEqual("Forge"); // untouched underneath
@@ -812,7 +812,6 @@ public class MainUiTests
         try
         {
             AdvanceDay(ui);
-            ui._Process(MainUi.ReturnRitualDelaySeconds + 0.1); // Ledger opens
             AssertThat(ui.Ledger.Visible).IsTrue();
             AssertThat(ui.Clock.Engaged).IsTrue();
 
@@ -1098,7 +1097,6 @@ public class MainUiTests
         try
         {
             AdvanceDay(ui);
-            ui._Process(MainUi.ReturnRitualDelaySeconds + 0.1);
             return RenderedText(ui.Ledger);
         }
         finally
@@ -1122,9 +1120,8 @@ public class MainUiTests
     private static void DriveToCraftedDagger(MainUi ui)
     {
         AdvanceDay(ui);                          // day 1 → day 2 Morning (day-1 ore offers now open)
+        ReadTheNightsLedger(ui);                 // day 1's ledger opened at the Evening tick: read it
         AdvanceToPhase(ui, DayPhase.Evening);    // day 2 Morning → day 2 Evening (offers buyable)
-
-        ui.Ledger.CloseModal();
         var state = ui.Adapter.CurrentState;
         AssertThat(state.Day).IsEqual(2);
         AssertThat(state.Phase).IsEqual(DayPhase.Evening);

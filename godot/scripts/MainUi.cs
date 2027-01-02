@@ -24,10 +24,8 @@ namespace GodotClient;
 /// right-anchored <see cref="DrawerHost"/> that slides over it, under a themed HUD header (P007
 /// U7 — day/phase/gold/heroes stat chips + Skip/Auto, with play/pause/fast-forward
 /// as auto-mode sub-controls), with the Evening Ledger as a modal overlay. The Ledger opens
-/// through the U12 Return Ritual — a TIME-BASED gate
-/// (<see cref="ReturnRitualDelaySeconds"/> of unscaled wall-clock after the Evening
-/// tick), never blocked by sprite walk-ins, so a zero-survivor day cannot hang the
-/// reveal. Owns the single <see cref="SimAdapter"/> and the <see cref="PhaseClock"/>;
+/// the moment the Evening tick resolves (<see cref="RevealPendingLedger"/>), never waiting on
+/// sprite walk-ins, so a zero-survivor day cannot hang the reveal. Owns the single <see cref="SimAdapter"/> and the <see cref="PhaseClock"/>;
 /// everything below binds through the adapter (KTD2). Town clicks route through <see
 /// cref="OpenPanel"/> (R20). U15 (KTD3): the clock flows on its own by default and computes <see
 /// cref="PhaseClock.Engaged"/> from drawer/modal state each frame's relevant events — see
@@ -35,15 +33,6 @@ namespace GodotClient;
 /// </summary>
 public partial class MainUi : Control
 {
-    /// <summary>
-    /// Return Ritual gate (U12 pinned design, U2 revision): fixed reveal delay of
-    /// UNSCALED wall-clock seconds after the Evening tick — independent of the
-    /// auto-advance flag, Playing state, and speed multiplier, so the gated (auto
-    /// OFF) clock still delivers its promised reveal. The walk-in is decoration;
-    /// this timer is the gate.
-    /// </summary>
-    public const double ReturnRitualDelaySeconds = 3.0;
-
     /// <summary>
     /// U6 (R6) toast lifetime: a surfaced rejection renders as a short player-phrased
     /// line for this many UNSCALED wall-clock seconds, then clears (or earlier, on the
@@ -357,9 +346,6 @@ public partial class MainUi : Control
 
     /// <summary>The most recent day whose Evening completed — what the Ledger button reopens.</summary>
     public int LastCompletedDay { get; private set; }
-
-    /// <summary>Seconds left on the Return Ritual gate; 0 when no reveal is pending.</summary>
-    public double LedgerDelayRemaining { get; private set; }
 
     /// <summary>Seconds left on the rejection toast; 0 when no toast is showing (U6).</summary>
     public double ToastRemaining { get; private set; }
@@ -1272,19 +1258,6 @@ public partial class MainUi : Control
 
         UpdateClockLabel();
 
-        // Return Ritual gate (U12, U2 revision): the reveal lands a fixed UNSCALED
-        // wall-clock interval after the Evening tick — decoration timer, deliberately
-        // independent of the auto flag, play/pause, and speed, so the gated (auto OFF)
-        // or paused town still keeps its promised reveal.
-        if (LedgerDelayRemaining > 0)
-        {
-            LedgerDelayRemaining -= delta;
-            if (LedgerDelayRemaining <= 0)
-            {
-                RevealPendingLedger();
-            }
-        }
-
         // U6 rejection toast: transient by design — it fades on unscaled wall-clock
         // (same _Process pattern as the Return Ritual gate) or on the next clean tick.
         if (ToastRemaining > 0)
@@ -1578,24 +1551,28 @@ public partial class MainUi : Control
         // Town2D.Refresh() (called below via RefreshAll), not from this MainUi tick hook.
         SyncCampModal(); // V7a: raise the winch-house slate the moment a party parks at Camp
 
-        if (completedPhase == DayPhase.Evening)
+        // A REAL Evening tick only (the phase moved on). An action queued during Evening also lands
+        // here with completedPhase == state.Phase == Evening and no tick at all; that used to re-arm
+        // the reveal, so every purchase made while reading the ledger popped it again moments later.
+        if (completedPhase == DayPhase.Evening && completedPhase != state.Phase)
         {
-            // U12 Return Ritual: arm the time-based gate instead of opening the
-            // Ledger immediately — _Process fires the reveal when the delay elapses,
-            // however many sprites walked back in (zero on a full wipe).
+            // Playtest decision, 2027-01-01 (reversible): the night's ledger opens at once, as the
+            // answer to the press that ended the Evening. It used to wait 3 s of wall clock (the
+            // U12 Return Ritual), which put "Evening Ledger — Day 1" over day 2, after the player
+            // had already moved on. Returning heroes still walk in behind it (Town2D's own
+            // choreography, which never waited on this). Not taken: holding the HUD on "Night"
+            // until the ledger closes — the HUD behind the modal is dimmed.
             LastCompletedDay = completedDay;
             _pendingLedgerDay = completedDay;
-            LedgerDelayRemaining = ReturnRitualDelaySeconds;
 
-            // The narrator decides here, not at reveal time: LastEvents is THIS tick's, and by the
-            // time the Return-Ritual delay elapses it may have moved on. Which moment earned a voice
+            // The narrator decides from THIS tick's LastEvents, captured before the reveal reads
+            // it. Which moment earned a voice
             // is a fact about the night that just resolved, so it is captured with the day it belongs
             // to. Null on a quiet night, which is most nights — silence is the default posture.
             _pendingLedgerVoice = NarratorVoiceDirector.SelectForNight(Adapter.LastEvents);
 
             // How many the night actually took, captured HERE for the same reason the trigger is —
-            // it is a fact about the night that resolved, and LastEvents will have moved on by the
-            // time the Return-Ritual delay elapses. The owner lost two heroes on 2026-08-14 and heard
+            // it is a fact about the night that resolved. The owner lost two heroes on 2026-08-14 and heard
             // "One did not come back"; the selector had no way to know it was speaking over two,
             // because nobody had ever counted them. This is that count.
             _pendingLedgerLosses = 0;
@@ -1607,8 +1584,8 @@ public partial class MainUi : Control
                 }
             }
 
-            // The reveal fires from _Process when the gate elapses; the Ledger's
-            // visibility handler pauses the clock at that point.
+            // Opens now; the Ledger's visibility handler pauses the clock while it is up.
+            RevealPendingLedger();
         }
     }
 
@@ -3610,19 +3587,6 @@ public partial class MainUi : Control
                 return;
             }
 
-            // Playtest finding (day 1): snuffing the lanterns and pressing on within the Return
-            // Ritual's few seconds moved the day forward first, and "Evening Ledger — Day 1" then
-            // opened on day 2, over the HUD, under the pointer of the next press. The night's
-            // ledger comes first: a press while its reveal is pending opens it now and does not
-            // move the day. The press after the ledger closes advances as usual.
-            if (LedgerDelayRemaining > 0)
-            {
-                RevealPendingLedger();
-                PlaytestLog.Note("press AdvancePhase while the day-end ledger was pending — revealed it instead");
-                UpdateClockLabel();
-                return;
-            }
-
             // U1 (KTD-A): while the conductor owns the rest of the span (Expedition/
             // Camp-with-nobody-parked/ExpeditionDeep), this SAME control renders "Hurry the day
             // along" (PhaseVocab.BellVerb) and does exactly that — skip to the next stop — instead
@@ -5455,13 +5419,10 @@ public partial class MainUi : Control
     }
 
     /// <summary>The Return Ritual's reveal: opens the day-end Ledger for <see cref="_pendingLedgerDay"/>
-    /// and speaks whatever lines ride on that one moment. Runs when the delay after the Evening tick
-    /// elapses, or straight away when the player rings the bell again before it has (see the advance
-    /// button's handler), so a bell press never moves the day on past an unread ledger. (The Innkeeper's
-    /// auto-advance clock is not held for these few seconds.)</summary>
+    /// and speaks whatever lines ride on that one moment. Runs once, the moment the Evening tick
+    /// resolves (OnPhaseCompleted), so the night's story comes before anything of the next day.</summary>
     private void RevealPendingLedger()
     {
-        LedgerDelayRemaining = 0;
         _showForecastOnLedgerClose = true; // U10: the auto-revealed day-end Ledger chains to the forecast
         // U7 (loop-legibility plan, R10): the ledger's own one-line tutorial explainer,
         // wired ONLY to the automatic Return-Ritual reveal — ConsumeLedgerTip returns
@@ -5555,7 +5516,6 @@ public partial class MainUi : Control
         {
             _resumePlayOnLedgerClose = Clock.Playing;
             Clock.Pause();
-            LedgerDelayRemaining = 0; // a manual open satisfies the pending Return Ritual
             // U30 (§11.14.14): "the beat card being opened" — this fires for BOTH the automatic
             // reveal and a manual reopen (the tray's "OpenLedger" button), since both funnel
             // through LedgerModal.ShowFor setting Visible = true. A no-op while the Proof act's

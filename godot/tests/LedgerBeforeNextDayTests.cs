@@ -9,11 +9,11 @@ using static GodotClient.Tests.UiTestSupport;
 namespace GodotClient.Tests;
 
 /// <summary>
-/// Playtest finding, day 1: the player hurried the day along, snuffed the lanterns and pressed on
-/// within a second or two. The Return Ritual holds the day-end Ledger back a few seconds after the
-/// Evening tick, so the next press moved the day forward first, and "Evening Ledger — Day 1" opened
-/// on day 2 during the quest, over the HUD, catching the next click. The night's ledger must come
-/// before the next day moves on.
+/// Playtest findings, day 1: "Evening Ledger — Day 1" opened on day 2, over the HUD, under the
+/// next click. It used to wait out a 3 s Return Ritual after the Evening tick, and by then the
+/// player had moved on. Decision 2027-01-01 (reversible): the press that ends the Evening opens
+/// the night's ledger at once, and the clock holds while it is open. Not taken: holding the HUD on
+/// "Night" until it closes (the HUD behind the modal is dimmed).
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -23,34 +23,48 @@ public class LedgerBeforeNextDayTests
         GameComposition.NewCampaign(4243) with { Day = 1, Phase = DayPhase.Evening };
 
     [TestCase]
-    public void ABellPress_WhileTheLedgerIsPending_OpensTheLedger_AndDoesNotMoveTheDay()
+    public void SnuffingTheLanterns_OpensTheNightsLedgerAtOnce()
     {
         var ui = MountMainUi(new SimAdapter(Day1Evening()));
         try
         {
-            ui.Adapter.AdvancePhase(); // completes Evening: arms the Return Ritual
-            AssertThat(ui.LedgerDelayRemaining > 0)
-                .OverrideFailureMessage("Setup check: completing Evening did not arm the ledger reveal.")
-                .IsTrue();
+            AssertThat(ui.Ledger.Visible).IsFalse();
+
+            Find<Button>(ui, "AdvancePhase").EmitSignal(BaseButton.SignalName.Pressed); // "Snuff the lanterns"
+
             AssertThat(ui.Ledger.Visible)
-                .OverrideFailureMessage("Setup check: the ledger opened at once; the reveal delay this test is about is gone.")
+                .OverrideFailureMessage("The press that ended the Evening did not open the night's ledger at once.")
+                .IsTrue();
+            AssertThat(ui.Ledger.ShownDay).IsEqual(1);
+            AssertThat(ui.Clock.Playing)
+                .OverrideFailureMessage("The clock kept running behind the open ledger.")
                 .IsFalse();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
 
-            var dayBefore = ui.Adapter.CurrentState.Day;
-            var phaseBefore = ui.Adapter.CurrentState.Phase;
+    /// <summary>An action queued during Evening reaches the same handler with no tick at all. It
+    /// used to re-arm the reveal, so a purchase made at Evening popped the ledger again.</summary>
+    [TestCase]
+    public void AnActionDuringEvening_DoesNotReopenTheLedger()
+    {
+        var ui = MountMainUi(new SimAdapter(Day1Evening()));
+        try
+        {
+            var lastCompleted = ui.LastCompletedDay;
+            ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
+            ui._Process(5.0); // past the old 3 s reveal delay, which this bug used to re-arm
 
-            Find<Button>(ui, "AdvancePhase").EmitSignal(BaseButton.SignalName.Pressed);
-
+            AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Evening);
             AssertThat(ui.Ledger.Visible)
-                .OverrideFailureMessage("A bell press during the reveal delay did not open the night's ledger.")
-                .IsTrue();
-            AssertThat(ui.Adapter.CurrentState.Day)
-                .OverrideFailureMessage("The press moved the day on before the night's ledger was shown.")
-                .IsEqual(dayBefore);
-            AssertThat(ui.Adapter.CurrentState.Phase)
-                .OverrideFailureMessage($"The press advanced the phase from {phaseBefore} before the ledger was shown.")
-                .IsEqual(phaseBefore);
-            AssertThat(ui.LedgerDelayRemaining).IsEqual(0.0);
+                .OverrideFailureMessage("A craft during Evening, with no tick, opened the ledger.")
+                .IsFalse();
+            AssertThat(ui.LastCompletedDay)
+                .OverrideFailureMessage("A craft during Evening was booked as a completed Evening.")
+                .IsEqual(lastCompleted);
         }
         finally
         {
@@ -59,20 +73,20 @@ public class LedgerBeforeNextDayTests
     }
 
     [TestCase]
-    public void TheReveal_StillComesOnItsOwn_WhenThePlayerWaits()
+    public void WhileTheLedgerIsOpen_TheNextDayDoesNotMove()
     {
         var ui = MountMainUi(new SimAdapter(Day1Evening()));
         try
         {
-            ui.Adapter.AdvancePhase();
-            for (var i = 0; i < 600 && ui.LedgerDelayRemaining > 0; i++)
-            {
-                ui._Process(0.016);
-            }
+            Find<Button>(ui, "AdvancePhase").EmitSignal(BaseButton.SignalName.Pressed);
+            var day = ui.Adapter.CurrentState.Day;
+            var phase = ui.Adapter.CurrentState.Phase;
 
-            AssertThat(ui.Ledger.Visible)
-                .OverrideFailureMessage("Waiting out the Return Ritual no longer opens the ledger.")
-                .IsTrue();
+            ui._Process(10.0); // a long wait behind the modal
+
+            AssertThat(ui.Ledger.Visible).IsTrue();
+            AssertThat(ui.Adapter.CurrentState.Day).IsEqual(day);
+            AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(phase);
         }
         finally
         {

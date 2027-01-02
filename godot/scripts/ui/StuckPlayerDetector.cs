@@ -48,8 +48,7 @@ public sealed class StuckPlayerDetector
     /// _Process</c>'s own units — KTD6: wall-clock lives in the adapter, never the sim) and report
     /// whether idleness JUST crossed <paramref name="thresholdSeconds"/> — <see langword="true"/>
     /// exactly once per <see cref="ResetIdle"/>, mirroring the edge-triggered "fire once when a
-    /// counting gate crosses its line" idiom <c>MainUi.LedgerDelayRemaining</c> already uses for the
-    /// Return Ritual (counting down to zero there; counting up to a floor here). Calling this every
+    /// counting gate crosses its line" idiom. Calling this every
     /// frame past the threshold is cheap and safe — it keeps returning <see langword="false"/> until
     /// the next reset, so a caller never has to remember to stop asking.
     /// </summary>

@@ -4263,10 +4263,8 @@ public sealed partial class TutorialFlow : PanelContainer
         /// <summary>§11.13 amendment (U6): the loss act's own place — 0 (not yet armed) is the safe
         /// default for a save from before this property existed. <see cref="ConsumeFirstLossBlock"/>
         /// only ever fires from the automatic Return-Ritual reveal (same wiring as <see
-        /// cref="ConsumeLedgerTip"/>), which is a runtime-only gate (<c>MainUi.LedgerDelayRemaining</c>)
-        /// never persisted with the campaign — a save/quit inside that short window, same as
-        /// <see cref="ConsumeLedgerTip"/>'s own pre-existing limitation, can miss the one-time
-        /// reveal. Accepted here on the same precedent, not a new gap this unit introduces.</summary>
+        /// cref="ConsumeLedgerTip"/>), which runs synchronously inside the Evening tick, so there is
+        /// no window between the tick and the reveal for a save/quit to fall into.</summary>
         public int FirstLossDay { get; set; }
 
         /// <summary>U25 (§11.14.14, KTD2): the counter's own fleece dormant act — false (never seen)

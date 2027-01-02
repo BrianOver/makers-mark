@@ -60,25 +60,17 @@ public class WaveDLessonsTests
     /// <para>Before U30 the proof spoke through a first-touch polled every RefreshAll tick, so a bare
     /// <c>AdvancePhase()</c> was enough to see it — wherever the player happened to be standing. U30
     /// moved it onto the automatic ledger reveal, anchored into the very beat card it describes, which
-    /// is the whole improvement: the line now arrives on the screen it is talking about. That reveal is
-    /// gated behind <see cref="MainUi.LedgerDelayRemaining"/> and driven by <c>_Process</c>, so these
-    /// tests must drive it rather than assert one tick early.</para>
-    ///
-    /// <para>Waits on the CONDITION (the ledger actually revealed), never a guessed frame count, and
-    /// fails loudly rather than letting a silent non-reveal read as "the lesson did not fire".</para>
+    /// is the whole improvement: the line now arrives on the screen it is talking about. The reveal
+    /// now happens the moment the Evening tick resolves; this checks it did, and fails loudly rather
+    /// than letting a silent non-reveal read as "the lesson did not fire".</para>
     /// </summary>
     private static void DriveTheEveningLedgerReveal(GodotClient.MainUi ui)
     {
-        for (var i = 0; i < 600 && ui.LedgerDelayRemaining > 0; i++)
-        {
-            ui._Process(0.016);
-        }
-
-        AssertThat(ui.LedgerDelayRemaining)
+        AssertThat(ui.Ledger.Visible)
             .OverrideFailureMessage(
                 "Setup check: the Evening ledger never revealed, so nothing here can say whether the " +
                 "proof lesson fires. The reveal itself is broken, not the lesson.")
-            .IsEqual(0.0);
+            .IsTrue();
     }
 
     /// <summary>Link 4's whole payload, end to end: the sim's own counterfactual beat both teaches
