@@ -1133,6 +1133,9 @@ public sealed partial class TutorialFlow : PanelContainer
     /// back to the send-off when the player answers a customer or the Morning ends; if it was not
     /// done, it is still told in its own place later.
     /// </summary>
+    private static bool CounterCustomerServed(GameState state) =>
+        state.EventLog.Any(e => e is CounterSaleClosed or CustomerWalked);
+
     private void PullCounterForwardIfCustomersWait(GameState state)
     {
         if (Completed || _recallReturnTo is not null || Step != TutorialStep.WatchDeparture
@@ -1349,8 +1352,17 @@ public sealed partial class TutorialFlow : PanelContainer
             // this row's own TeachNote and the Lessons book; naming all of them here is what pushed
             // this card to the very edge of ObjectiveTracker's own 3-line budget
             // (NoStepsCopy_OutgrowsTheObjectiveCardsOwnUnclampedLineBudget "passed only barely").
-            TutorialStep.OpenCounter =>
-                $"{StepPrefix(def)}: Press **Open Counter**; they speak first.",
+            //
+            // Real-click playtest, 2027-01-01: the card kept saying "Press Open Counter" after the
+            // counter was open, and never named Accept. It now follows the haggle, one verb at a time.
+            TutorialStep.OpenCounter => state.Counter switch
+            {
+                { Closed: false, Active: not null, StandingOfferGold: { } offer, Presented: not null } =>
+                    $"{StepPrefix(def)}: They offered {offer}g — press **Accept**, **Hold Firm** or **Counter**.",
+                { Closed: false, Active: not null } =>
+                    $"{StepPrefix(def)}: Press **Present** on a shelved item for them.",
+                _ => $"{StepPrefix(def)}: Press **Open Counter**; they speak first.",
+            },
             // Vigil: no walk-there destination — the camp card opens itself the moment a party camps
             // below the checkpoint (CampPanel.ShowModal, called from MainUi's own SyncCampModal every
             // Camp tick); the lesson is which of its verbs to press. "The winch-house slate" and "the
@@ -2078,7 +2090,13 @@ public sealed partial class TutorialFlow : PanelContainer
         if (_recallReturnTo is { } returnTo)
         {
             var recalled = ByStep[Step];
-            if (recalled.IsDone(state) || state.Day > recalled.MinDay + RecallGraceDays
+            // The counter lesson brought forward teaches a whole sale, Present then an answer, so it
+            // hands back once a customer has been served (a sale closed, or they walked), the
+            // counter is shut, or the Morning ends — not on Present alone (playtest, 2027-01-01).
+            var recalledDone = _counterPulledForward
+                ? CounterCustomerServed(state) || state.Counter is { Closed: true }
+                : recalled.IsDone(state);
+            if (recalledDone || state.Day > recalled.MinDay + RecallGraceDays
                 || (_counterPulledForward && state.Phase != DayPhase.Morning))
             {
                 Step = returnTo;
