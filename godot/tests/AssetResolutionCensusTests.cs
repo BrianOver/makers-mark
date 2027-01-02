@@ -543,10 +543,10 @@ public class AssetResolutionCensusTests
             ["town2d-station-quench"] = new(24, 14),
             ["town2d-station-shelf"] = new(28, 32),
             ["town2d-station-rack"] = new(28, 32),
-            ["town2d-station-market-counter"] = new(40, 24),
-            ["town2d-station-market-shelf"] = new(28, 32),
-            ["town2d-station-market-ledger"] = new(24, 20),
-            ["town2d-station-market-crates"] = new(24, 20),
+            ["town2d-station-market-counter"] = new(42, 34),
+            ["town2d-station-market-shelf"] = new(46, 40),
+            ["town2d-station-market-ledger"] = new(30, 32),
+            ["town2d-station-market-crates"] = new(34, 28),
             // U3 (tavern, gen-tavern-interior.py's own declared sizes): pinned so a future
             // re-paint cannot silently grow a station into its neighbour's tile either.
             ["town2d-station-tavern-hearth"] = new(40, 32),
