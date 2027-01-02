@@ -106,8 +106,8 @@ public class TutorialCopyIsFollowableTests
 
         // The tray is icon-only; the words exist solely as tooltips (asserted against the live
         // buttons in TrayStepCopy_... below).
-        [TutorialStep.MeetHeroes] = ["top right", "Renown"],
-        [TutorialStep.Commission] = ["tray", "Commissions", "Accept", "Decline"],
+        [TutorialStep.MeetHeroes] = ["top right", "Menu", "Heroes"],
+        [TutorialStep.Commission] = ["Menu", "Commissions", "Accept", "Decline"],
     };
 
     /// <summary>Vocabulary that names something the screen does not: three phrases the owner
@@ -625,22 +625,25 @@ public class TutorialCopyIsFollowableTests
 
             var heroes = ui.FindChild("OpenHeroCards", recursive: true, owned: false) as Button;
             AssertThat(heroes).OverrideFailureMessage("The tray's hero-cards button is missing.").IsNotNull();
+            // Wave 2 (#1011): the tray is now the Menu list and its entries carry WORDS. The join
+            // this test protects is unchanged: the step must name the words the player actually
+            // sees on the entry, and say where the list is.
             AssertThat(heroes!.Text)
-                .OverrideFailureMessage(
-                    $"The tray button now prints \"{heroes.Text}\" — if the tray gained real labels, this suite's " +
-                    "whole premise (tooltip-only tray) needs rechecking, not just this assertion.")
-                .IsEqual(string.Empty);
-            AssertThat(Plain(ui.Tutorial.CopyFor(TutorialStep.MeetHeroes, state)))
-                .OverrideFailureMessage(
-                    $"Step 9 does not name the tooltip the button actually carries (\"{heroes.TooltipText}\").")
-                .Contains(heroes.TooltipText);
+                .OverrideFailureMessage("The Menu's hero-cards entry has no words on it.")
+                .IsNotEmpty();
+            var heroesCopy = Plain(ui.Tutorial.CopyFor(TutorialStep.MeetHeroes, state));
+            AssertThat(heroesCopy)
+                .OverrideFailureMessage($"Step 9 does not name the Menu entry the player sees (\"{heroes.Text}\").")
+                .Contains(heroes.Text);
+            AssertThat(heroesCopy).Contains("Menu");
 
             var commissions = ui.FindChild("OpenCommissions", recursive: true, owned: false) as Button;
-            AssertThat(commissions).OverrideFailureMessage("The tray's commissions button is missing.").IsNotNull();
-            AssertThat(Plain(ui.Tutorial.CopyFor(TutorialStep.Commission, state)))
-                .OverrideFailureMessage(
-                    $"Step 10 does not name the tooltip the button actually carries (\"{commissions!.TooltipText}\").")
-                .Contains(commissions.TooltipText);
+            AssertThat(commissions).OverrideFailureMessage("The Menu's commissions entry is missing.").IsNotNull();
+            var commissionsCopy = Plain(ui.Tutorial.CopyFor(TutorialStep.Commission, state));
+            AssertThat(commissionsCopy)
+                .OverrideFailureMessage($"Step 10 does not name the Menu entry the player sees (\"{commissions!.Text}\").")
+                .Contains(commissions.Text);
+            AssertThat(commissionsCopy).Contains("Menu");
         }
         finally
         {
