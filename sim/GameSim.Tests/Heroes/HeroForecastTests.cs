@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using GameSim.Advisor;
 using GameSim.Contracts;
+using GameSim.Economy;
 using GameSim.Heroes;
 using GameSim.Kernel;
 
@@ -36,7 +37,7 @@ public class HeroForecastTests
     [Fact]
     public void Forecast_PredictsTheExactItemTheRealSystemThenBuys()
     {
-        var sword = MakeItem(1, ItemSlot.Weapon, attack: 8, defense: 0, weight: 3, name: "Iron Sword");
+        var sword = MakeItem(1, ItemSlot.Weapon, attack: 40, defense: 0, weight: 3, name: "Iron Sword"); // beats all the rival sells
         var hero = MakeHero(1, "vanguard", gold: 100);
         var state = BaseState(hero, sword) with
         {
@@ -49,10 +50,52 @@ public class HeroForecastTests
         Assert.Equal(sword.Id, forecast.Item);   // the exact piece, since two on the shelf can share a name
         Assert.True(forecast.FromPlayerShelf);
 
-        // Now actually run the real system against the SAME (unmutated) state and confirm it
-        // bought exactly what the forecast said it would.
-        var after = new HeroShoppingSystem().Process(state, new Pcg32(state.Rng), new TestSink());
+        // Now actually run the real systems against the SAME (unmutated) state, in the Morning's own
+        // order, and confirm the hero bought exactly what the forecast said they would.
+        var restocked = new RivalRestockSystem().Process(
+            state with { NextItemId = 100 }, new Pcg32(state.Rng), new TestSink());
+        var after = new HeroShoppingSystem().Process(restocked, new Pcg32(state.Rng), new TestSink());
         Assert.Equal(sword.Id, after.Heroes[1].Gear.Weapon);
+    }
+
+    /// <summary>The whole Morning, not the shopping system alone: the rival restocks first, and a forecast
+    /// that did not know it told the player "Torvald would buy this" about a piece Torvald then passed
+    /// over. The first hero in line is the one nobody can beat to a shelf.</summary>
+    [Fact]
+    public void Forecast_OnAFreshCampaign_NamesWhatTheFirstHeroBuysWhenTheBellRings()
+    {
+        var fromPlayer = 0;
+        var fromRival = 0;
+        foreach (var price in new[] { 1, 23, 40 })
+        {
+            for (var seed = 1UL; seed <= 20; seed++)
+            {
+                var fresh = GameComposition.NewCampaign(seed);
+                var buckler = MakeItem(fresh.NextItemId, ItemSlot.Shield, attack: 0, defense: 8, weight: 2, name: "Buckler")
+                    with { Mark = new MakersMark("You", 1) };
+                var state = fresh with
+                {
+                    NextItemId = fresh.NextItemId + 1,
+                    Items = fresh.Items.Add(buckler.Id.Value, buckler),
+                    Player = fresh.Player with { Shelf = ImmutableList.Create(new ShelfEntry(buckler.Id, price)) },
+                };
+                var first = state.Heroes.Values.First(h => h.Alive);
+
+                var forecast = HeroForecast.ForShelfAsItStands(state, first.Id);
+                var sale = GameComposition.BuildKernel().Tick(state, ImmutableList<PlayerAction>.Empty).NewState.EventLog
+                    .OfType<ItemSold>().FirstOrDefault(s => s.Buyer == first.Id);
+
+                Assert.Equal(forecast.WouldBuy, sale is not null);
+                Assert.Equal(forecast.Item, sale?.Item);
+                Assert.Equal(forecast.FromPlayerShelf, sale?.FromPlayerShop ?? false);
+                fromPlayer += forecast.FromPlayerShelf ? 1 : 0;
+                fromRival += forecast is { WouldBuy: true, FromPlayerShelf: false } ? 1 : 0;
+            }
+        }
+
+        // Both answers really come up, so agreement above is not agreement about nothing.
+        Assert.True(fromPlayer > 0, "no campaign forecast a sale from the player's shelf");
+        Assert.True(fromRival > 0, "no campaign forecast a sale from the rival");
     }
 
     [Fact]

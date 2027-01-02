@@ -1,4 +1,5 @@
 using GameSim.Contracts;
+using GameSim.Economy;
 using GameSim.Heroes;
 
 namespace GameSim.Advisor;
@@ -19,6 +20,10 @@ public sealed record HeroShoppingForecast(
 /// hero state, so an exact "what will they buy tomorrow, post-raid" forecast is impossible without
 /// replaying the RNG stream — out of scope by design (fable fix 2).
 ///
+/// The rival restocks before the heroes shop in the same Morning, so the forecast looks at the rival's
+/// shelf as it will be then. On day 1 that shelf is empty until the bell; without this the forecast
+/// named buyers for the player's piece who then bought from the rival.
+///
 /// Pure read: <see cref="GameState"/> is an immutable record, so nothing is cloned or mutated —
 /// there is nothing to clone. No event is stamped, so this needs no golden re-pin; it is called
 /// on demand by the CLI/UI, never by a phase system.
@@ -30,7 +35,8 @@ public sealed record HeroShoppingForecast(
 /// </summary>
 public static class HeroForecast
 {
-    /// <summary>Forecasts one hero's next gear purchase against the shelf as it stands right now.
+    /// <summary>Forecasts one hero's next gear purchase against the player's shelf as it stands right now
+    /// and the rival's as the coming Morning restocks it.
     /// A dead or unknown hero forecasts nothing.</summary>
     public static HeroShoppingForecast ForShelfAsItStands(GameState state, HeroId heroId)
     {
@@ -39,7 +45,11 @@ public static class HeroForecast
             return new HeroShoppingForecast(WouldBuy: false, ItemName: null, Reason: "not present");
         }
 
-        var (best, _) = HeroShoppingSystem.EvaluateGearCandidates(state, hero);
+        // Stock for this look only, numbered past every item there is, so it can never stand in for one.
+        var firstFreeId = state.Items.IsEmpty ? 1 : state.Items.Keys.Max() + 1;
+        var atTheBell = RivalRestockSystem.Restocked(state with { NextItemId = Math.Max(state.NextItemId, firstFreeId) });
+
+        var (best, _) = HeroShoppingSystem.EvaluateGearCandidates(atTheBell, hero);
         return best is null
             ? new HeroShoppingForecast(WouldBuy: false, ItemName: null, Reason: "nothing on either shelf is worth buying today")
             : new HeroShoppingForecast(WouldBuy: true, best.Item.Name, best.Verdict!.Reason, best.Item.Id, best.FromPlayerShelf);

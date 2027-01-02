@@ -967,7 +967,7 @@ public class ShopPanelTests
     private static readonly ItemId KnownForecastItemId = new(93011);
 
     /// <summary>One hero (empty gear, plentiful gold, weapon-eligible class), one shelf item
-    /// (an affordable strict upgrade), rival shelf cleared so nothing else competes for the buy —
+    /// (affordable, and better than anything the rival restocks before the heroes shop) —
     /// same shape as <c>HeroForecastTests.Forecast_PredictsTheExactItemTheRealSystemThenBuys</c>
     /// (sim/GameSim.Tests/Heroes/HeroForecastTests.cs), so the forecast is guaranteed a Buy verdict
     /// rather than hoping the default roster happens to want this item.</summary>
@@ -976,7 +976,7 @@ public class ShopPanelTests
         var baseState = GameComposition.NewCampaign(9301);
         var item = new Item(
             KnownForecastItemId, "test-forecast-sword", KnownForecastItemName, ItemSlot.Weapon,
-            QualityGrade.Common, new ItemStats(Attack: 8, Defense: 0, Weight: 3),
+            QualityGrade.Common, new ItemStats(Attack: 40, Defense: 0, Weight: 3),
             new MakersMark("You", 1), ImmutableList<ItemHistoryEntry>.Empty);
 
         var buyer = baseState.Heroes.Values.First();
