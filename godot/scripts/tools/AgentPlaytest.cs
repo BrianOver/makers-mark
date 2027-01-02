@@ -868,14 +868,37 @@ public sealed class AgentPlaytestBridge
             return $"refused: InputMap action '{command.Target}' has no physical keyboard event bound to it";
         }
 
-        Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key.Value, Keycode = key.Value, Pressed = true });
-        await Settle(3);
-        Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key.Value, Keycode = key.Value, Pressed = false });
-        await Settle(3);
+        // "dir": "down" / "up" sends only that half, so a driver can hold a key across other
+        // commands (hold Shift, click a button, let go of Shift). "frames": N holds the key for N
+        // frames before letting go. Neither: a tap, as before.
+        var half = command.Dir?.Trim().ToLowerInvariant();
+        string verb;
+        if (half == "down")
+        {
+            Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key.Value, Keycode = key.Value, Pressed = true });
+            await Settle(3);
+            verb = "pressed and is holding";
+        }
+        else if (half == "up")
+        {
+            Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key.Value, Keycode = key.Value, Pressed = false });
+            await Settle(3);
+            verb = "released";
+        }
+        else
+        {
+            var hold = Math.Clamp(command.Frames ?? 3, 1, 600);
+            Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key.Value, Keycode = key.Value, Pressed = true });
+            await Settle(hold);
+            Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key.Value, Keycode = key.Value, Pressed = false });
+            await Settle(3);
+            verb = hold > 3 ? $"held for {hold} frames" : "tapped";
+        }
+
         // Keys only do anything for whatever holds keyboard focus; naming it is what tells a
         // reader WHY a key press was ignored.
         var focus = ui.GetViewport().GuiGetFocusOwner();
-        return $"tapped key '{command.Target}' (keyboard focus: {(focus is null ? "nothing" : focus.Name.ToString())})";
+        return $"{verb} key '{command.Target}' (keyboard focus: {(focus is null ? "nothing" : focus.Name.ToString())})";
     }
 
     /// <summary>
