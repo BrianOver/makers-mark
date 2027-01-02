@@ -1130,7 +1130,6 @@ public class CampPanelTests
                 .IsEqual(DayPhase.Evening);
 
             PressEnabled(ui, "AdvancePhase"); // the real Evening bell — fires the reveal
-            ui._Process(MainUi.ReturnRitualDelaySeconds + 0.1); // Return Ritual elapses -> Ledger opens
 
             AssertThat(ui.Ledger.Visible).IsTrue();
             var ledgerText = RenderedText(ui.Ledger);

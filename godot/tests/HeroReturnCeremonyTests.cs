@@ -118,7 +118,7 @@ public class HeroReturnCeremonyTests
 
             // Fast-forward the remainder WITHOUT waiting the real ~8s: one manual tick past
             // MinDelveShowSeconds, the same big-delta idiom this suite already uses for every other
-            // real-seconds gate (e.g. MainUi.ReturnRitualDelaySeconds elsewhere in this project).
+            // real-seconds gate.
             ui.Town._Process(Town2D.MinDelveShowSeconds + 1.0);
 
             AssertThat(ui.Town.AnyReturnPending)

@@ -73,7 +73,6 @@ public class NarratorTextOnScreenTests
             // say. This is the idiom the rest of the suite already uses for the Return Ritual
             // (see CampPanelTests' "the real Evening bell — fires the reveal").
             PressEnabled(ui, "AdvancePhase"); // completes Evening: HeroDied fires, arms the gate
-            ui._Process(MainUi.ReturnRitualDelaySeconds + 0.1); // fires the reveal: ShowFor, then the real SpeakNarrator call
 
             var spoken = ui.Audio.LastNarratorLine?.Text;
             AssertThat(spoken)

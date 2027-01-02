@@ -89,7 +89,6 @@ public class LayoutTests
         try
         {
             AdvanceDay(ui);                                     // day 1 → Evening completion arms the gate
-            ui._Process(MainUi.ReturnRitualDelaySeconds + 0.1); // Return Ritual elapses → Ledger opens
             AssertThat(ui.Ledger.Visible).IsTrue();
             await SettleLayout(ui);
 

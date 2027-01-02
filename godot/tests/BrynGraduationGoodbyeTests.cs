@@ -81,21 +81,15 @@ public class BrynGraduationGoodbyeTests
             .IsTrue();
     }
 
-    /// <summary>Drives the Return Ritual's own delayed Evening reveal to completion — same helper
-    /// shape <c>WaveDLessonsTests.DriveTheEveningLedgerReveal</c> already uses, waiting on the
-    /// CONDITION rather than a guessed frame count (the "frame count is not a duration" rule).</summary>
+    /// <summary>The Evening ledger now opens the moment the Evening tick resolves; this only checks
+    /// it did, so a silent non-reveal reads as "the reveal is broken", not "the goodbye is".</summary>
     private static void DriveTheEveningLedgerReveal(MainUi ui)
     {
-        for (var i = 0; i < 600 && ui.LedgerDelayRemaining > 0; i++)
-        {
-            ui._Process(0.016);
-        }
-
-        AssertThat(ui.LedgerDelayRemaining)
+        AssertThat(ui.Ledger.Visible)
             .OverrideFailureMessage(
                 "Setup check: the Evening ledger never revealed, so no act voice could have spoken. " +
                 "The reveal itself is broken, not the goodbye.")
-            .IsEqual(0.0);
+            .IsTrue();
     }
 
     /// <summary>The headline behaviour, end to end through the REAL wiring: a course that graduates

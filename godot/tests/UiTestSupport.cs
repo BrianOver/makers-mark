@@ -294,19 +294,12 @@ public static class UiTestSupport
     }
 
     /// <summary>
-    /// What a player does right after the Evening bell: read the night's ledger and the raid
-    /// forecast it chains to, then close both. A bell press while the ledger's reveal is still
-    /// pending opens it rather than moving the day on (<c>LedgerBeforeNextDayTests</c>), so a
-    /// scripted player that rings again at once meets the ledger the same way a real one does.
-    /// A no-op when nothing is pending or open.
+    /// What a player does right after the Evening bell: read the night's ledger (it opens the moment
+    /// the Evening ends, <c>LedgerBeforeNextDayTests</c>) and the raid forecast it chains to, then
+    /// close both. A no-op when neither is open.
     /// </summary>
     public static void ReadTheNightsLedger(MainUi ui)
     {
-        if (ui.LedgerDelayRemaining > 0)
-        {
-            PressEnabled(ui, "AdvancePhase"); // reveals the pending ledger; does not advance
-        }
-
         if (ui.Ledger.Visible)
         {
             PressEnabled(ui.Ledger, "CloseLedger");
