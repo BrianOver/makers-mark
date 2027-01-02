@@ -1443,10 +1443,8 @@ public partial class ForgePanel : SimPanel
     /// eight fixed-prose lessons the corpus consolidation widens the never-orders/banned-token
     /// checks to actually cover.</summary>
     internal const string MaterialCeilingLessonText =
-        "The material you choose sets a hard ceiling on what this craft can become — bring less "
-        + "than the recipe calls for and even a perfect hand can't reach the top grades. Match or "
-        + "better it, and every grade opens up. Inside that ceiling, how well you work the bench "
-        + "decides where you actually land.";
+        "The material sets the ceiling on the grade; your hands decide where under it "
+        + "you land. Match the recipe or better and every grade opens up.";
 
     /// <summary>U23d: open the Anvil Map forge overlay for this recipe/material — the "Work the
     /// forge" path beside the auto-craft fallback. The path seed is derived from the recipe id +
@@ -1480,10 +1478,8 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string ShapingHeatLessonText =
-        "This is the shaping heat. A hammer strike lands cleanest near the tempo line; too "
-        + "early or too late costs you ground. Hold the bellows when you need more heat to "
-        + "work with — it costs shape progress while you do. Nothing here is on a clock but "
-        + "your own hands.";
+        "Hold Shift to work the bellows; it adds heat and costs a little shape. Space "
+        + "swings the hammer, cleanest near the tempo line.";
 
     /// <summary>
     /// U7: Act 1 -> Act 2 handoff. <see cref="ForgeMinigame.ShapingDone"/> fires exactly once, the
@@ -1512,9 +1508,8 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string QuenchGaugeLessonText =
-        "The gauge starts moving the moment you close this — watch it and plunge once it crosses into "
-        + "the band the recipe note calls for. Early or late both cost you against that band; there's "
-        + "no separate clock beyond the one you're already watching.";
+        "The gauge starts moving the moment you close this. Plunge while it sits inside "
+        + "the band the recipe note names; early or late both cost you.";
 
     /// <summary>"Forge another like it" (U7 / loop-structure plan KTD-C): re-queue the EXACT trace
     /// the last completed forge of this recipe+material captured — same materials, same slot cost,
@@ -1724,9 +1719,8 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string AlchemyBrewLessonText =
-        "Pour the reagents in the order the recipe note gives you — that order is the whole "
-        + "test here, not speed. There's no clock on reading the note twice before you start "
-        + "pouring.";
+        "Pour the reagents in the order the recipe note gives. The order is the whole "
+        + "test; there's no clock.";
 
     /// <summary>The brew overlay's ONE completed run → the ONE queued <see cref="CraftAction"/>
     /// (PKD8 single-action contract, same as <see cref="OnQuenchFinished"/>). The grade shown
@@ -1768,8 +1762,8 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string EngineeringAssemblyLessonText =
-        "Fit each part where it actually belongs before you crank the finale. Placement has "
-        + "no clock on it — take the time to get it right.";
+        "Fit each part where it belongs, then crank the finale. Placement has no clock "
+        + "on it.";
 
     /// <summary>The bench overlay's ONE completed run → the ONE queued <see cref="CraftAction"/>
     /// (PKD8 single-action contract, same as <see cref="OnBrewFinished"/>). The grade shown is the
@@ -1813,8 +1807,8 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string TanningFrameLessonText =
-        "Cover the hide, but hold back — over-scraping ruins it as surely as leaving it "
-        + "patchy. No clock here either; work the whole frame at your own pace.";
+        "Scrape the whole hide evenly. A patch left bare ruins it, and so does "
+        + "over-scraping. No clock here.";
 
     /// <summary>The tanning frame's ONE completed run → the ONE queued <see cref="CraftAction"/>
     /// (PKD8 single-action contract, same as <see cref="OnQuenchFinished"/>/<see cref="OnBrewFinished"/>).
@@ -2084,11 +2078,8 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string TalentsLessonText =
-        "Talent nodes build on each other — a later one needs its own prerequisite unlocked "
-        + "first. Unlocking one spends a day action slot, the same one a craft or a purchase "
-        + "would have taken, and the deeper smithing nodes want the workshop at a matching "
-        + "Forge Tier as well. Nothing on the tree expires, so banking the slot for today's "
-        + "work and unlocking tomorrow is a real choice, not a delay.";
+        "A talent needs its prerequisite first, and deeper smithing ones need a "
+        + "matching Forge Tier. Each unlock spends one of today's action slots.";
 
     /// <summary>The once-ever id <see cref="ShowLadderOpenedBeat"/> fires under — a
     /// <c>const</c> rather than an inline literal so the discoverability censuses that source-scan
@@ -2225,9 +2216,8 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string FoundryVerbsLessonText =
-        "The Foundry's four verbs — upgrading the forge, buying coal and flux, a guaranteed "
-        + "masterwork, and a legendary commission — all trade gold for certainty instead of a "
-        + "roll. None of them are worth reaching for until the gold is actually there to spend.";
+        "The Foundry trades gold for certainty: a better forge, coal and flux, a sure "
+        + "masterwork, a legendary. Worth reaching for only once the gold is there.";
 
     /// <summary>U3: coal/flux from the forge supplier — resolves immediately (mirrors
     /// <see cref="OnBuyMaterialPressed"/>'s immediate-resolve shape). Still a fixed one-unit

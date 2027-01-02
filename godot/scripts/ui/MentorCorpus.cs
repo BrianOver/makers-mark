@@ -52,9 +52,8 @@ public static class MentorCorpus
         + "to act.";
 
     public const string TomorrowsCounterCaption =
-        "That is tomorrow's counter, read from what the town has already decided — who is "
-        + "coming, and what they will be asking for. It stays open while you work, so keep "
-        + "it up while you craft and make what somebody actually wants.";
+        "That's tomorrow's counter: who is coming and what they'll ask for. It stays "
+        + "open while you work.";
 
     public const string QuickTravelUnlockedCaption =
         "A quick-travel row just opened up top — every building you have already visited is "
@@ -69,20 +68,14 @@ public static class MentorCorpus
         + "you already know. Both share the same forge and the same day's action slots.";
 
     public const string OreStandingIsFactionFavourText =
-        "Every hero gets the same ask for their ore, no matter who buys it — there's no "
-        + "haggling that trade. What moves is the standing you've been building with "
-        + "whichever faction supplied it: buy from the same one again and their price to "
-        + "you keeps easing. The choice was never how much to pay — it's whose favour "
-        + "you're banking.";
+        "Ore costs every buyer the same; there's no haggling it. Buy from the same "
+        + "faction again and their price to you keeps easing.";
 
     // ── CommissionBoard.cs ────────────────────────────────────────────────────────────────────
 
     public const string ShelfIsPublicCaption =
-        "Sell the good one, or hold it for the hero who needs it — the shelf pays now, while "
-        + "a commission pays more, later, to a named person, if they live that long. One fact "
-        + "ties them together: anyone may buy off the shelf, and a shelved item can never be "
-        + "sent to a camped party. Press **Unstock** to take it back — that is how you hold a "
-        + "piece for someone instead of selling it.";
+        "Anyone may buy off the shelf, and a shelved piece can't be sent to a camped "
+        + "party. Press **Unstock** to hold one back for somebody.";
 
     // ── LegendsWall.cs ────────────────────────────────────────────────────────────────────────
 
@@ -97,15 +90,14 @@ public static class MentorCorpus
         + "and it is the last thing anyone will do for them.";
 
     public const string LegendsReforgeText =
-        "A fallen hero's gear can be reforged into something new — pick the recipe and "
-        + "the material, and the piece they carried becomes a fresh mark instead of "
-        + "staying a memorial.";
+        "A fallen hero's gear can be reforged: pick a recipe and a material, and it "
+        + "becomes a fresh mark instead of a memorial.";
 
     // ── RaidForecastBoard.cs ──────────────────────────────────────────────────────────────────
 
     public const string ForecastPreviewCaption =
-        "This is a preview, not a promise — tomorrow's likely muster, projected off tonight's "
-        + "roster. Whatever you still buy or craft before morning can change what it shows here.";
+        "A preview, not a promise: tomorrow's likely muster. What you buy or craft "
+        + "before morning can still change it.";
 
     public const string ForecastFillOrUpgradeText =
         "Fill the empty slot, or upgrade the full one? The muster board tells you who is "
@@ -114,18 +106,14 @@ public static class MentorCorpus
     // ── ShopPanel.cs ──────────────────────────────────────────────────────────────────────────
 
     public const string ShelfPriceGatesAffordabilityText =
-        "A shelf price only ever decides one thing: whether a hero can afford what you "
-        + "made. Price it out of reach and the sale is gone, nothing more — no hero "
-        + "remembers a shelf tag kindly or otherwise. Every price this town remembers is "
-        + "set across the counter, not here.";
+        "A shelf price decides one thing: whether a hero can afford the piece. The "
+        + "prices this town remembers are set across the counter.";
 
     // ── PledgePanel.cs ────────────────────────────────────────────────────────────────────────
 
     public const string PledgeCostsForeverText =
-        "The guild takes a piece instead of coin and hangs it where the town can see what "
-        + "a smith is worth. That piece is gone for good the moment you hand it over — it "
-        + "cannot be sold, cannot be sent to a hero, cannot earn a beat. Pledge only when "
-        + "the wall is worth more to you than the chance the piece still had left.";
+        "A pledged piece hangs on the guild wall for good: it can't be sold, sent to a "
+        + "hero or earn a beat. Pledge only when the wall is worth more than the piece.";
 
     // ── Forwarded by symbol (declared beside their own call site — see each field's own file) ──
 
