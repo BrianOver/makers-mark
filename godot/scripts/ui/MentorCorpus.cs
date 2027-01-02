@@ -75,7 +75,7 @@ public static class MentorCorpus
 
     public const string ShelfIsPublicCaption =
         "The shelf pays now; a commission pays more, later. Anyone may buy off the "
-        + "shelf, so press **Unstock** to hold a piece back for somebody.";
+        + "shelf, so press **Take it back** to hold a piece back for somebody.";
 
     // ── LegendsWall.cs ────────────────────────────────────────────────────────────────────────
 

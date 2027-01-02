@@ -174,7 +174,7 @@ Every lesson fires once per campaign through `TutorialFlow.ConsumeFirstTouch` (T
 | `first-talent-unlock` | "Unlocking a talent" | "Talent nodes build on each other — a later one needs its own prerequisite unlocked first. Unlocking one spends a day action slot, the same one a craft or a purchase would have taken, and the deeper smithing nodes want the workshop at a matching Forge Tier as well. Nothing on the tree expires, so banking the slot for today's work and unlocking tomorrow is a real choice, not a delay." | first talent unlock press | ForgePanel.cs:1694-1699 |
 | `foundry-four-verbs` | "The Foundry's four verbs" | "The Foundry's four verbs — upgrading the forge, buying coal and flux, a guaranteed masterwork, and a legendary commission — all trade gold for certainty instead of a roll. None of them are worth reaching for until the gold is actually there to spend." | first press of any Foundry verb | ForgePanel.cs:1741-1743 |
 | `pricing-as-a-decision` | "Pricing is a decision" | "A shelf price only ever decides one thing: whether a hero can afford what you made. Price it out of reach and the sale is gone, nothing more — no hero remembers a shelf tag kindly or otherwise. Every price this town remembers is set across the counter, not here." | first shelf-pricing touch | godot/scripts/panels/ShopPanel.cs:763-766 |
-| `hold-or-sell` | "Hold it, or sell it" | "Sell the good one, or hold it for the hero who needs it — the shelf pays now, while a commission pays more, later, to a named person, if they live that long. One fact ties them together: anyone may buy off the shelf, and a shelved item can never be sent to a camped party. Press **Unstock** to take it back — that is how you hold a piece for someone instead of selling it." | first commission accept | godot/scripts/panels/CommissionBoard.cs:200-205 |
+| `hold-or-sell` | "Hold it, or sell it" | "Sell the good one, or hold it for the hero who needs it — the shelf pays now, while a commission pays more, later, to a named person, if they live that long. One fact ties them together: anyone may buy off the shelf, and a shelved item can never be sent to a camped party. Press **Take it back** to take it back — that is how you hold a piece for someone instead of selling it." | first commission accept | godot/scripts/panels/CommissionBoard.cs:200-205 |
 | `legends-wall-taught` | "The town's memory" | "This is the town's memory, and it is the only permanent thing here — the fallen, the deepest floors anyone reached, and the pieces that got them there with your mark still on them. Nobody comes back off this wall." | first Legends wall open | godot/scripts/panels/LegendsWall.cs:304-306 |
 | `honor-memorial` | "The farewell rite" | "The rite is for you, not for them — you say the name out loud once, in the evening, and the town keeps it. It costs nothing and it cannot be repeated, and it is the last thing anyone will do for them." | first Honor press | LegendsWall.cs:321-323 |
 | `reforge-heirloom` | "Reforging an heirloom" | "A fallen hero's gear can be reforged into something new — pick the recipe and the material, and the piece they carried becomes a fresh mark instead of staying a memorial." | first Reforge press | LegendsWall.cs:346-348 |
@@ -651,21 +651,17 @@ Covered in §3.11 and §3.7 respectively — both are this link's surfaces; ever
 |---|---|---|
 | "First at the counter: {Hero} — {wants a weapon/is just browsing…}, {N}g on hand." | :184-185 | Morning header naming the first queued customer |
 | "Who Would Buy This" (section) | :217 | the shelf forecast |
-| "Nothing on the shelf to forecast — stock something first." | :222 | empty shelf |
+| "Nothing on the shelf to forecast yet." | :222 | empty shelf |
 | "  (no heroes in town to forecast for)" | :229 | no roster |
 | "  {Hero} — as the shelf stands: would buy {Item} — {reason}" / "  {Hero} — as the shelf stands: would buy nothing — {reason}" | :238-239 | per-hero forecast rows (reasons from §4.3; also `HeroForecast` fallbacks "not present" and "nothing on either shelf is worth buying today", sim/GameSim/Advisor/HeroForecast.cs:38,43) |
-| "Your Shelf" (section) | :274 | — |
-| "Nothing shelved yet — craft at the forge, then stock it here." | :279 | empty shelf |
-| "Unstock" / "Reprice" / "History" / "Present" / "Suggest" (per-item buttons) | :314,336,339,354,355 | shelved rows |
-| "priced at {N}g — {suggested|custom}" | :324,490,710 | price hint under each item |
-| "    {Hero} passed: {reason}" | :362 | recent pass reasons under the item they passed on |
-| "+ shelve here" (drop slot) / "Unshelve {Item}" / "Shelve {Item}" (drag previews) | :386,292,429 | drag-and-drop shelf |
-| "Unshelved Crafts" (section) | :398 | the back room |
-| "Drag a shelved item here to pull it back." | :411 | back-room drop hint |
-| "Nothing waiting — every craft is either shelved or worn." | :417 | empty back room |
-| "Stock" (button); whyNot "Sold consumables don't come back." | :476,482 | unshelved rows |
+| "Your Shelf" (section); "+" (empty slot); "{N}g" (a shelved item's slot) | `BuildSlots` | — |
+| "In your hands" / "Nothing to sell yet: craft at the forge, then set it out here." / "Your hands are empty. Drag an item here to take it back." | `BuildHandStrip` | crafts not shelved yet |
+| "the suggested price" / "your custom price ({N}g suggested)" | `PriceNote` | beside the picked item's price |
+| "Put on the shelf" / "History" (buttons); "Sold consumables don't come back." | `BuildInHandCard` | picked item in hand |
+| "Offer it" / "Suggest" / "Take it back" / "History" / "Follow" / "Hold for them" / "Put back on sale" (buttons) | `BuildShelvedCard` | picked item on the shelf |
+| "{Hero} passed on the {Item}: {reason}" | `BuildPassReasons` | today's passes, each a button that opens the item |
 | "Rival Shelf" (section); "The rival stall sits empty." | :502,507 | rival stock |
-| "queued: stock {id} — priced at {N}g — {origin}" / "queued: unstock {id}" / "queued: reprice {id} to {N}g" | :685,701,728 | feedback line after each shelf verb |
+| "Shelved the {Item} at {N}g ({origin} price)" / "Took the {Item} off the shelf" / "Repriced the {Item} to {N}g" | `PlaceOnShelf`, `RemoveFromShelf`, `Reprice` | confirmation beside the "Your Shelf" title |
 | item stat chips "Atk" / "Def" / "Price" | :446-447,542 | rows |
 
 ### 6.2 The counter (CounterPanel)

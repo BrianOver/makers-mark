@@ -185,17 +185,20 @@ public class CounterPanelTests
             PressEnabled(ui.Shop, "OpenCounter"); // hero 1 becomes the active customer
 
             // ── Hero 1: Present, Suggest, Accept — closes the sale, promotes hero 2. ────────────
+            PickInShop(ui, itemA.Value);
             PressEnabled(ui.Shop, $"Present_{itemA.Value}"); // guaranteed Buy verdict opens round 1
             PressEnabled(ui.Shop, $"Suggest_{itemA.Value}");
             PressEnabled(ui.Shop, "Accept");
 
             // ── Hero 2: Present, HoldFirm — round advances, hero 2 stays active (no promotion). ─
+            PickInShop(ui, itemB.Value);
             PressEnabled(ui.Shop, $"Present_{itemB.Value}");
             PressEnabled(ui.Shop, "HoldFirm");
 
             // Still hero 2: presenting a DIFFERENT item abandons the held round cleanly (CounterHandlers.
             // ApplyPresent's own documented behaviour) and opens a fresh one — the real path to a second
             // haggle control on the SAME customer without exhausting patience to force a walk.
+            PickInShop(ui, itemC.Value);
             PressEnabled(ui.Shop, $"Present_{itemC.Value}");
             Find<CoinStack>(ui.Shop, "CounterPrice").SetValue(37);
             PressEnabled(ui.Shop, "Counter"); // closes hero 2's sale, promotes hero 3 (queue not empty yet)
@@ -802,6 +805,7 @@ public class CounterPanelTests
         {
             ui.OpenPanel("Shop");
             PressEnabled(ui.Shop, "OpenCounter");
+            PickInShop(ui, itemA.Value);
             PressEnabled(ui.Shop, $"Present_{itemA.Value}"); // round 1 opens for Buyer1
 
             Find<CoinStack>(ui.Shop, "CounterPrice").SetValue(8); // the shelf list price itself
@@ -838,6 +842,7 @@ public class CounterPanelTests
         {
             ui.OpenPanel("Shop");
             PressEnabled(ui.Shop, "OpenCounter");
+            PickInShop(ui, itemA.Value);
             PressEnabled(ui.Shop, $"Present_{itemA.Value}");
 
             Find<CoinStack>(ui.Shop, "CounterPrice").SetValue(8); // list price, above round-1 ceiling

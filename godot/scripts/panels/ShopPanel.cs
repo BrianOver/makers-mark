@@ -11,63 +11,20 @@ using GodotClient.Ui;
 namespace GodotClient.Panels;
 
 /// <summary>
-/// The storefront (R16 display + R8/AE4 render half): the player shelf with
-/// reprice/unstock controls and the day's <see cref="HeroPassedOnItem"/> reasons
-/// rendered under each shelved item; unshelved player crafts with stock+price
-/// controls; the rival shelf read-only. The unshelved filter mirrors (never
-/// replaces) the sim's own StockAction validation — an invalid stock is still
-/// the kernel's rejection to make.
+/// The storefront: the counter, then the shelf as one panel (#1011 Wave 5), then two folded
+/// read-only sections (who would buy, the rival's stall).
 ///
-/// <para>P007 U3 (R12/KTD2/KTD3): recomposed around three <see cref="UiKit.Section"/>s —
-/// Your Shelf, Unshelved Crafts, Rival Shelf — each a themed card per item with
-/// <see cref="ArtRect"/> art (falling back to the slot icon on any manifest miss) and a
-/// <see cref="StatChip"/> price readout. Every sim read (<c>state.Player.Shelf</c>,
-/// <see cref="UnshelvedPlayerCrafts"/>, <c>state.RivalShelf</c>, the <see cref="HeroPassedOnItem"/>
-/// grouping) and every action queue (<see cref="SetPriceAction"/>, <see cref="UnstockAction"/>,
-/// <see cref="StockAction"/>) is unchanged from the pre-rethink panel — only the visual
-/// composition changed. Button/SpinBox <c>Name</c>s (<c>Reprice_{id}</c>, <c>Unstock_{id}</c>,
-/// <c>Stock_{id}</c>, <c>Price_{id}</c>, <c>StockPrice_{id}</c>) are preserved verbatim so
-/// existing/new tests keep driving through the same signals.</para>
+/// <para><b>The shelf panel.</b> Five slots, the crafts in the player's hands, and one card for the
+/// picked item: its price with minus / plus around <see cref="SuggestedPrice.For"/>, and its buttons.
+/// Only the picked item's controls exist, so <c>Stock_{id}</c>, <c>StockPrice_{id}</c>,
+/// <c>Price_{id}</c>, <c>Unstock_{id}</c> and the rest are found for that item alone;
+/// <c>ShelfCard_{id}</c> (a slot) and <c>UnshelvedCard_{id}</c> (a tile in hand) exist for every item,
+/// and a click on either picks it.</para>
 ///
-/// <para>UI-5: Your Shelf and Unshelved Crafts each also carry a <see cref="UiKit.ListRow"/> —
-/// the aligned icon|name|price|owned|action strip — for the row's ONE clear, gate-checkable
-/// action (Unstock; Stock, whose real <see cref="UiKit.ListRow"/>'s enabled/whyNot mirrors the
-/// same soldConsumable refusal the old <c>GateButton</c> call did). Reprice (which needs its
-/// price control alongside it) and the provenance "History" trigger stay in a secondary
-/// controlsRow below, unchanged Names. Rival Shelf stays on its original Card/ArtRect/StatChip
-/// layout — it is read-only (no per-item action exists to gate), so forcing a ListRow there would
-/// mean either a dead decorative button or a misleadingly Danger-tinted price; neither is an
-/// improvement.</para>
-///
-/// <para>U5 (plan <c>2026-07-28-002</c>, design doc §B6): "dressing the shelf is dragging goods
-/// onto it and flipping price tags". Every shelved-item card (<see cref="DragHandle"/>) and every
-/// unshelved-craft card (also a <see cref="DragHandle"/>, carrying its stock price) can be picked
-/// up and dropped onto the opposite side's <see cref="DropZone"/> — an empty shelf slot to stock,
-/// or the back-room strip to unstock — and every drop routes into the SAME public seam the
-/// existing button already calls (<see cref="PlaceOnShelf"/>/<see cref="RemoveFromShelf"/>/
-/// <see cref="Reprice"/> — KTD-A), so a headless test can drive either path and see the identical
-/// action land. <c>Price_{id}</c> is now a <see cref="PriceTag"/> (a reprice IS the flip); the
-/// existing test suite still looks up <c>StockPrice_{id}</c> as a <see cref="SpinBox"/>
-/// (<c>MainUiTests.ShopPanel_RendersHeroPassReason_AE4RenderHalf</c>), so the initial stock-price
-/// control stays a SpinBox — only the ALREADY-shelved item's reprice control becomes a tag. Shelf
-/// *position* stays purely cosmetic (an explicit non-goal — see the plan's Deferred section); the
-/// slot a craft lands in never reaches the seam.</para>
-///
-/// <para>U6 (owner playtest note: "the store pricing should be auto tbh"): pricing is no
-/// longer a chore the player must do before they can sell. Every unshelved craft's
-/// <c>StockPrice_{id}</c> SpinBox now defaults to <see cref="SuggestedPrice.For"/> — the same
-/// formula the Advisor already used — so pressing Stock (or dragging the card onto a shelf
-/// slot) with zero price interaction produces a real, sensible price. The SpinBox stays live
-/// and editable for anyone who wants to override it; a "priced at Ng — suggested/custom" hint
-/// (recomputed on every edit, both here and on the already-shelved card) always names the
-/// price and where it came from, so an auto-price never reads as a silent guess.</para>
-///
-/// <para>U8 (§11.12 plan, "shop counters identical and redundant — condense"): "Your Shelf" is
-/// now the ONE shelf list. <see cref="CounterPanel"/>'s own former "Present / Suggest" section
-/// used to iterate <c>state.Player.Shelf</c> a second time directly above this one, in the same
-/// scroll — see <see cref="BuildShelfSection"/>'s own doc. Present/Suggest render on THIS card now,
-/// only while a customer is actually at the counter; everything else (Unstock/Reprice/History,
-/// Unshelved Crafts, the Rival Shelf, drag-to-stock) is unchanged.</para>
+/// <para>Every gesture ends in the same public seam its button calls (KTD-A):
+/// <see cref="PlaceOnShelf"/>, <see cref="RemoveFromShelf"/>, <see cref="Reprice"/>. The filters here
+/// mirror the sim's own validation and never replace it. Which slot an item sits in is not a sim
+/// fact, so no position ever reaches a seam.</para>
 /// </summary>
 public partial class ShopPanel : SimPanel
 {
@@ -83,6 +40,16 @@ public partial class ShopPanel : SimPanel
 
     private Label? _feedback;
     private VBoxContainer? _content;
+    private ScrollContainer? _scroll;
+
+    /// <summary>The item the player picked, or null for the default (see <see cref="PickedItem"/>).</summary>
+    private ItemId? _picked;
+
+    /// <summary>The price the player set on a craft still in hand, kept across rebuilds.</summary>
+    private (ItemId Item, int Price)? _draft;
+
+    /// <summary>The picked card's price tag, so a rebuild can hand keyboard focus to its successor.</summary>
+    private PriceTag? _priceTag;
 
     /// <summary>
     /// U-T2 Wave C (§11.14.4, Act II, "pricing as a decision" — dilemma #2): the live tutorial
@@ -154,32 +121,25 @@ public partial class ShopPanel : SimPanel
         // Tutorial/Mentor setters can be called after _counter already exists.
         _counter!.Tutorial = Tutorial;
         _counter!.Mentor = Mentor;
+        // Changing a shelved item's price rebuilds this panel. Without this hand-over the tag lost
+        // focus after the first typed digit, so "25" became "2".
+        var typing = _priceTag is { } tag && IsInstanceValid(tag) && tag.IsInsideTree() && tag.HasFocus() ? tag : null;
+        _priceTag = null;
+        _feedback!.GetParent()?.RemoveChild(_feedback); // it lives in the shelf's title row, rebuilt below
         Clear(_content!);
 
         var passesToday = PassesToday(state);
 
-        // P2-SCREEN-27: the "First at the counter" line moved to CounterPanel.BuildCounterHeaderLine
-        // — it names the SAME card CounterPanel renders, and used to sit here, outside it, flush to
-        // the drawer edge between the counter card and this panel's own shelf section below. The
-        // old ShopPanel.BuildCounterHeaderSection is gone with it; _counter renders that line now.
-        //
-        // 481px re-lay (owner ruling 2026-09-14). The ORDER below matters for one reason and it is
-        // measured, not aesthetic: this panel's primary verb is drag-to-shelve (U5, "restock as
-        // placement"), and a drag needs its SOURCE (an unshelved card) and its TARGET (an empty
-        // shelf slot) on screen AT THE SAME TIME. "Who Would Buy This" used to render between them
-        // — one line per living hero — and in a 425px drawer body that is what made
-        // RealDragOntoShelfTests unperformable. It renders AFTER the unshelved cards now, and
-        // folded, so the two halves of the gesture are adjacent. (Putting Unshelved FIRST was tried
-        // before and reverted for the same co-visibility reason, from the other side — see
-        // HudBoundsTests' own note; the shelf stays first, the forecast moves, nothing else does.)
         BuildShelfSection(state, passesToday);
-        BuildUnshelvedSection(state);
         BuildForecastSection(state);
         BuildRivalSection(state);
+
+        if (typing is not null && _priceTag is { } next && next.Name == typing.Name && next.IsVisibleInTree())
+        {
+            next.ContinueTypingFrom(typing);
+        }
     }
 
-    /// <summary>The one place this panel's confirmation line changes — and the one place it is made
-    /// visible. See <see cref="EnsureBuilt"/>'s note on why it starts hidden.</summary>
     /// <summary>How the feedback line names an item: "the Buckler", never its internal id ("I1"),
     /// which is a sim key and means nothing to the player.</summary>
     private string ItemLabel(int itemId) =>
@@ -187,6 +147,7 @@ public partial class ShopPanel : SimPanel
             ? $"the {item.Name}"
             : "the item";
 
+    /// <summary>The one place this panel's confirmation line changes and is made visible.</summary>
     private void SetShopFeedback(string text)
     {
         _feedback!.Text = text;
@@ -222,7 +183,7 @@ public partial class ShopPanel : SimPanel
         if (state.Player.Shelf.IsEmpty)
         {
             section.Summary.Text = "nothing shelved yet";
-            AddLabel(section.Body, "Nothing on the shelf to forecast — stock something first.");
+            AddLabel(section.Body, "Nothing on the shelf to forecast yet.");
             return;
         }
 
@@ -275,349 +236,481 @@ public partial class ShopPanel : SimPanel
     }
 
     /// <summary>
-    /// U8 (§11.12 plan, "shop counters identical and redundant — condense"): the ONE shelf list.
-    /// <c>state.Player.Shelf</c> used to be iterated here AND again in
-    /// <c>CounterPanel.BuildShelfActions</c> ("Present / Suggest"), stacked directly above this
-    /// section in the same scroll — same items, same <see cref="IconRegistry.Slot"/> icon, same
-    /// name/quality/price shape, different button sets, reading as duplicate UI. Every card built
-    /// here now also carries Present/Suggest (see the counter-condition inside the loop below) —
-    /// that method is deleted, not merely hidden.
+    /// The whole shelf on one panel (#1011 Wave 5): five slots, the crafts in the player's hands, and
+    /// one card for the picked item with its price and its buttons. Replaces a card per item, each
+    /// with its own row of buttons ("Stock menu is confusing, rework").
     /// </summary>
     private void BuildShelfSection(GameState state, Dictionary<int, List<HeroPassedOnItem>> passesToday)
     {
         var section = Section("Your Shelf");
         _content!.AddChild(section.Root);
 
-        if (state.Player.Shelf.IsEmpty)
+        // The confirmation shares the title's row. On a row of its own it pushed every button down
+        // the first time it appeared, so the second click of a double press hit something else.
+        var title = section.Body.GetChild<Label>(0);
+        section.Body.RemoveChild(title);
+        var titleRow = AddRow(section.Body);
+        titleRow.AddChild(title);
+        titleRow.AddChild(_feedback);
+
+        var inHand = UnshelvedPlayerCrafts(state).OrderByDescending(i => i.Id.Value).ToList();
+        var picked = PickedItem(state, inHand);
+
+        BuildSlots(section.Body, state, picked);
+        BuildHandStrip(section.Body, state, inHand, picked);
+
+        if (picked is not null)
         {
-            AddLabel(section.Body, "Nothing shelved yet — craft at the forge, then stock it here.");
+            var card = UiKit.Card("PickedItemCard");
+            section.Body.AddChild(card);
+            var body = new VBoxContainer();
+            card.AddChild(body);
+            if (state.Player.Shelf.FirstOrDefault(e => e.Item == picked.Id) is { } entry)
+            {
+                BuildShelvedCard(body, state, picked, entry);
+            }
+            else
+            {
+                BuildInHandCard(body, state, picked);
+            }
         }
 
+        BuildPassReasons(section.Body, state, passesToday);
+    }
+
+    /// <summary>The item the card shows: the one the player picked while it is still theirs to sell,
+    /// else the newest craft in hand, else the last thing shelved, else nothing.</summary>
+    private Item? PickedItem(GameState state, IReadOnlyList<Item> inHand)
+    {
+        if (_picked is { } id)
+        {
+            if (state.Player.Shelf.Any(e => e.Item == id) && state.Items.TryGetValue(id.Value, out var shelved))
+            {
+                return shelved;
+            }
+
+            if (inHand.FirstOrDefault(i => i.Id == id) is { } held)
+            {
+                return held;
+            }
+
+            _picked = null; // sold, worn or gone
+        }
+
+        if (inHand.Count > 0)
+        {
+            return inHand[0];
+        }
+
+        return state.Player.Shelf.LastOrDefault() is { } last ? state.Items[last.Item.Value] : null;
+    }
+
+    private void Pick(ItemId id)
+    {
+        _picked = id;
+        Refresh();
+    }
+
+    /// <summary>Opens the picker on one craft in the player's hands, priced and ready to shelve, and
+    /// scrolls to it. Ignored when the item is not in hand (already shelved, sold or worn).</summary>
+    public void FocusUnshelved(int itemId)
+    {
+        EnsureBuilt();
+        if (Adapter is null || UnshelvedPlayerCrafts(Adapter.CurrentState).All(i => i.Id.Value != itemId))
+        {
+            return;
+        }
+
+        Pick(new ItemId(itemId));
+        Callable.From(ScrollToPickedCard).CallDeferred(); // after the rebuilt rows have been laid out
+    }
+
+    private void ScrollToPickedCard()
+    {
+        if (_scroll is not null && _content?.FindChild("PickedItemCard", recursive: true, owned: false) is Control card)
+        {
+            _scroll.EnsureControlVisible(card);
+        }
+    }
+
+    /// <summary>Rows of five slots. The sim has no shelf limit, so a full row opens another one
+    /// rather than pretending the shelf is full.</summary>
+    private void BuildSlots(Control parent, GameState state, Item? picked)
+    {
+        var shelf = state.Player.Shelf;
+        var slotCount = ((shelf.Count / SlotsPerRow) + 1) * SlotsPerRow;
+        HBoxContainer? row = null;
+        for (var i = 0; i < slotCount; i++)
+        {
+            if (i % SlotsPerRow == 0)
+            {
+                row = AddRow(parent);
+            }
+
+            row!.AddChild(i < shelf.Count
+                ? FilledSlot(state, shelf[i], picked?.Id == shelf[i].Item)
+                : EmptySlot(i - shelf.Count));
+        }
+    }
+
+    private ItemBox FilledSlot(GameState state, ShelfEntry entry, bool isPicked)
+    {
+        var item = state.Items[entry.Item.Value];
+        var held = entry.EarmarkedFor is { } hero ? $", held for {HeroName(hero)}" : string.Empty;
+        var slot = NewBox($"ShelfCard_{item.Id.Value}", new Vector2(SlotWidth, SlotHeight), isPicked);
+        slot.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        slot.TooltipText = $"{item.Name}, {entry.Price}g{held}";
+        slot.PreviewText = item.Name;
+        slot.Payload = () => new Godot.Collections.Dictionary { ["kind"] = ShelvedKind, ["itemId"] = item.Id.Value };
+        slot.Clicked = () => Pick(item.Id);
+
+        var column = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        slot.AddChild(column);
+        column.AddChild(ItemArt(item));
+        column.AddChild(ShelfEdgePrice(entry.Price));
+        return slot;
+    }
+
+    private ItemBox EmptySlot(int index)
+    {
+        var slot = NewBox($"EmptyShelfSlot_{index}", new Vector2(SlotWidth, SlotHeight), isPicked: false);
+        slot.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        slot.TooltipText = "Empty. Click it, pick an item, set the price.";
+        slot.Accepts = data => data.TryGetValue("kind", out var kind) && kind.AsString() == UnshelvedKind;
+        slot.Drop = data => PlaceOnShelf(data["itemId"].AsInt32(), data["price"].AsInt32());
+        slot.Clicked = PickForEmptySlot;
+
+        var plus = new Label
+        {
+            Text = "+",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        plus.AddThemeFontSizeOverride("font_size", GameTheme.TitleFontSize);
+        plus.AddThemeColorOverride("font_color", GameTheme.TextDim);
+        slot.AddChild(plus);
+        return slot;
+    }
+
+    /// <summary>A click on an empty slot asks "what goes here?": the card turns to the newest craft in
+    /// hand. It never shelves anything by itself; the price is still the player's to accept.</summary>
+    private void PickForEmptySlot()
+    {
+        if (Adapter is null)
+        {
+            return;
+        }
+
+        var inHand = UnshelvedPlayerCrafts(Adapter.CurrentState).OrderByDescending(i => i.Id.Value).ToList();
+        if (inHand.Count == 0)
+        {
+            SetShopFeedback("Nothing in your hands to put there. Craft at the forge first.");
+            return;
+        }
+
+        if (_picked is not { } id || inHand.All(i => i.Id != id))
+        {
+            Pick(inHand[0].Id);
+        }
+    }
+
+    /// <summary>The crafts not on the shelf yet, as tiles. The strip is also where a shelved item is
+    /// dropped to take it back.</summary>
+    private void BuildHandStrip(Control parent, GameState state, IReadOnlyList<Item> inHand, Item? picked)
+    {
+        var strip = NewBox("BackRoomDropZone", new Vector2(0, inHand.Count == 0 ? EmptyStripHeight : TileSize), isPicked: false);
+        strip.Accepts = data => data.TryGetValue("kind", out var kind) && kind.AsString() == ShelvedKind;
+        strip.Drop = data => RemoveFromShelf(data["itemId"].AsInt32());
+        parent.AddChild(strip);
+
+        if (inHand.Count == 0)
+        {
+            var empty = AddLabel(strip, state.Player.Shelf.IsEmpty
+                ? "Nothing to sell yet: craft at the forge, then set it out here."
+                : "Your hands are empty. Drag an item here to take it back.");
+            empty.AddThemeColorOverride("font_color", GameTheme.TextDim);
+            return;
+        }
+
+        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        strip.AddChild(row);
+        var title = new Label { Text = "In your hands", CustomMinimumSize = new Vector2(HandTitleWidth, 0) };
+        row.AddChild(title);
+        var tiles = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
+        row.AddChild(tiles);
+        foreach (var item in inHand)
+        {
+            var tile = NewBox($"UnshelvedCard_{item.Id.Value}", new Vector2(TileSize, TileSize), picked?.Id == item.Id);
+            tile.TooltipText = $"{item.Name} [{ItemVocab.Display(item.Quality)}]";
+            tile.PreviewText = item.Name;
+            // Read at drag time, so a drop sells at the price the card shows.
+            tile.Payload = () => new Godot.Collections.Dictionary
+            {
+                ["kind"] = UnshelvedKind, ["itemId"] = item.Id.Value, ["price"] = AskingPrice(item),
+            };
+            tile.Clicked = () => Pick(item.Id);
+            tile.AddChild(ItemArt(item));
+            tiles.AddChild(tile);
+        }
+    }
+
+    /// <summary>The price the card would shelve this item at: what the player typed for it, else
+    /// <see cref="SuggestedPrice.For"/>.</summary>
+    private int AskingPrice(Item item) =>
+        _draft is { } draft && draft.Item == item.Id ? draft.Price : SuggestedPrice.For(item);
+
+    private void BuildInHandCard(Control body, GameState state, Item item)
+    {
+        AddNameRow(body, item);
+
+        var priceRow = AddRow(body);
+        AddPricePicker(priceRow, $"StockPrice_{item.Id.Value}", $"PriceHint_{item.Id.Value}", AskingPrice(item), item,
+            price => _draft = (item.Id, price));
+
+        // Mirrors ShopHandlers.ApplyStock check 3b; the other refusals cannot reach this card.
+        var soldConsumable = item.Effect is not null
+            && state.EventLog.Any(e => e is ItemSold sold && sold.Item == item.Id);
+        const string soldReason = "Sold consumables don't come back.";
+        var buttons = AddRow(body);
+        var stock = AddButton(
+            buttons, $"Stock_{item.Id.Value}", "Put on the shelf", new Verdict(!soldConsumable, soldReason),
+            () => PlaceOnShelf(item.Id.Value, AskingPrice(item)));
+        stock.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        if (!soldConsumable)
+        {
+            stock.CustomMinimumSize = new Vector2(0, StepButtonSize.Y);
+            foreach (var ink in new[] { "font_color", "font_hover_color", "font_pressed_color" })
+            {
+                stock.AddThemeColorOverride(ink, GameTheme.SurfaceDeep); // pale text on the ember fill is hard to read
+            }
+
+            stock.AddThemeStyleboxOverride("normal", GameTheme.ButtonStylePrimary());
+            stock.AddThemeStyleboxOverride("hover", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Hover));
+            stock.AddThemeStyleboxOverride("pressed", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Pressed));
+        }
+
+        AddButton(buttons, $"Provenance_{item.Id.Value}", "History", Verdict.Ok, () => OnShowProvenance(item.Id));
+        if (soldConsumable)
+        {
+            AddLabel(body, soldReason);
+        }
+
+        AddQueueForecast(body, state, item);
+    }
+
+    private void BuildShelvedCard(Control body, GameState state, Item item, ShelfEntry entry)
+    {
+        var id = item.Id;
+        AddNameRow(body, item);
+
+        // The price changes as the player changes it: no second button to remember.
+        var priceRow = AddRow(body);
+        AddPricePicker(priceRow, $"Price_{id.Value}", $"PriceOrigin_{id.Value}", entry.Price, item,
+            price => Reprice(id.Value, price));
+
+        var buttons = AddRow(body);
+
+        // Offer and Suggest exist only while someone is at the counter (CounterHandlers'
+        // RequireActiveSession); absent, not disabled, when there is nobody to offer to. Same seams
+        // as the counter's own card and desk (KTD-A).
+        if (state.Counter is { Closed: false } counter && counter.Active is not null)
+        {
+            AddButton(buttons, $"Present_{id.Value}", "Offer it", Verdict.Ok, () => _counter!.QueuePresent(id));
+            AddButton(buttons, $"Suggest_{id.Value}", "Suggest", Verdict.Ok, () => _counter!.QueueSuggest(id, item.Name));
+        }
+
+        AddButton(buttons, $"Unstock_{id.Value}", "Take it back", Verdict.Ok, () => RemoveFromShelf(id.Value));
+        AddButton(buttons, $"Provenance_{id.Value}", "History", Verdict.Ok, () => OnShowProvenance(id));
+
+        // P2-SCREEN-35: marks the piece the send-off and the night card lead with. Client-side only,
+        // because it changes no outcome (law 3).
+        AddButton(
+            buttons, $"Follow_{id.Value}", FollowedItem.Current == id ? "Following ★" : "Follow", Verdict.Ok,
+            () => ToggleFollow(id));
+
+        // P2-PEOPLE-28 ("hold it for Torvald"): EarmarkedFor is the sim's own answer (law 4).
+        var holdRow = AddRow(body);
+        if (entry.EarmarkedFor is { } heldFor)
+        {
+            var heldLabel = AddLabel(holdRow, $"Held for {HeroName(heldFor)}");
+            heldLabel.Name = $"HeldFor_{id.Value}";
+            heldLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            AddButton(holdRow, $"ClearHold_{id.Value}", "Put back on sale", Verdict.Ok, () => Earmark(id.Value, null));
+        }
+        else
+        {
+            var holdCandidates = state.Heroes.Values.Where(h => h.Alive).OrderBy(h => h.Id.Value).ToList();
+            if (holdCandidates.Count > 0)
+            {
+                var holdPick = new OptionButton { Name = $"HoldPick_{id.Value}" };
+                foreach (var candidate in holdCandidates)
+                {
+                    holdPick.AddItem(candidate.Name);
+                    holdPick.SetItemMetadata(holdPick.ItemCount - 1, candidate.Id.Value);
+                }
+
+                holdPick.Select(0);
+                holdRow.AddChild(holdPick);
+                AddButton(
+                    holdRow, $"Hold_{id.Value}", "Hold for them", Verdict.Ok,
+                    () => Earmark(id.Value, holdPick.GetItemMetadata(
+                        holdPick.Selected < 0 ? 0 : holdPick.Selected).AsInt32()));
+            }
+        }
+
+        AddQueueForecast(body, state, item);
+    }
+
+    private static void AddNameRow(Control body, Item item)
+    {
+        var row = AddRow(body);
+        var name = AddLabel(row, $"{item.Name} [{ItemVocab.Display(item.Quality)}]");
+        name.Name = "PickedItemName";
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        name.AddThemeFontSizeOverride("font_size", GameTheme.HudValueFontSize);
+
+        // P2-HONEST-11: CombatMath never reads a trinket's stats, so its card never prints them.
+        if (item.Slot == ItemSlot.Trinket)
+        {
+            UiKit.TrinketChips(row, item);
+        }
+        else
+        {
+            row.AddChild(StatChip("Atk", $"{item.Stats.Attack}"));
+            row.AddChild(StatChip("Def", $"{item.Stats.Defense}"));
+        }
+
+        // P2-HONEST-16: the suggested price of a draught is built on this number.
+        if (item.Effect is { } effect)
+        {
+            row.AddChild(StatChip("Heals", $"{effect.Magnitude}"));
+        }
+    }
+
+    /// <summary>Minus, the price tag, plus, and where the price stands against the suggestion. The
+    /// tag still takes typed digits, the wheel and the arrow keys.</summary>
+    private void AddPricePicker(HBoxContainer row, string tagName, string noteName, int price, Item item, System.Action<int> changed)
+    {
+        var suggested = SuggestedPrice.For(item);
+        var step = suggested >= BigPriceFrom ? BigPriceStep : 1;
+        var tag = new PriceTag { Name = tagName, MinValue = 1, Value = price, CustomMinimumSize = PriceTagSize };
+
+        StepButton(row, "PriceDown", "−", () => tag.Nudge(-step));
+        row.AddChild(tag);
+        StepButton(row, "PriceUp", "+", () => tag.Nudge(step));
+
+        var note = AddLabel(row, PriceNote(price, item));
+        note.Name = noteName;
+        note.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        note.AddThemeColorOverride("font_color", GameTheme.TextDim);
+
+        tag.ValueChanged += value =>
+        {
+            note.Text = PriceNote(value, item);
+            changed(value); // last: a shelved item's change rebuilds this whole card
+        };
+        _priceTag = tag;
+    }
+
+    private static void StepButton(Control row, string name, string text, System.Action pressed)
+    {
+        var button = AddButton(row, name, text, Verdict.Ok, pressed);
+        button.CustomMinimumSize = StepButtonSize;
+        button.AddThemeFontSizeOverride("font_size", GameTheme.HeaderFontSize);
+    }
+
+    private static string PriceNote(int price, Item item) =>
+        PriceOrigin(price, item) == "suggested"
+            ? "the suggested price"
+            : $"your custom price ({SuggestedPrice.For(item)}g suggested)";
+
+    /// <summary>P2-PEOPLE-17: absent, never invented, unless this piece fills an accepted commission.</summary>
+    private void AddQueueForecast(Control body, GameState state, Item item)
+    {
+        if (QueueForecastLine(state, item) is { } line)
+        {
+            var label = AddLabel(body, line);
+            label.Name = $"QueueForecast_{item.Id.Value}";
+            label.AddThemeColorOverride("font_color", GameTheme.TextDim);
+        }
+    }
+
+    /// <summary>Who passed on what today, and why. Each line is a button that opens that item's card,
+    /// so "too dear" is one click from the price it is about.</summary>
+    private void BuildPassReasons(Control parent, GameState state, Dictionary<int, List<HeroPassedOnItem>> passesToday)
+    {
         foreach (var entry in state.Player.Shelf)
         {
-            var item = state.Items[entry.Item.Value];
-            var itemId = entry.Item;
-
-            // U5: the whole card is the drag-off-the-shelf handle (KTD-A: the drop it produces
-            // routes into the SAME RemoveFromShelf seam the Unstock button calls below).
-            var card = new DragHandle
+            if (!passesToday.TryGetValue(entry.Item.Value, out var passes))
             {
-                Name = $"ShelfCard_{itemId.Value}",
-                PreviewText = $"Unshelve {item.Name}",
-                Payload = () => new Godot.Collections.Dictionary { ["kind"] = ShelvedKind, ["itemId"] = itemId.Value },
-            };
-            section.Body.AddChild(card);
-            var cardBody = new VBoxContainer();
-            card.AddChild(cardBody);
-
-            var headerRow = AddRow(cardBody);
-            headerRow.AddChild(ArtRect(
-                IconRegistry.ItemArtId(item.RecipeId, item.Slot, item.Id.Value), new Vector2(ItemArtSize, ItemArtSize),
-                // Caption restored (item.Name): on a manifest MISS this is the ONLY place the
-                // placeholder's caption comes from — dropping it here would show the raw asset
-                // key (e.g. "item-rival-blade-2") instead of the item name. On a HIT it now also
-                // renders under the icon (ArtRect's real-art branch honors it) alongside the
-                // ListRow's own name column below — a little redundant, never wrong or ugly (the
-                // same tradeoff ForgePanel's recipe cards already accept).
-                IconRegistry.Slot(item.Slot), item.Name));
-
-            // UI-5: the aligned icon|name|price|owned|action strip — Unstock (always legal, no
-            // sim gate) is the shelf's one single-purpose quick action; Reprice needs its price
-            // tag alongside it, so it — and the provenance popup trigger — stay in the secondary
-            // controlsRow below, unchanged Names.
-            var unstock = new Button { Name = $"Unstock_{itemId.Value}", Text = "Unstock" };
-            unstock.Pressed += () => RemoveFromShelf(itemId.Value);
-            cardBody.AddChild(ListRow(
-                IconRegistry.Slot(item.Slot), $"{item.Name} [{ItemVocab.Display(item.Quality)}]", $"{entry.Price}g", "1",
-                unstock, enabled: true));
-
-            // U6 (auto pricing): names the price AND its provenance on the actual shelved item —
-            // an auto-price must never look like a silent guess. Recomputed every Refresh, so a
-            // Reprice that lands always re-derives suggested-vs-custom off the live entry.Price.
-            var priceOrigin = AddLabel(
-                cardBody, $"priced at {entry.Price}g — {PriceOrigin(entry.Price, item)}");
-            priceOrigin.Name = $"PriceOrigin_{itemId.Value}";
-            priceOrigin.AddThemeColorOverride("font_color", GameTheme.TextDim);
-
-            // P2-PEOPLE-17 ("stocking a piece names the morning queue that will reach it first"):
-            // absent (never a blank/invented line) unless this piece actually satisfies an accepted
-            // commission right now.
-            if (QueueForecastLine(state, item) is { } queueLine)
-            {
-                var queueLabel = AddLabel(cardBody, queueLine);
-                queueLabel.Name = $"QueueForecast_{itemId.Value}";
-                queueLabel.AddThemeColorOverride("font_color", GameTheme.TextDim);
+                continue;
             }
 
-            var controlsRow = AddRow(cardBody);
-            // U5: a reprice IS a tag flip now (design doc §B6) — MinValue stays the default 1, so
-            // the tag itself can never carry (and therefore never queue) a sub-1 price.
-            var priceTag = new PriceTag { Name = $"Price_{itemId.Value}", MinValue = 1, Value = entry.Price };
-            priceTag.ValueChanged += price => Reprice(itemId.Value, price);
-            controlsRow.AddChild(priceTag);
-            // Legacy Reprice button kept (existing test looks it up by name): queues the exact
-            // same action the tag's own edit would, through the same seam.
-            AddButton(controlsRow, $"Reprice_{itemId.Value}", "Reprice", Verdict.Ok, () => Reprice(itemId.Value, priceTag.Value));
-            // U5: "your craft writes the legends" made touchable — open the item's provenance
-            // card (History entries + maker's mark + forge sub-scores) on click.
-            AddButton(controlsRow, $"Provenance_{itemId.Value}", "History", Verdict.Ok, () => OnShowProvenance(itemId));
-
-            // P2-SCREEN-35 ("follow one piece", decision-neutral link 3 verb): mark this piece as
-            // the one the send-off and the night card lead with. Client-side toggle, not a queued
-            // sim action — no PlayerAction exists for it because it changes no outcome (law 3).
-            var following = FollowedItem.Current == itemId;
-            AddButton(
-                controlsRow, $"Follow_{itemId.Value}", following ? "Following ★" : "Follow", Verdict.Ok,
-                () => ToggleFollow(itemId));
-
-            // P2-PEOPLE-28 ("hold it for Torvald", decision 1 — sell the good one or hold it for
-            // the hero who needs it): show only what the sim decided (law 4) — EarmarkedFor comes
-            // straight off this entry, never a client-side flag. Held: name the hero and offer the
-            // clear control. Open: a living-hero picker plus Hold — absent (no picker row, not a
-            // disabled one) with no living hero to hold it for, mirroring Present/Suggest's own
-            // genuinely-absent-not-disabled rule right below.
-            var holdRow = AddRow(cardBody);
-            if (entry.EarmarkedFor is { } heldFor)
+            foreach (var pass in passes)
             {
-                var heldLabel = AddLabel(holdRow, $"Held for {HeroName(heldFor)}");
-                heldLabel.Name = $"HeldFor_{itemId.Value}";
-                AddButton(
-                    holdRow, $"ClearHold_{itemId.Value}", "Put back on sale", Verdict.Ok,
-                    () => Earmark(itemId.Value, null));
-            }
-            else
-            {
-                var holdCandidates = state.Heroes.Values.Where(h => h.Alive).OrderBy(h => h.Id.Value).ToList();
-                if (holdCandidates.Count > 0)
-                {
-                    var holdPick = new OptionButton { Name = $"HoldPick_{itemId.Value}" };
-                    foreach (var candidate in holdCandidates)
-                    {
-                        holdPick.AddItem(candidate.Name);
-                        holdPick.SetItemMetadata(holdPick.ItemCount - 1, candidate.Id.Value);
-                    }
-
-                    holdPick.Select(0);
-                    holdRow.AddChild(holdPick);
-                    AddButton(
-                        holdRow, $"Hold_{itemId.Value}", "Hold for…", Verdict.Ok,
-                        () => Earmark(itemId.Value, holdPick.GetItemMetadata(
-                            holdPick.Selected < 0 ? 0 : holdPick.Selected).AsInt32()));
-                }
-            }
-
-            // U8 (§11.12 plan, "shop counters identical and redundant — condense"): Present/Suggest
-            // used to render in CounterPanel.BuildShelfActions — a SECOND full iteration of this
-            // same Player.Shelf, stacked directly above this list in the same scroll, same item/
-            // icon/name/price, different buttons. That method is gone; these two verbs now live on
-            // THIS card instead, and only exist at all while a customer is actually at the counter
-            // (CounterHandlers.RequireActiveSession's own gate, mirrored) — genuinely ABSENT, not
-            // disabled-and-present, when there is no one to present to, so the row never grows a
-            // dead control. CounterPanel.QueuePresent/QueueSuggest are the SAME seams the counter
-            // desk's drag-drop and handshake gestures call (KTD-A) — this is a second entry point
-            // into them, not a second implementation.
-            if (state.Counter is { Closed: false } counter && counter.Active is not null)
-            {
-                var counterRow = AddRow(cardBody);
-                AddButton(counterRow, $"Present_{itemId.Value}", "Offer it", Verdict.Ok, () => _counter!.QueuePresent(itemId));
-                AddButton(counterRow, $"Suggest_{itemId.Value}", "Suggest", Verdict.Ok, () => _counter!.QueueSuggest(itemId, item.Name));
-            }
-
-            if (passesToday.TryGetValue(itemId.Value, out var passes))
-            {
-                foreach (var pass in passes)
-                {
-                    var reason = AddLabel(cardBody, $"    {HeroName(pass.Hero)} passed: {pass.Reason}");
-                    reason.AddThemeColorOverride("font_color", GameTheme.RejectionColor);
-                }
-            }
-        }
-
-        // U5: cosmetic empty-slot placeholders — the "back room strip" onto which an unshelved
-        // craft's DragHandle can be dropped. Shelf position never reaches the seam (out of scope
-        // per the plan), so a fixed count is exactly as meaningful as any other. Widened past
-        // ItemArtSize (R7-class guard, LayoutTests.MinReadableWidth = 100px): an HBox sibling
-        // caps a non-expand child to its own CustomMinimumSize, so a bare 56px art-tile square
-        // squeezed the "+ shelve here" label into the one-character-per-line collapse.
-        var slotsRow = AddRow(section.Body);
-        for (var i = 0; i < EmptyShelfSlotCount; i++)
-        {
-            var slot = new DropZone
-            {
-                Name = $"EmptyShelfSlot_{i}",
-                CustomMinimumSize = new Vector2(EmptyShelfSlotWidth, ItemArtSize),
-                Accepts = data => data.TryGetValue("kind", out var kind) && kind.AsString() == UnshelvedKind,
-                Drop = data => PlaceOnShelf(data["itemId"].AsInt32(), data["price"].AsInt32()),
-                // A slot that says "+ shelve here" reads as a button, and a first-time player
-                // clicks it. It used to be a drag target only, so the click did nothing — while
-                // the real Stock button sat below the bottom of the 648px window.
-                Clicked = StockFirstUnshelved,
-                MouseDefaultCursorShape = CursorShape.PointingHand,
-                TooltipText = "Click to shelve your next finished craft, or drag one here.",
-            };
-            var slotLabel = new Label
-            {
-                Text = "+ shelve here",
-                HorizontalAlignment = HorizontalAlignment.Center,
-                AutowrapMode = TextServer.AutowrapMode.Off,
-                CustomMinimumSize = new Vector2(EmptyShelfSlotWidth, 0),
-            };
-            slot.AddChild(slotLabel);
-            slotsRow.AddChild(slot);
-        }
-    }
-
-    /// <summary>What a click on an empty shelf slot does: presses the first unshelved craft's own
-    /// Stock button, so it goes through exactly the gate and the price that button would use. Does
-    /// nothing when there is no craft waiting (the shelf's own line already says so).</summary>
-    private void StockFirstUnshelved()
-    {
-        if (_content is null)
-        {
-            return;
-        }
-
-        foreach (var node in _content.FindChildren("Stock_*", nameof(Button), recursive: true, owned: false))
-        {
-            if (node is Button { Disabled: false } stock)
-            {
-                stock.EmitSignal(BaseButton.SignalName.Pressed);
-                return;
+                var line = AddButton(
+                    parent, $"PassReason_{entry.Item.Value}_{pass.Hero.Value}",
+                    $"{HeroName(pass.Hero)} passed on the {state.Items[entry.Item.Value].Name}: {pass.Reason}",
+                    Verdict.Ok, () => Pick(entry.Item));
+                line.Flat = true;
+                line.Alignment = HorizontalAlignment.Left;
+                line.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                line.AddThemeColorOverride("font_color", GameTheme.RejectionColor);
             }
         }
     }
 
-    private void BuildUnshelvedSection(GameState state)
+    private static Control ItemArt(Item item)
     {
-        var section = Section("Unshelved Crafts");
-        _content!.AddChild(section.Root);
+        var artId = IconRegistry.ItemArtId(item.RecipeId, item.Slot, item.Id.Value);
+        var art = ArtRect(
+            artId, new Vector2(ItemArtSize, ItemArtSize), IconRegistry.Slot(item.Slot),
+            IconRegistry.TryArt(artId, out _) ? null : item.Name); // without it, missing art prints its file key
+        art.MouseFilter = MouseFilterEnum.Ignore; // the box around it takes the click
+        return art;
+    }
 
-        // U5: the "back room" landing strip — drop a shelved item's DragHandle here to pull it
-        // back off the shelf (routes into the SAME RemoveFromShelf seam the Unstock button
-        // calls). Present regardless of how many unshelved crafts there are.
-        var backRoom = new DropZone
+    /// <summary>The paper price strip along a slot's bottom edge.</summary>
+    private static Control ShelfEdgePrice(int price)
+    {
+        var paper = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+        paper.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = PriceTag.Paper });
+        var label = new Label
         {
-            Name = "BackRoomDropZone",
-            CustomMinimumSize = new Vector2(0, ListRowHeightHint),
-            Accepts = data => data.TryGetValue("kind", out var kind) && kind.AsString() == ShelvedKind,
-            Drop = data => RemoveFromShelf(data["itemId"].AsInt32()),
+            Name = "Price",
+            Text = $"{price}g",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
         };
-        AddLabel(backRoom, "Drag a shelved item here to pull it back.");
-        section.Body.AddChild(backRoom);
+        label.AddThemeColorOverride("font_color", PriceTag.Ink);
+        paper.AddChild(label);
+        return paper;
+    }
 
-        var unshelved = UnshelvedPlayerCrafts(state).ToList();
-        if (unshelved.Count == 0)
+    private static ItemBox NewBox(string name, Vector2 size, bool isPicked)
+    {
+        var box = new ItemBox
         {
-            AddLabel(section.Body, "Nothing waiting — every craft is either shelved or worn.");
-            return;
+            Name = name,
+            CustomMinimumSize = size,
+            MouseDefaultCursorShape = name == "BackRoomDropZone" ? CursorShape.Arrow : CursorShape.PointingHand,
+        };
+        var style = (StyleBoxFlat)GameTheme.PanelStyle().Duplicate();
+        style.SetContentMarginAll(GameTheme.Space4);
+        if (name == "BackRoomDropZone")
+        {
+            style.ContentMarginLeft = GameTheme.Space12; // holds a line of text, not art
         }
 
-        foreach (var item in unshelved)
+        if (isPicked)
         {
-            // U5: the whole card is the drag-onto-a-shelf-slot handle, carrying the item's
-            // current stock price (read live off the SpinBox alongside it at drag time — the
-            // SAME value the Stock button reads). Payload is wired below once priceSpin exists.
-            var card = new DragHandle
-            {
-                Name = $"UnshelvedCard_{item.Id.Value}",
-                PreviewText = $"Shelve {item.Name}",
-            };
-            section.Body.AddChild(card);
-            var cardBody = new VBoxContainer();
-            card.AddChild(cardBody);
-
-            var headerRow = AddRow(cardBody);
-            headerRow.AddChild(ArtRect(
-                IconRegistry.ItemArtId(item.RecipeId, item.Slot, item.Id.Value), new Vector2(ItemArtSize, ItemArtSize),
-                // Caption restored (item.Name): on a manifest MISS this is the ONLY place the
-                // placeholder's caption comes from — dropping it here would show the raw asset
-                // key (e.g. "item-rival-blade-2") instead of the item name. On a HIT it now also
-                // renders under the icon (ArtRect's real-art branch honors it) alongside the
-                // ListRow's own name column below — a little redundant, never wrong or ugly.
-                IconRegistry.Slot(item.Slot), item.Name));
-
-            var chipRow = AddRow(cardBody);
-            // P2-HONEST-11 (sim half, #685): CombatMath never reads a Trinket's stats — printing
-            // its Atk/Def here was the exact lie a player reads as "this fights." UiKit.
-            // TrinketChips shows the trinket's real contribution (its stamped craft modifiers, if
-            // any) instead.
-            if (item.Slot == ItemSlot.Trinket)
-            {
-                UiKit.TrinketChips(chipRow, item);
-            }
-            else
-            {
-                chipRow.AddChild(StatChip("Atk", $"{item.Stats.Attack}"));
-                chipRow.AddChild(StatChip("Def", $"{item.Stats.Defense}"));
-            }
-
-            // P2-HONEST-16: SuggestedPrice.For(item) a few lines below prices this consumable
-            // off the SAME Magnitude ExpeditionResolver spends healing a hero mid-run -- the
-            // player setting a price for it could not see the number their own price depended on.
-            if (item.Effect is { } effect)
-            {
-                chipRow.AddChild(StatChip("Heals", $"{effect.Magnitude}"));
-            }
-
-            // UI-5: Stock is this row's one gate-checked action — the exact soldConsumable gate
-            // below (U6, mirroring ShopHandlers.ApplyStock check 3b: existence/provenance/equipped
-            // are already filtered by UnshelvedPlayerCrafts, and the SpinBox floor of 1 keeps
-            // prices positive) drives ListRow's own enabled/whyNot. Priced "—": the real price is
-            // whatever the SpinBox alongside holds at press time, never a stale pre-filled quote.
-            //
-            // U6 (auto pricing, owner note "the store pricing should be auto tbh"): the SpinBox
-            // now DEFAULTS to SuggestedPrice.For(item) rather than a flat 10, so a bare Stock
-            // press (or a drag straight onto a shelf slot, which reads this same live Value) sells
-            // at a real, item-specific price with zero pricing interaction. It stays a live,
-            // editable override for anyone who wants one.
-            var suggested = SuggestedPrice.For(item);
-            var priceSpin = new SpinBox
-            {
-                Name = $"StockPrice_{item.Id.Value}",
-                MinValue = 1,
-                MaxValue = 99999,
-                Rounded = true,
-                Value = suggested,
-            };
-            var itemId = item.Id;
-            // U5: wire the drag payload now that priceSpin exists — read live at drag-start
-            // (identical to the Stock button's own read below).
-            card.Payload = () => new Godot.Collections.Dictionary
-            {
-                ["kind"] = UnshelvedKind, ["itemId"] = itemId.Value, ["price"] = (int)priceSpin.Value,
-            };
-            var stock = new Button { Name = $"Stock_{item.Id.Value}", Text = "Put on the shelf" };
-            stock.Pressed += () => PlaceOnShelf(itemId.Value, (int)priceSpin.Value);
-            var soldConsumable = item.Effect is not null
-                && state.EventLog.Any(e => e is ItemSold sold && sold.Item == itemId);
-            cardBody.AddChild(ListRow(
-                IconRegistry.Slot(item.Slot), $"{item.Name} [{ItemVocab.Display(item.Quality)}]", "—", "1", stock,
-                enabled: !soldConsumable, whyNot: "Sold consumables don't come back."));
-
-            var controlsRow = AddRow(cardBody);
-            controlsRow.AddChild(priceSpin);
-            // U6 (auto pricing): names the pre-filled price AND its provenance BEFORE the player
-            // ever presses Stock, so the default never reads as a silent guess. Recomputed on
-            // every edit — nudging the SpinBox off the suggestion flips it from "suggested" to
-            // "custom" live, no press required to see which one is about to land.
-            var priceHint = AddLabel(controlsRow, $"priced at {suggested}g — {PriceOrigin(suggested, item)}");
-            priceHint.Name = $"PriceHint_{item.Id.Value}";
-            priceHint.AddThemeColorOverride("font_color", GameTheme.TextDim);
-            priceSpin.ValueChanged += value =>
-                priceHint.Text = $"priced at {(int)value}g — {PriceOrigin((int)value, item)}";
-            // U5: same provenance popup as the shelf section above.
-            AddButton(controlsRow, $"Provenance_{item.Id.Value}", "History", Verdict.Ok, () => OnShowProvenance(item.Id));
-
-            // P2-PEOPLE-17 ("stocking a piece names the morning queue that will reach it first"):
-            // the exact fact the player needs at the moment they are deciding whether to Stock this
-            // piece — absent (never invented) unless it actually satisfies an accepted commission.
-            if (QueueForecastLine(state, item) is { } queueLine)
-            {
-                var queueLabel = AddLabel(cardBody, queueLine);
-                queueLabel.Name = $"QueueForecast_{item.Id.Value}";
-                queueLabel.AddThemeColorOverride("font_color", GameTheme.TextDim);
-            }
+            style.BorderColor = GameTheme.GoldColor;
+            style.SetBorderWidthAll(PickedBorderWidth);
         }
+
+        box.AddThemeStyleboxOverride("panel", style);
+        return box;
     }
 
     /// <summary>
@@ -843,7 +936,7 @@ public partial class ShopPanel : SimPanel
         root.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(root);
 
-        var scroll = new ScrollContainer
+        var scroll = _scroll = new ScrollContainer
         {
             Name = "Scroll",
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
@@ -857,20 +950,11 @@ public partial class ShopPanel : SimPanel
         };
         scroll.AddChild(body);
 
-        // Owner ruling 2026-09-15 ("Two fold budgets the 481px ruling could not close"): the 140px
-        // scene banner is CUT so the Stock row clears the fold on open. The counter body stays —
-        // decision 2 ("price for the sale or the relationship") partly lives there. This used to
-        // mount UiKit.SceneBanner("panel_banner_shop") right here; ShopPanel no longer calls it at
-        // all (BountyPanel/HeroPanel/TavernPanel still do, so the helper itself stays).
-        _feedback = AddLabel(body, string.Empty);
+        _feedback = AddLabel(body, string.Empty); // BuildShelfSection moves it into the shelf's title row
         _feedback.Name = "ShopFeedback";
-        // 481px re-lay: an empty confirmation line still reserved a full text row at the very top of
-        // a 425px drawer body — the row a fresh open always shows blank. Godot's Container layout
-        // skips a Visible=false child entirely, so starting hidden (and toggling in SetShopFeedback,
-        // the only place this label's Text ever changes) reclaims that space until there is
-        // something to say. Exactly the fix ForgePanel's own ForgeFeedback already shipped
-        // (register #149).
-        _feedback.Visible = false;
+        _feedback.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _feedback.HorizontalAlignment = HorizontalAlignment.Right;
+        _feedback.Visible = false; // until there is something to confirm
 
         // PA7: the counter-service body sits ABOVE the shelf sections — built once here (never
         // torn down by this panel's own Clear(_content) cycle), bound to the same Adapter, and
@@ -890,25 +974,35 @@ public partial class ShopPanel : SimPanel
 
     // ── U5: restock as placement — drag-and-drop seams ────────────────────────────────────────
 
-    /// <summary>Number of cosmetic empty-slot placeholders drawn under Your Shelf — purely
-    /// decorative (position is out of scope per the plan's Deferred section), so any fixed count
-    /// is exactly as meaningful as any other.</summary>
-    private const int EmptyShelfSlotCount = 3;
+    private const int SlotsPerRow = 5;
 
-    /// <summary>Width (px) of an empty-shelf-slot placeholder — comfortably past
-    /// <c>LayoutTests.MinReadableWidth</c> (100px) so its label never trips the R7
-    /// one-character-per-line collapse canary.</summary>
-    private const float EmptyShelfSlotWidth = 120f;
+    /// <summary>Slot width floor: five fit the 600px drawer, and a slot's own label stays past the
+    /// 100px readable-width canary once the box's margins are taken off.</summary>
+    private const float SlotWidth = 108f;
 
-    /// <summary>Height (px) of the back-room drop strip in Unshelved Crafts.</summary>
-    private const float ListRowHeightHint = 32f;
+    private const float SlotHeight = 92f;
 
-    /// <summary>Drag-payload discriminator for a shelved item's <see cref="DragHandle"/> (the
-    /// back-room <see cref="DropZone"/> only accepts this kind).</summary>
+    /// <summary>A craft in the player's hands: the item art plus the box's margins.</summary>
+    private const float TileSize = 66f;
+
+    private const float HandTitleWidth = 112f;
+    private const float EmptyStripHeight = 36f;
+    private const int PickedBorderWidth = 3;
+
+    /// <summary>From this suggested price on, minus / plus move by five instead of one. Exact prices
+    /// stay one typed number, wheel notch or arrow key away.</summary>
+    private const int BigPriceFrom = 50;
+
+    private const int BigPriceStep = 5;
+    private static readonly Vector2 PriceTagSize = new(96f, 40f);
+    private static readonly Vector2 StepButtonSize = new(44f, 40f);
+
+    /// <summary>Drag-payload discriminator for a shelved item's slot (the strip in the
+    /// player's hands only accepts this kind).</summary>
     private const string ShelvedKind = "shelved";
 
-    /// <summary>Drag-payload discriminator for an unshelved craft's <see cref="DragHandle"/> (an
-    /// empty shelf slot's <see cref="DropZone"/> only accepts this kind).</summary>
+    /// <summary>Drag-payload discriminator for an unshelved craft's tile (an empty
+    /// shelf slot only accepts this kind).</summary>
     private const string UnshelvedKind = "unshelved";
 
     /// <summary>
@@ -930,6 +1024,8 @@ public partial class ShopPanel : SimPanel
         // before the StockAction that commits it, never after. A player who stocks at the
         // suggested price and never once touches a price tag must still hear it exactly once.
         ShowShelfPricingLesson();
+        _picked = null; // the card moves on to the next craft in hand, or to this item on the shelf
+        _draft = null;
         var stock = new StockAction(id, price);
         Adapter.Queue(stock);
         GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.Shelve);
@@ -954,6 +1050,7 @@ public partial class ShopPanel : SimPanel
         }
 
         var id = new ItemId(itemId);
+        _picked = id;
         var unstock = new UnstockAction(id);
         Adapter.Queue(unstock);
         SetShopFeedback(Confirm(unstock, $"Took {ItemLabel(itemId)} off the shelf"));
@@ -1074,46 +1171,21 @@ public partial class ShopPanel : SimPanel
             MentorVoice.Speak(MentorCorpus.ShelfPriceGatesAffordabilityText)));
 
     /// <summary>
-    /// U5: a pick-up-able card. Godot's native drag-and-drop virtuals
-    /// (<see cref="_GetDragData"/>/<see cref="Control._CanDropData"/>/<see cref="Control._DropData"/>)
-    /// have no signal twin the way <c>_GuiInput</c> has its <c>GuiInput</c> C# event, so — same
-    /// idiom as every other drag surface in this codebase (see <c>AlchemyBrewPuzzle.BrewCanvas</c>) —
-    /// this is a small subclass. <see cref="_GetDragData"/> is the ONLY override, and it does
-    /// nothing but build the payload <see cref="Payload"/> describes and show a text preview — no
-    /// sim read, no action queue. A headless test drives this directly
-    /// (<c>handle._GetDragData(Vector2.Zero)</c>), no mouse required.
+    /// A framed box an item lives in: a shelf slot, a tile in the player's hands, or the strip those
+    /// tiles sit in. It can be clicked, dragged from and dropped on, each only when the matching
+    /// delegate is set. Godot's drag virtuals have no C# event, hence the subclass; it decides
+    /// nothing itself (KTD-A), so a headless test can call the overrides directly.
     /// </summary>
-    private sealed partial class DragHandle : PanelContainer
+    private sealed partial class ItemBox : PanelContainer
     {
-        /// <summary>Builds this drag's payload (kind + itemId, and — for an unshelved craft —
-        /// its live stock price) at drag-start time. Assigned by the caller once the values it
-        /// closes over exist.</summary>
+        /// <summary>Builds the drag payload (kind, itemId and, from the hand, the price) at drag time.</summary>
         public System.Func<Godot.Collections.Dictionary>? Payload;
 
-        /// <summary>Text shown on the cursor while carried — cosmetic only.</summary>
+        /// <summary>Text on the cursor while carried.</summary>
         public string PreviewText = string.Empty;
 
-        public override Variant _GetDragData(Vector2 atPosition)
-        {
-            SetDragPreview(new Label { Text = PreviewText });
-            return Payload?.Invoke() ?? new Godot.Collections.Dictionary();
-        }
-    }
-
-    /// <summary>
-    /// U5: a drop target — an empty shelf slot (accepts an unshelved craft, calls
-    /// <see cref="PlaceOnShelf"/>) or the back-room strip (accepts a shelved item, calls
-    /// <see cref="RemoveFromShelf"/>). Both overrides are the one-line seam calls KTD-A requires;
-    /// <see cref="_CanDropData"/> only ever tests the payload shape, never mutates anything. A
-    /// headless test drives this directly (<c>zone._DropData(Vector2.Zero, payload)</c>), no
-    /// mouse required.
-    /// </summary>
-    private sealed partial class DropZone : PanelContainer
-    {
         public System.Func<Godot.Collections.Dictionary, bool>? Accepts;
         public System.Action<Godot.Collections.Dictionary>? Drop;
-
-        /// <summary>Optional: what a plain left click on the zone does.</summary>
         public System.Action? Clicked;
 
         private bool _pressedInside;
@@ -1131,15 +1203,27 @@ public partial class ShopPanel : SimPanel
                 return;
             }
 
-            // A click is a press and a release both inside the slot; dragging out cancels it.
+            // A click is a press and a release both inside the box; dragging out cancels it.
             var inside = new Rect2(Vector2.Zero, Size).Grow(0.5f).HasPoint(button.Position);
-            if (_pressedInside && inside)
+            var clicked = _pressedInside && inside;
+            _pressedInside = false;
+            if (clicked)
             {
+                AcceptEvent(); // before Clicked, which rebuilds the panel and detaches this node
                 Clicked();
-                AcceptEvent();
+            }
+        }
+
+        public override Variant _GetDragData(Vector2 atPosition)
+        {
+            if (Payload is null)
+            {
+                return default;
             }
 
-            _pressedInside = false;
+            _pressedInside = false; // a drag is not a click
+            SetDragPreview(new Label { Text = PreviewText });
+            return Payload();
         }
 
         public override bool _CanDropData(Vector2 atPosition, Variant data) =>

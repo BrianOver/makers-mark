@@ -43,16 +43,10 @@
          TEST in godot/tests is a different artifact and is explicit about verifying outcomes from
          internal state AFTER the fact, never using it to decide).
 
-    PRICING FRICTION (found while designing this, not a bug to fix here): ShopPanel's StockPrice_*
-    control is a SpinBox, not a Button -- ScreenObservation.ObservedControls only lists Button
-    subclasses (godot/scripts/tools/ScreenObservation.cs), and AgentPlaytestBridge's action vocabulary
-    (press/move/key/advance/stop) has no "set a numeric value" or "scroll" verb. So neither this pilot
-    nor the vision-model personas can ever adjust a listed price away from SuggestedPrice.For(item) --
-    every Stock_ press sells at the auto-suggested price, always. A live human at a real keyboard/mouse
-    CAN drag or scroll-wheel the SpinBox (PriceTag.cs's own _GuiInput does), so this is a gap in the
-    HARNESS's action vocabulary, not in the game -- logged once per run as a 'harness-limit' friction
-    entry rather than silently working around it by inventing a verb this harness's own contract does
-    not have.
+    PRICING FRICTION: ShopPanel's StockPrice_* is a PriceTag the bridge's 'set' command can change, but
+    this pilot never sends 'set', so every Stock_ press it makes sells at SuggestedPrice.For(item).
+    That is a gap in the PILOT's policy, not in the game -- logged once per run as a 'harness-limit'
+    entry rather than silently passing for a pricing decision.
 
     FORGE MINIGAME, PLAYED FOR REAL: ForgeMinigame's status label leads with a heat word ("Cold",
     "Hot", "White-hot", plus ", pumping" while they run) and QuenchMinigame's prints "Heat Z (target T +/-B) -- PLUNGE NOW|wait for it..." --
@@ -836,9 +830,8 @@ function Get-PilotMorningCommand {
                 $Memory.PricingFrictionLogged = $true
                 Add-PilotFriction -Memory $Memory -Turn $State.turn -Day $State.day -Phase $State.phase `
                     -Category 'harness-limit' -Trying 'price this item for the sale, not just accept the suggestion' `
-                    -Detail ('StockPrice_* is a SpinBox, not a Button -- this harness''s press/move/key/advance ' +
-                        'vocabulary has no way to change it, so every Stock_ press sells at the auto-suggested ' +
-                        'price. A real player could drag or scroll-wheel it. See pilot.ps1''s own header note.')
+                    -Detail ('this pilot never sends the bridge''s set command, so every Stock_ press sells at the ' +
+                        'auto-suggested price. See pilot.ps1''s own header note.')
             }
             Add-PilotDecision -Memory $Memory -Day $State.day -Decision 'sell the good one or hold it' -Choice 'sell' `
                 -Why ('stocked ' + $stock[0].name + ' at the suggested price (see pricing friction note)')
