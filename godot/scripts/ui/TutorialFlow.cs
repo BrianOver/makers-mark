@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GameSim.Advisor;
 using GameSim.Contracts;
+using GameSim.Drama;
 using GameSim.Expedition;
 using GameSim.Heroes;
 using GameSim.Professions;
@@ -1111,8 +1112,48 @@ public sealed partial class TutorialFlow : PanelContainer
     /// own, so a lesson the player chooses to skip never strands the chain.</summary>
     private const int RecallGraceDays = 1;
 
+    /// <summary>The day the counter lesson was last brought forward (0 = never); see
+    /// <see cref="PullCounterForwardIfCustomersWait"/>. Once per campaign.</summary>
+    private int _counterPulledForwardDay;
+
+    /// <summary>True while the current recall is the counter lesson brought forward, rather than a
+    /// deferred step recalled on its own day.</summary>
+    private bool _counterPulledForward;
+
     /// <summary>Read-only view of <see cref="_deferredSteps"/> for tests.</summary>
     public IReadOnlyList<TutorialStep> DeferredSteps => _deferredSteps;
+
+    /// <summary>
+    /// Real-click playtest, 2027-01-01: after stocking on day 1 the chain said "Press Send them off"
+    /// while customers stood at the Shop, and the counter lesson only came on day 2 — it sits after
+    /// the send-off and look-in, and the counter opens only in the Morning. So the Morning the
+    /// chain reaches the send-off with customers waiting for a counter that can open, the counter
+    /// lesson comes first — once per campaign, so it never nags — through the same recall a
+    /// deferred step uses. It hands
+    /// back to the send-off when the player answers a customer or the Morning ends; if it was not
+    /// done, it is still told in its own place later.
+    /// </summary>
+    private void PullCounterForwardIfCustomersWait(GameState state)
+    {
+        if (Completed || _recallReturnTo is not null || Step != TutorialStep.WatchDeparture
+            || state.Phase != DayPhase.Morning || _counterPulledForwardDay != 0
+            || ByStep[TutorialStep.OpenCounter].IsDone(state))
+        {
+            return;
+        }
+
+        var customersWaiting = state.Counter is { Closed: false, Active: not null }
+            || (state.Counter is not { Closed: false } && CounterForecast.Queue(state).Count > 0);
+        if (!customersWaiting)
+        {
+            return;
+        }
+
+        _counterPulledForwardDay = state.Day;
+        _counterPulledForward = true;
+        _recallReturnTo = Step;
+        Step = TutorialStep.OpenCounter;
+    }
 
     private void DeferIfSkippedBeforeItsDay(TutorialStep step, GameState state)
     {
@@ -2025,6 +2066,7 @@ public sealed partial class TutorialFlow : PanelContainer
 
         var startingStep = Step;
         var startingDeferred = string.Join(',', _deferredSteps);
+        var startingPulledForward = _counterPulledForward;
 
         // Day-gated steps (real-click playtest, 2027-01-01). See DeferredSteps' doc: a step the
         // chain skipped because its day had not come is recalled here once it has, and a recalled
@@ -2036,10 +2078,12 @@ public sealed partial class TutorialFlow : PanelContainer
         if (_recallReturnTo is { } returnTo)
         {
             var recalled = ByStep[Step];
-            if (recalled.IsDone(state) || state.Day > recalled.MinDay + RecallGraceDays)
+            if (recalled.IsDone(state) || state.Day > recalled.MinDay + RecallGraceDays
+                || (_counterPulledForward && state.Phase != DayPhase.Morning))
             {
                 Step = returnTo;
                 _recallReturnTo = null;
+                _counterPulledForward = false;
             }
         }
         else if (_deferredSteps.FindIndex(d => state.Day >= ByStep[d].MinDay) is var dueAt && dueAt >= 0)
@@ -2088,6 +2132,8 @@ public sealed partial class TutorialFlow : PanelContainer
             Step = onward;
         }
 
+        PullCounterForwardIfCustomersWait(state);
+
         if (!Completed && state.Day >= ChainBackstopDay)
         {
             Complete();
@@ -2111,7 +2157,8 @@ public sealed partial class TutorialFlow : PanelContainer
         // Completed/Dismissed, so quitting mid-chain silently rewound Step to whatever Advance
         // could re-derive from the campaign's own event log next launch (which stalls forever on
         // the two UI-only steps). One write per call at most, only when something actually moved.
-        if (!Completed && (Step != startingStep || string.Join(',', _deferredSteps) != startingDeferred))
+        if (!Completed && (Step != startingStep || string.Join(',', _deferredSteps) != startingDeferred
+                           || _counterPulledForward != startingPulledForward))
         {
             Save();
         }
@@ -3886,6 +3933,8 @@ public sealed partial class TutorialFlow : PanelContainer
             }
 
             _recallReturnTo = data.RecallReturnTo;
+            _counterPulledForwardDay = data.CounterPulledForwardDay;
+            _counterPulledForward = data.CounterPulledForward;
         }
         catch (System.Text.Json.JsonException)
         {
@@ -3920,6 +3969,8 @@ public sealed partial class TutorialFlow : PanelContainer
                 PendingMentorLines = new List<MentorBanner.MentorBannerLine>(PendingMentorLines),
                 DeferredSteps = _deferredSteps.ToArray(),
                 RecallReturnTo = _recallReturnTo,
+                CounterPulledForwardDay = _counterPulledForwardDay,
+                CounterPulledForward = _counterPulledForward,
             }));
     }
 
@@ -4161,6 +4212,10 @@ public sealed partial class TutorialFlow : PanelContainer
         public TutorialStep[]? DeferredSteps { get; set; }
 
         public TutorialStep? RecallReturnTo { get; set; }
+
+        public int CounterPulledForwardDay { get; set; }
+
+        public bool CounterPulledForward { get; set; }
 
         public bool Completed { get; set; }
         public bool Dismissed { get; set; }

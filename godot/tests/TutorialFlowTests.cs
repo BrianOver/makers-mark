@@ -246,7 +246,9 @@ public class TutorialFlowTests
             ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
             ui.Adapter.Queue(new StockAction(ScriptedSession.CraftedItem(ui.Adapter.CurrentState), 50));
 
-            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.WatchDeparture);
+            // Customers are waiting on day 1's Morning, so the counter lesson is brought forward
+            // first (see the counter pull-forward test below); the send-off is where it hands back.
+            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.OpenCounter);
             AssertThat(ui.Tutorial.DeferredSteps.Contains(TutorialStep.PostBounty)).IsTrue();
 
             var recalled = false;
@@ -303,6 +305,105 @@ public class TutorialFlowTests
                     + "never rewind or jump.")
                 .IsTrue();
             AssertThat(ui.Tutorial.DeferredSteps.Count).IsEqual(0);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>
+    /// Real-click playtest, 2027-01-01: after stocking on day 1 the card said "Press Send them
+    /// off" while customers stood at the Shop; the counter lesson only came on day 2. With
+    /// customers waiting on a Morning, the counter lesson now comes first, once, and hands back to
+    /// the send-off once a customer is answered.
+    /// </summary>
+    [TestCase]
+    public void CustomersWaitingAfterStocking_TheCounterLessonComesFirst_ThenHandsBackToTheSendOff()
+    {
+        var campaign = GameComposition.NewCampaign(ScriptedSession.Seed, ProfessionRegistry.BlacksmithId);
+        var ui = MountMainUi(new SimAdapter(campaign));
+        try
+        {
+            ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
+            var crafted = ScriptedSession.CraftedItem(ui.Adapter.CurrentState);
+            ui.Adapter.Queue(new StockAction(crafted, 50));
+
+            AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Morning);
+            AssertThat(ui.Tutorial.Step)
+                .OverrideFailureMessage($"After stocking with customers waiting, the chain is on {ui.Tutorial.Step}, not the counter.")
+                .IsEqual(TutorialStep.OpenCounter);
+
+            ui.Adapter.Queue(new OpenCounterAction());
+            ui.Adapter.Queue(new PresentItemAction(crafted));
+            ui.Tutorial.Advance(ui.Adapter.CurrentState);
+
+            AssertThat(ui.Tutorial.Step)
+                .OverrideFailureMessage($"Answering a customer left the chain on {ui.Tutorial.Step}; it should hand back to the send-off.")
+                .IsEqual(TutorialStep.WatchDeparture);
+
+            ui.Tutorial.Advance(ui.Adapter.CurrentState);
+            AssertThat(ui.Tutorial.Step)
+                .OverrideFailureMessage("The counter lesson was brought forward a second time.")
+                .IsEqual(TutorialStep.WatchDeparture);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>The counter lesson brought forward but left alone yields when the Morning ends
+    /// (the counter cannot open after it), so the send-off is never held up.</summary>
+    [TestCase]
+    public void TheCounterLessonBroughtForward_YieldsWhenTheMorningEnds()
+    {
+        var campaign = GameComposition.NewCampaign(ScriptedSession.Seed, ProfessionRegistry.BlacksmithId);
+        var ui = MountMainUi(new SimAdapter(campaign));
+        try
+        {
+            ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
+            ui.Adapter.Queue(new StockAction(ScriptedSession.CraftedItem(ui.Adapter.CurrentState), 50));
+            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.OpenCounter);
+
+            ui.Adapter.AdvancePhase(); // the Morning bell: parties leave, the counter is done for the day
+            ui.Tutorial.Advance(ui.Adapter.CurrentState);
+
+            AssertThat(ui.Adapter.CurrentState.Phase).IsNotEqual(DayPhase.Morning);
+            AssertThat(ui.Tutorial.Step)
+                .OverrideFailureMessage($"After the Morning ended the chain is on {ui.Tutorial.Step}; the counter lesson should have yielded.")
+                .IsNotEqual(TutorialStep.OpenCounter);
+
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>Once per campaign: a counter lesson brought forward and left unanswered is not
+    /// brought forward again on a later eligible Morning (it still comes in its own place).</summary>
+    [TestCase]
+    public void TheCounterLesson_IsBroughtForwardOncePerCampaign()
+    {
+        var campaign = GameComposition.NewCampaign(ScriptedSession.Seed, ProfessionRegistry.BlacksmithId);
+        var ui = MountMainUi(new SimAdapter(campaign));
+        try
+        {
+            ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
+            ui.Adapter.Queue(new StockAction(ScriptedSession.CraftedItem(ui.Adapter.CurrentState), 50));
+            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.OpenCounter);
+            var morning = ui.Adapter.CurrentState;
+
+            // The Morning passes unanswered, and in this copy nobody has departed yet, so the chain
+            // is handed back to the send-off and stays there.
+            ui.Tutorial.Advance(morning with { Phase = DayPhase.Expedition });
+            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.WatchDeparture);
+
+            ui.Tutorial.Advance(morning with { Day = 2 });
+            AssertThat(ui.Tutorial.Step)
+                .OverrideFailureMessage("An unanswered counter lesson was brought forward again on a later Morning.")
+                .IsEqual(TutorialStep.WatchDeparture);
         }
         finally
         {
