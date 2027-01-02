@@ -906,6 +906,9 @@ public partial class MainUi : Control
 
     public override void _Ready()
     {
+        // Keep text readable on a large window (see UiSettings.AutoFitFactor).
+        GodotClient.Ui.UiSettings.FitToWindow();
+
         Adapter = AdapterOverride ?? BuildDefaultAdapter();
         AdapterOverride = null; // consumed — the handoff is one-shot (see property doc)
         Clock = new PhaseClock(Adapter);
