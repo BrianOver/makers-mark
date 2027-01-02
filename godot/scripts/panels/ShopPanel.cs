@@ -42,6 +42,9 @@ public partial class ShopPanel : SimPanel
     private VBoxContainer? _content;
     private ScrollContainer? _scroll;
 
+    /// <summary>How many actions this phase had seen when the confirmation line was written.</summary>
+    private int _feedbackAt;
+
     /// <summary>The item the player picked, or null for the default (see <see cref="PickedItem"/>).</summary>
     private ItemId? _picked;
 
@@ -127,6 +130,11 @@ public partial class ShopPanel : SimPanel
         var typing = _priceTag is { } tag && IsInstanceValid(tag) && tag.IsInsideTree() && tag.HasFocus() ? tag : null;
         var focusedBox = IsInsideTree() && GetViewport().GuiGetFocusOwner() is ItemBox box && IsAncestorOf(box) ? box.Name : null;
         _priceTag = null;
+        if (Adapter.AppliedThisPhase.Count != _feedbackAt)
+        {
+            SetShopFeedback(string.Empty); // it confirmed an earlier action; something has happened since
+        }
+
         _feedback!.GetParent()?.RemoveChild(_feedback); // it lives in the shelf's title row, rebuilt below
         Clear(_content!);
 
@@ -159,6 +167,7 @@ public partial class ShopPanel : SimPanel
     {
         _feedback!.Text = text;
         _feedback.Visible = !string.IsNullOrEmpty(text);
+        _feedbackAt = Adapter?.AppliedThisPhase.Count ?? 0;
     }
 
     /// <summary>
@@ -493,7 +502,7 @@ public partial class ShopPanel : SimPanel
         stock.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         if (!soldConsumable)
         {
-            stock.CustomMinimumSize = new Vector2(0, StepButtonSize.Y);
+            stock.CustomMinimumSize = new Vector2(0, MainButtonHeight);
             foreach (var ink in new[] { "font_color", "font_hover_color", "font_pressed_color" })
             {
                 stock.AddThemeColorOverride(ink, GameTheme.SurfaceDeep); // pale text on the ember fill is hard to read
@@ -608,11 +617,7 @@ public partial class ShopPanel : SimPanel
     {
         var suggested = SuggestedPrice.For(item);
         var step = suggested >= BigPriceFrom ? BigPriceStep : 1;
-        var tag = new PriceTag { Name = tagName, MinValue = 1, Value = price, CustomMinimumSize = PriceTagSize };
-
-        StepButton(row, "PriceDown", "−", () => tag.Nudge(-step));
-        row.AddChild(tag);
-        StepButton(row, "PriceUp", "+", () => tag.Nudge(step));
+        var tag = AddPriceControls(row, tagName, "Price", price, step, MaxPrice);
 
         var note = AddLabel(row, PriceNote(price, item));
         note.Name = noteName;
@@ -625,13 +630,6 @@ public partial class ShopPanel : SimPanel
             changed(value); // last: a shelved item's change rebuilds this whole card
         };
         _priceTag = tag;
-    }
-
-    private static void StepButton(Control row, string name, string text, System.Action pressed)
-    {
-        var button = AddButton(row, name, text, Verdict.Ok, pressed);
-        button.CustomMinimumSize = StepButtonSize;
-        button.AddThemeFontSizeOverride("font_size", GameTheme.HeaderFontSize);
     }
 
     private static string PriceNote(int price, Item item) =>
@@ -1008,8 +1006,8 @@ public partial class ShopPanel : SimPanel
     private const int BigPriceFrom = 50;
 
     private const int BigPriceStep = 5;
-    private static readonly Vector2 PriceTagSize = new(96f, 40f);
-    private static readonly Vector2 StepButtonSize = new(44f, 40f);
+    private const int MaxPrice = 100000;
+    private const float MainButtonHeight = 40f;
 
     /// <summary>Drag-payload discriminator for a shelved item's slot (the strip in the
     /// player's hands only accepts this kind).</summary>

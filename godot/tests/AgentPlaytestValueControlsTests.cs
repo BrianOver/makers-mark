@@ -126,7 +126,7 @@ public class AgentPlaytestValueControlsTests
                     "CounterPrice never reached the digest. ValueControls seen: " +
                     $"[{string.Join(", ", digest.ValueControls.Select(v => v.Name))}].")
                 .IsNotNull();
-            AssertThat(price!.Kind).IsEqual(nameof(CoinStack));
+            AssertThat(price!.Kind).IsEqual(nameof(PriceTag));
             AssertThat(price.Value).IsEqual(standingOffer);
             AssertThat(price.Settable).IsTrue();
         }

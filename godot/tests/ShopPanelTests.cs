@@ -1215,12 +1215,19 @@ public class ShopPanelTests
                      {
                          $"Unstock_{CondensedShelfItemId.Value}", "PriceDown", "PriceUp",
                          $"Provenance_{CondensedShelfItemId.Value}", $"Present_{CondensedShelfItemId.Value}",
-                         $"Suggest_{CondensedShelfItemId.Value}", "Accept", "HoldFirm", "Counter", "CloseCounter",
+                         $"Suggest_{CondensedShelfItemId.Value}", "CloseCounter",
                      })
             {
                 AssertThat(Find<Button>(ui.Shop, name))
                     .OverrideFailureMessage($"'{name}' is no longer reachable after condensing the shelf lists.")
                     .IsNotNull();
+            }
+
+            // The three answers exist once there is an offer to answer.
+            PressEnabled(ui.Shop, $"Present_{CondensedShelfItemId.Value}");
+            foreach (var name in new[] { "Accept", "HoldFirm", "Counter" })
+            {
+                AssertThat(Find<Button>(ui.Shop, name).Disabled).IsFalse();
             }
         }
         finally
