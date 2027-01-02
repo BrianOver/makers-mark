@@ -566,9 +566,9 @@ public sealed partial class TutorialFlow : PanelContainer
         new(
             Step: TutorialStep.Shelve, DisplayIndex: 2, Act: TutorialAct.HandOff,
             Anchor: TutorialAnchor.ForBuilding("market"), MinDay: 1,
-            ShortLabel: "Stock your craft on the Shop's shelf",
+            ShortLabel: "Put your craft on the Shop's shelf",
             TeachNote: "Heroes only ever buy what is on the shelf. A finished craft sits in your bag, invisible "
-                       + "to them, until you stock it — the button for that is labelled Stock.",
+                       + "to them, until you shelve it — the button for that is labelled Put on the shelf.",
             // A shelved item proves the step; an already-sold player listing proves it happened in
             // the past even though the shelf no longer holds it (StockLegal requires shelving
             // before a sale can ever occur, so FromPlayerShop is proof, not a guess).
@@ -694,15 +694,15 @@ public sealed partial class TutorialFlow : PanelContainer
             // named qualitatively here (no client-invented mood numbers, same discipline
             // ForgePanel's material-ceiling lesson set), because it is the one place in the game
             // that mechanism actually lives.
-            TeachNote: "The counter is a live haggle. **Present** a shelved item, or **Suggest** one first to "
+            TeachNote: "The counter is a live haggle. **Offer** a shelved item, or **Suggest** one first to "
                        + "raise their interest for a stronger opening offer. Once they've named a price, "
-                       + "**Accept** it, **Hold Firm** and wait them out, or name your own with **Counter** — "
+                       + "**Take the offer**, **Ask for more** and wait them out, or **Name a price** of your own — "
                        // U25 (§11.14.14, KTD2): the one added sentence — naming your own price never
                        // fails to trade (ResolveCounter's own fleece/pin/plain branches all call
                        // CloseSale); only Hold Firm's patience can lose the customer outright, so the
                        // real question a Counter answers is never whether it sells, only what it costs.
                        + "naming your own price always closes the sale, at whatever it costs you after; "
-                       + "only **Hold Firm**'s patience can lose the customer outright. "
+                       + "only **Ask for more** can lose the customer outright, once their patience runs out. "
                        + "Walking away empty — theirs or yours — is a real answer too, not a mistake. "
                        + "**Tomorrow at the Counter**, bottom-left, lists who is coming next — keep it open "
                        + "while you craft. Answer them well and the price is remembered kindly, warming "
@@ -1360,8 +1360,8 @@ public sealed partial class TutorialFlow : PanelContainer
             TutorialStep.Shelve =>
                 $"{StepPrefix(def)}: " +
                 (suggestions.FirstOrDefault(s => s.Action is StockAction)?.Reason
-                    ?? "Shelve your finished item so heroes can buy it.") +
-                " **Shop** → **Unshelved Crafts** → **Stock**.",
+                    ?? "Heroes buy only what is shelved.") + // W1-3: shorter, so the longer button name still fits three lines
+                " **Shop** → **Unshelved Crafts** → **Put on the shelf**.",
             // P2-SCREEN-31: trimmed — "set the reward on the coins" and the full stake clause
             // collapse to a shorter warning that still names the irreversible spend (MustName only
             // requires "POST BOUNTY"/"Post").
@@ -1402,10 +1402,10 @@ public sealed partial class TutorialFlow : PanelContainer
             TutorialStep.OpenCounter => state.Counter switch
             {
                 { Closed: false, Active: not null, StandingOfferGold: { } offer, Presented: not null } =>
-                    $"{StepPrefix(def)}: They offered {offer}g — press **Accept**, **Hold Firm** or **Counter**.",
+                    $"{StepPrefix(def)}: They offered {offer}g — press **Take the offer**, **Ask for more** or **Name a price**.",
                 { Closed: false, Active: not null } =>
-                    $"{StepPrefix(def)}: Press **Present** on a shelved item for them.",
-                _ => $"{StepPrefix(def)}: Press **Open Counter**; they speak first.",
+                    $"{StepPrefix(def)}: Press an **Offer the…** button to show them a shelved item.",
+                _ => $"{StepPrefix(def)}: Press **Serve a customer**; they speak first.",
             },
             // Vigil: no walk-there destination — the camp card opens itself the moment a party camps
             // below the checkpoint (CampPanel.ShowModal, called from MainUi's own SyncCampModal every

@@ -84,7 +84,7 @@ public class TutorialCopyIsFollowableTests
         // deleted the building name from this line (the overlay already points at the shop); the
         // section heading and the button's own word are still the answer to "where in the shop", and
         // the button still says Stock.
-        [TutorialStep.Shelve] = ["Unshelved Crafts", "Stock"],
+        [TutorialStep.Shelve] = ["Unshelved Crafts", "Put on the shelf"],
 
         [TutorialStep.PostBounty] = ["POST BOUNTY", "Post"],
 
@@ -100,7 +100,7 @@ public class TutorialCopyIsFollowableTests
         // naming all of them made the OLD copy read as a checklist of required presses). "Open
         // Counter" is still the one verb the step actually gates on. P2-ONBOARD-06 dropped "Shop"
         // (the overlay already points at it).
-        [TutorialStep.OpenCounter] = ["Open Counter"],
+        [TutorialStep.OpenCounter] = ["Serve a customer"],
         [TutorialStep.Vigil] = ["Send", "Recall"],
         [TutorialStep.EveningClose] = ["EVENING LEDGER", "ORE OFFERED", "Buy"],
 
@@ -790,7 +790,7 @@ public class TutorialCopyIsFollowableTests
     public void TheCounterStep_NamesEveryVerbItsOwnPredicateAccepts()
     {
         var note = TutorialFlow.Registry.Single(d => d.Step == TutorialStep.OpenCounter).TeachNote;
-        foreach (var verb in new[] { "Present", "Suggest", "Accept", "Hold Firm", "Counter" })
+        foreach (var verb in new[] { "Offer", "Suggest", "Take the offer", "Ask for more", "Name a price" }) // W1-3 words (#1011)
         {
             AssertThat(note.Contains(verb, StringComparison.Ordinal))
                 .OverrideFailureMessage(

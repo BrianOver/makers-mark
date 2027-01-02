@@ -103,7 +103,7 @@ public class CounterReachTests
                 .OverrideFailureMessage("The customer card offers no Present button for the shelved craft.")
                 .IsNotNull();
             var name = ui.Adapter.CurrentState.Items[crafted.Value].Name;
-            AssertThat(present!.Text).IsEqual($"Present {name}");
+            AssertThat(present!.Text).IsEqual($"Offer the {name}"); // W1-3 words (#1011)
 
             present.EmitSignal(BaseButton.SignalName.Pressed);
 

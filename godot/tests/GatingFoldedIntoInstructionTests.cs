@@ -45,7 +45,7 @@ public class GatingFoldedIntoInstructionTests
 
             AssertThat(copy)
                 .OverrideFailureMessage("OpenCounter's own instruction (press Open Counter) must survive the fold, not be replaced by it.")
-                .Contains("Open Counter");
+                .Contains("Serve a customer");
             AssertThat(copy)
                 .OverrideFailureMessage("An empty shelf's own reason never reached the card's one instruction line.")
                 .Contains("Nothing on the shelf yet");

@@ -128,7 +128,7 @@ public class CounterPanelTests
             ui.OpenPanel("Shop");
             var text = RenderedText(ui.Shop);
 
-            AssertThat(text).Contains("Open Counter");
+            AssertThat(text).Contains("Serve a customer"); // W1-3 words (#1011)
             Find<Button>(ui.Shop, "OpenCounter"); // exists and is reachable — throws if missing
 
             // Async prep stays live even with no session — the shelf sections still render.
@@ -615,8 +615,8 @@ public class CounterPanelTests
             AssertThat(text).Contains("Next step");
             AssertThat(text).Contains("10g");
             AssertThat(text).Contains("Test Blade");
-            AssertThat(text).Contains("Accept to close the sale now");
-            AssertThat(text).Contains("Hold Firm");
+            AssertThat(text).Contains("Take the offer to close the sale now"); // W1-3 words (#1011)
+            AssertThat(text).Contains("Ask for more");
             AssertThat(text).Contains("3 patience rounds left");
             AssertThat(text).Contains("walks away with nothing bought");
         }
