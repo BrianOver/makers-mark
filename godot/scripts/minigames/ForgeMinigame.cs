@@ -437,6 +437,7 @@ public sealed partial class ForgeMinigame : PanelContainer
     private Label _titleLabel = null!;
     private AnvilMapCanvas _canvas = null!;
     private Label _readoutLabel = null!;
+    private Control _plaque = null!;
     private Label _shapeLabel = null!;
     private ProgressBar _shapeBar = null!;
     private Button _hammerButton = null!;
@@ -1074,7 +1075,13 @@ public sealed partial class ForgeMinigame : PanelContainer
         // Everything the player reads or presses hangs on the canvas at a fixed anchor, over the
         // picture it belongs to. Nothing here is in the column with the canvas, so no text that
         // changes can move the room (note 9: the backdrop jumped sideways on a Shift press).
-        _canvas.AddChild(BuildShapePlaque());
+        var plaque = new ScenePlaque(
+            "ForgeShapePlaque", "ForgeShapeLabel", "ForgeShapeBar", "ForgeMinigameReadout", new Color(0.55f, 0.80f, 0.24f));
+        _shapeLabel = plaque.Title;
+        _shapeBar = plaque.Bar;
+        _readoutLabel = plaque.Line;
+        _plaque = plaque.Root;
+        _canvas.AddChild(_plaque);
 
         // C2: the cap reads the LIVE InputMap binding instead of a hardcoded key name.
         _hammerButton = KeyCap.Cap("HammerStrike", MinigameInput.KeyLabelFor("forge_strike"), width: 190f);
@@ -1089,14 +1096,8 @@ public sealed partial class ForgeMinigame : PanelContainer
         _bellowsButton.ButtonUp += BellowsButtonUp;
         _canvas.AddChild(KeyCap.OnPlaque(_bellowsButton, "Bellows", anchorX: 0.18f));
 
-        _cancelButton = new Button { Name = "ForgeMinigameCancel", Text = "Cancel" };
+        _cancelButton = ScenePlaque.CornerCancel("ForgeMinigameCancel");
         _cancelButton.Pressed += Cancel;
-        _cancelButton.AnchorLeft = _cancelButton.AnchorRight = 1f;
-        _cancelButton.AnchorTop = _cancelButton.AnchorBottom = 1f;
-        _cancelButton.OffsetLeft = _cancelButton.OffsetRight = -8f;
-        _cancelButton.OffsetTop = _cancelButton.OffsetBottom = -8f;
-        _cancelButton.GrowHorizontal = GrowDirection.Begin;
-        _cancelButton.GrowVertical = GrowDirection.Begin;
         _canvas.AddChild(_cancelButton);
 
         // Control buttons must never hold the keyboard — a focused Button eats Space to press
@@ -1105,59 +1106,6 @@ public sealed partial class ForgeMinigame : PanelContainer
 
         _built = true;
         RepaintUi();
-    }
-
-    /// <summary>The wooden plaque at the top of the room: "Shaped 64%", its bar, and the one line
-    /// saying what to do now. Shape is the finish line, so it is the one number the forge shows.</summary>
-    private Control BuildShapePlaque()
-    {
-        var column = new VBoxContainer { Name = "ForgeShapePlaque", MouseFilter = MouseFilterEnum.Ignore };
-        column.AddThemeConstantOverride("separation", 3);
-        column.AnchorLeft = 0.2f;
-        column.AnchorRight = 0.8f;
-        column.OffsetTop = 6f;
-
-        var plaque = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        plaque.AddThemeStyleboxOverride("panel", KeyCap.PlaqueStyle());
-        _shapeLabel = new Label { Name = "ForgeShapeLabel", MouseFilter = MouseFilterEnum.Ignore };
-        _shapeLabel.AddThemeColorOverride("font_color", new Color("3a2010"));
-        _shapeLabel.AddThemeFontSizeOverride("font_size", 20);
-        plaque.AddChild(_shapeLabel);
-        column.AddChild(plaque);
-
-        _shapeBar = new ProgressBar
-        {
-            Name = "ForgeShapeBar",
-            MinValue = 0,
-            MaxValue = 100,
-            Step = 1,
-            ShowPercentage = false,
-            CustomMinimumSize = new Vector2(0, 18),
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        var track = new StyleBoxFlat { BgColor = new Color(0.10f, 0.08f, 0.12f, 0.95f), BorderColor = new Color(0.62f, 0.62f, 0.68f) };
-        track.SetBorderWidthAll(2);
-        track.SetCornerRadiusAll(3);
-        _shapeBar.AddThemeStyleboxOverride("background", track);
-        var fill = new StyleBoxFlat { BgColor = new Color(0.55f, 0.80f, 0.24f) };
-        fill.SetBorderWidthAll(2);
-        fill.BorderColor = Colors.Transparent;
-        fill.SetCornerRadiusAll(3);
-        _shapeBar.AddThemeStyleboxOverride("fill", fill);
-        column.AddChild(_shapeBar);
-
-        _readoutLabel = new Label
-        {
-            Name = "ForgeMinigameReadout",
-            ClipText = true,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        _readoutLabel.AddThemeFontSizeOverride("font_size", 18);
-        _readoutLabel.AddThemeColorOverride("font_outline_color", new Color(0.07f, 0.05f, 0.08f));
-        _readoutLabel.AddThemeConstantOverride("outline_size", 6);
-        column.AddChild(_readoutLabel);
-        return column;
     }
 
     // Last-rendered label state — so the per-frame RepaintUi (called from _Process→Advance every
@@ -1178,6 +1126,7 @@ public sealed partial class ForgeMinigame : PanelContainer
             return;
         }
 
+        _canvas.PlaqueBottom = _plaque.Position.Y + _plaque.Size.Y;
         _canvas.ShapeFraction = ShapeXPermille / (float)Math.Max(1, ShapingFinishPermille);
         _canvas.HeatPermille = HeatYPermille;
         _canvas.GoodFromPermille = GoodHeatFromPermille;
@@ -1223,6 +1172,7 @@ public sealed partial class ForgeMinigame : PanelContainer
     {
         public float ShapeFraction;
         public bool OnBeat;
+        public float PlaqueBottom;
         public float TempoPhase; // 0..1 through the beat period (fed each frame)
 
         // Deterministic spark directions (deg, speed): -90 is straight up. No RNG.
@@ -1350,7 +1300,11 @@ public sealed partial class ForgeMinigame : PanelContainer
                     "Too hot" => TooHotColor,
                     _ => new Color(0.92f, 0.88f, 0.95f),
                 };
-                DrawWords(_word, billet + new Vector2(-62f, -26f - 16f * t) * u, Mathf.RoundToInt(26f * u),
+                // Over the work, but never up under the plaque, which is a fixed size and would hide it.
+                var wordSize = Mathf.RoundToInt(26f * u);
+                var at = billet + new Vector2(-14f, -84f - 14f * t) * u;
+                at.Y = Math.Max(at.Y, PlaqueBottom + wordSize * 0.6f);
+                DrawWords(_word, at, wordSize,
                     new Color(color, Math.Min(1f, _wordLife / 0.3f)), centred: true);
             }
         }

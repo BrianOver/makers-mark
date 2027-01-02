@@ -2,6 +2,7 @@
 using System.Collections.Immutable;
 using GameSim.Professions;
 using GdUnit4;
+using Godot;
 using GodotClient.Minigames;
 using static GdUnit4.Assertions;
 
@@ -11,17 +12,16 @@ namespace GodotClient.Tests;
 /// The forge panel's lesson card covers the whole drawer. Found 2027-01-01 by playing with a real
 /// mouse: the first quench opened with its lesson on top and the gauge already falling behind it,
 /// so a first-time player lost the plunge timing (and the grade) while still reading what the
-/// gauge was. The timed minigames now wait while the card is up.
+/// gauge was. The forge waits while the card is up; the quench waits for the player's own ready press.
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
 public class LessonHoldsTheMinigameClockTests
 {
     [TestCase]
-    public void Quench_DoesNotCool_WhileTheLessonIsUp_AndDoesOnceItIsDismissed()
+    public void Quench_DoesNotCool_UntilThePlayerSaysGo()
     {
-        var lessonUp = true;
-        var quench = new QuenchMinigame { HoldClock = () => lessonUp };
+        var quench = new QuenchMinigame();
         try
         {
             var handoff = new ForgeMinigame.ShapingResult(
@@ -41,18 +41,18 @@ public class LessonHoldsTheMinigameClockTests
 
             AssertThat(quench.HeatYPermille)
                 .OverrideFailureMessage(
-                    $"The quench gauge moved from {startHeat} to {quench.HeatYPermille} while the lesson card "
-                    + "was still covering it. The clock must wait for the player to dismiss the lesson.")
+                    $"The quench gauge moved from {startHeat} to {quench.HeatYPermille} before the player "
+                    + "pressed to start it. Nothing may cool while they are still reading.")
                 .IsEqual(startHeat);
 
-            lessonUp = false;
+            quench._GuiInput(new InputEventKey { PhysicalKeycode = Key.Space, Pressed = true }); // the ready press
             for (var i = 0; i < 60; i++)
             {
                 quench._Process(1.0 / 60.0);
             }
 
             AssertThat(quench.HeatYPermille != startHeat)
-                .OverrideFailureMessage("The quench gauge never started moving after the lesson was dismissed.")
+                .OverrideFailureMessage("The quench gauge never started moving after the ready press.")
                 .IsTrue();
         }
         finally

@@ -323,6 +323,7 @@ public partial class ForgePanel : SimPanel
     private Control? _ceremony;
     private Label? _ceremonyGrade;
     private Label? _ceremonyStars;
+    private Label? _ceremonyQuench;
     private HBoxContainer? _ceremonyPips;
     private Label? _ceremonySignedWork;
     private double _ceremonyRemaining = -1;
@@ -1490,7 +1491,7 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string ShapingHeatLessonText =
-        "Work the bellows with Shift until the arrow is in the gold. Press Space as the "
+        "Work the bellows until the arrow is in the gold. Strike as the "
         + "hammer comes down.";
 
     /// <summary>
@@ -1520,8 +1521,8 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string QuenchGaugeLessonText =
-        "The gauge starts moving the moment you close this. Plunge while it sits inside "
-        + "the band the recipe note names; early or late both cost you.";
+        "Start the cooling when you are ready. Quench while the arrow is in the gold; "
+        + "early or late both cost you.";
 
     /// <summary>"Forge another like it" (U7 / loop-structure plan KTD-C): re-queue the EXACT trace
     /// the last completed forge of this recipe+material captured — same materials, same slot cost,
@@ -1918,6 +1919,15 @@ public partial class ForgePanel : SimPanel
         _ceremonyGrade.AddThemeColorOverride("font_color", GradeColor(band));
         var filled = StarCountFor(band);
         _ceremonyStars!.Text = new string('★', filled) + new string('☆', 5 - filled);
+
+        _ceremonyQuench!.Text = _quench?.ResultWord switch
+        {
+            "In range" => "Quench: in range",
+            "Early" => "Quench: early, still too hot",
+            "Late" => "Quench: late, already cold",
+            "Timed out" => "Quench: timed out",
+            _ => string.Empty,
+        };
 
         Clear(_ceremonyPips!);
         var subScores = action.SubScores ?? ImmutableList.Create(0, 0, 0);
@@ -2697,7 +2707,7 @@ public partial class ForgePanel : SimPanel
         // U7: ACT 2, the quench — same self-contained-focus pattern, hidden until Act 1's
         // ShapingDone (OnShapingDone) configures and shows it. This overlay owns the craft's ONE
         // CraftAction (OnQuenchFinished).
-        _quench = new QuenchMinigame { Visible = false, HoldClock = LessonIsUp };
+        _quench = new QuenchMinigame { Visible = false };
         AddChild(_quench);
         _quench.Finished += OnQuenchFinished;
         _quench.Cancelled += OnQuenchCancelled;
@@ -2772,6 +2782,10 @@ public partial class ForgePanel : SimPanel
         _ceremonyStars = AddLabel(body, string.Empty);
         _ceremonyStars.Name = "ForgeCeremonyStars";
         _ceremonyStars.HorizontalAlignment = HorizontalAlignment.Center;
+
+        _ceremonyQuench = AddLabel(body, string.Empty);
+        _ceremonyQuench.Name = "ForgeCeremonyQuench";
+        _ceremonyQuench.HorizontalAlignment = HorizontalAlignment.Center;
 
         _ceremonyPips = AddRow(body);
         _ceremonyPips.Name = "ForgeCeremonyPips";

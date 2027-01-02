@@ -138,6 +138,16 @@ public partial class MentorBanner : PanelContainer
     /// under this program's own floor, and overlapping the drawer there is the lesser fault.</summary>
     private const float MinDockWidth = 360f;
 
+    /// <summary>Keeps the card off the screen without closing it: the line, its queue and
+    /// <see cref="CanvasItem.Visible"/> are untouched, and the card is back the moment this clears.
+    /// MainUi sets it while a minigame is on screen. A step finished mid-craft used to drop its
+    /// lesson beside the anvil, on top of the lesson that teaches the craft.</summary>
+    public bool HeldBack
+    {
+        get => !_dock.Visible;
+        set => _dock.Visible = !value;
+    }
+
     /// <summary>The docked box's current right edge in this control's own space — what a test (or a
     /// caller laying something out beside it) reads instead of re-deriving the width rule.</summary>
     public float DockRightEdge => _dock.OffsetRight;

@@ -72,6 +72,14 @@ public sealed partial class QuenchMinigame : PanelContainer
         _ => Tier3BandHalfWidthPermille,
     };
 
+    /// <summary>A billet always crosses the whole band at least this long before the time runs out.
+    /// At the plain rate a white-hot one reached the gold with 0.3 of its 4 seconds left, so the
+    /// player who finished shaping hottest had no fair press at all. It now cools faster instead.</summary>
+    public const double BandLeadSeconds = 0.4;
+
+    private int _startHeat;
+    private double _coolingPerSecond = QuenchHeatDrainPermillePerSecond;
+
     public string RecipeId { get; private set; } = string.Empty;
     public string MaterialKey { get; private set; } = string.Empty;
     public int PathSeed { get; private set; }
@@ -121,6 +129,7 @@ public sealed partial class QuenchMinigame : PanelContainer
 
     private Label _titleLabel = null!;
     private QuenchCanvas _canvas = null!;
+    private ProgressBar _timeBar = null!;
     private Label _readoutLabel = null!;
     private Button _plungeButton = null!;
     private Button _cancelButton = null!;
@@ -143,27 +152,70 @@ public sealed partial class QuenchMinigame : PanelContainer
 
     public override void _Ready() => EnsureBuilt();
 
-    /// <summary>When set and returning true, the real-time clock does not run: no heat moves and
-    /// nothing is scored. The forge panel points this at its own lesson card, which covers the
-    /// whole drawer — without it the gauge ran (and the grade was lost) while a first-time player
-    /// was still reading what the gauge is. Scripted callers of <see cref="Advance"/> are
-    /// unaffected; only the engine's own per-frame tick waits.
-    ///
-    /// <para>The wait ends at the player's first input as well as when the card closes. A lesson
-    /// is a toast, never a gate (law), so play is never refused; but the clock must then run, or
-    /// input behind a frozen clock would be free (every strike at time zero).</para></summary>
-    public System.Func<bool>? HoldClock { get; set; }
+    /// <summary>How long the keys must rest after the hand-off before a press counts. Shaping is a
+    /// run of Space presses on a 0.6 second beat and the quench is one Space press, so the blow that
+    /// followed the last one used to plunge the piece while it was still white-hot. The wait starts
+    /// over on every press, so a player still hammering is never read as a player who is ready.</summary>
+    public const double HandsOffSeconds = 0.7;
 
-    private bool _holdReleased;
+    private double _handsOff;
+
+    /// <summary>True once the player has said go and the billet is cooling. Until then nothing moves
+    /// and nothing is scored: no clock runs while a player is still reading the screen.</summary>
+    public bool Started { get; private set; }
+
+    /// <summary>True when the next press starts the cooling (see <see cref="HandsOffSeconds"/>).</summary>
+    public bool ReadyToStart => !Started && _handsOff >= HandsOffSeconds;
+
+    /// <summary>What the one press was: "Early", "In range", "Late" or "Timed out". Empty until the
+    /// quench is over.</summary>
+    public string ResultWord { get; private set; } = string.Empty;
 
     public override void _Process(double delta)
     {
-        if (!_holdReleased && HoldClock?.Invoke() == true)
+        if (!_configured || Completed || WasCancelled)
         {
             return;
         }
 
-        Advance(delta);
+        if (Started)
+        {
+            Advance(delta);
+            return;
+        }
+
+        var wasReady = ReadyToStart;
+        _handsOff += delta;
+        if (ReadyToStart != wasReady)
+        {
+            RepaintUi();
+        }
+    }
+
+    /// <summary>The one input, from the key or the button: the first press starts the cooling, the
+    /// next one quenches.</summary>
+    private void Press()
+    {
+        if (Completed || WasCancelled)
+        {
+            return;
+        }
+
+        if (Started)
+        {
+            Plunge();
+            return;
+        }
+
+        if (ReadyToStart)
+        {
+            Started = true;
+            RepaintUi();
+        }
+        else
+        {
+            _handsOff = 0;
+        }
     }
 
     /// <summary>Bind a fresh Act 2 run from Act 1's handoff — regenerates the SAME <c>ForgePath</c>
@@ -173,7 +225,6 @@ public sealed partial class QuenchMinigame : PanelContainer
         Recipe recipe, string materialKey, ProfessionDefinition profession, ImmutableSortedSet<string> unlockedTalents,
         ForgeMinigame.ShapingResult handoff)
     {
-        _holdReleased = false; // a fresh craft waits on its own lesson again
         EnsureBuilt();
 
         RecipeId = recipe.RecipeId;
@@ -192,7 +243,11 @@ public sealed partial class QuenchMinigame : PanelContainer
         _strikes.AddRange(handoff.Strikes);
 
         XPermille = ForgeMinigame.ShapingFinishPermille;
-        HeatYPermille = handoff.HeatYPermille;
+        HeatYPermille = _startHeat = handoff.HeatYPermille;
+        var bandBottom = Math.Max(0, TargetTroughPermille - BandHalfWidthPermille);
+        _coolingPerSecond = Math.Max(
+            QuenchHeatDrainPermillePerSecond,
+            (HeatYPermille - bandBottom) / (QuenchDurationSeconds - BandLeadSeconds));
         Completed = false;
         WasCancelled = false;
         EmittedAction = null;
@@ -200,6 +255,9 @@ public sealed partial class QuenchMinigame : PanelContainer
         PreviewSubScores = null;
         _elapsed = 0;
         _sampleAccumulator = 0;
+        _handsOff = 0;
+        Started = false;
+        ResultWord = string.Empty;
         RecordSample(); // seed the domain-boundary sample at the exact x Act 1 handed off
 
         _configured = true; // U6: only now may Advance() actually tick — see the field's own doc
@@ -220,11 +278,14 @@ public sealed partial class QuenchMinigame : PanelContainer
             return;
         }
 
+        Started = true; // a scripted caller owns the clock, so its first step is its ready press
         _elapsed += delta;
         var t = Math.Clamp(_elapsed / QuenchDurationSeconds, 0.0, 1.0);
         XPermille = ForgeMinigame.ShapingFinishPermille +
             (int)Math.Round(t * (1000 - ForgeMinigame.ShapingFinishPermille));
-        HeatYPermille = Math.Max(0, HeatYPermille - (int)Math.Round(QuenchHeatDrainPermillePerSecond * delta));
+        // From the start and the whole elapsed time, never frame by frame: rounding each frame's own
+        // share lost it all at a high frame rate, and the piece never cooled.
+        HeatYPermille = Math.Max(0, _startHeat - (int)Math.Round(_coolingPerSecond * _elapsed));
 
         _sampleAccumulator += delta;
         while (_sampleAccumulator >= SampleIntervalSeconds && _samples.Count / 2 < MaxSamples)
@@ -237,6 +298,7 @@ public sealed partial class QuenchMinigame : PanelContainer
 
         if (_elapsed >= QuenchDurationSeconds)
         {
+            ResultWord = "Timed out";
             Plunge();
         }
     }
@@ -251,11 +313,15 @@ public sealed partial class QuenchMinigame : PanelContainer
             return;
         }
 
-        _holdReleased = true; // the player has started playing: the clock no longer waits on a lesson
+        if (ResultWord.Length == 0)
+        {
+            ResultWord = HeatYPermille > TargetTroughPermille + BandHalfWidthPermille ? "Early"
+                : HeatYPermille < TargetTroughPermille - BandHalfWidthPermille ? "Late"
+                : "In range";
+        }
 
         RecordSample();
         Quenched?.Invoke();
-        _canvas.OnQuenched();
         Finish();
     }
 
@@ -296,7 +362,7 @@ public sealed partial class QuenchMinigame : PanelContainer
 
         if (@event.IsActionPressed("plunge"))
         {
-            Plunge();
+            Press();
         }
     }
 
@@ -345,9 +411,7 @@ public sealed partial class QuenchMinigame : PanelContainer
         MouseFilter = MouseFilterEnum.Stop;
         UiKit.ClaimKeyboard(this);
 
-        // Pinned to the overlay, and the canvas floor lowered with it: see ForgeMinigame's own body
-        // comment. Unpinned, with a 340px canvas floor, this column was taller than the drawer on the
-        // 648px floor window and its button row was pushed off the bottom edge, out of a mouse's reach.
+        // Pinned to the overlay: see ForgeMinigame's own body comment.
         var body = new VBoxContainer { Name = "QuenchMinigameBody" };
         body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(body);
@@ -362,20 +426,23 @@ public sealed partial class QuenchMinigame : PanelContainer
         _canvas.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddChild(_canvas);
 
-        _readoutLabel = new Label { Name = "QuenchMinigameReadout" };
-        body.AddChild(_readoutLabel);
+        // The bar is the time left. It is full until the ready press and then runs down, so the
+        // plunge at the end of it is never a surprise.
+        var plaque = new ScenePlaque(
+            "QuenchPlaque", "QuenchLabel", "QuenchTimeBar", "QuenchMinigameReadout", new Color(0.36f, 0.66f, 0.86f));
+        plaque.Title.Text = "Quench";
+        _timeBar = plaque.Bar;
+        _readoutLabel = plaque.Line;
+        _canvas.AddChild(plaque.Root);
 
-        var buttonRow = new HBoxContainer { Name = "QuenchMinigameButtons" };
-        body.AddChild(buttonRow);
+        // C2: the cap reads the LIVE InputMap binding instead of a hardcoded key name.
+        _plungeButton = KeyCap.Cap("QuenchPlunge", MinigameInput.KeyLabelFor("plunge"), width: 190f);
+        _plungeButton.Pressed += Press;
+        _canvas.AddChild(KeyCap.OnPlaque(_plungeButton, StartVerb, anchorX: 0.505f));
 
-        // C2: reads the LIVE InputMap binding instead of a hardcoded key name.
-        _plungeButton = new Button { Name = "QuenchPlunge", Text = $"Plunge! ({MinigameInput.KeyLabelFor("plunge")})" };
-        _plungeButton.Pressed += Plunge;
-        buttonRow.AddChild(_plungeButton);
-
-        _cancelButton = new Button { Name = "QuenchMinigameCancel", Text = "Cancel" };
+        _cancelButton = ScenePlaque.CornerCancel("QuenchMinigameCancel");
         _cancelButton.Pressed += Cancel;
-        buttonRow.AddChild(_cancelButton);
+        _canvas.AddChild(_cancelButton);
 
         UiKit.MakeButtonsMouseOnly(this);
 
@@ -390,113 +457,84 @@ public sealed partial class QuenchMinigame : PanelContainer
             return;
         }
 
-        _canvas.HeatYPermille = HeatYPermille;
-        _canvas.TargetTroughPermille = TargetTroughPermille;
-        _canvas.BandHalfWidthPermille = BandHalfWidthPermille;
-        _canvas.Completed = Completed;
+        _canvas.HeatPermille = HeatYPermille;
+        _canvas.GoodFromPermille = Math.Max(0, TargetTroughPermille - BandHalfWidthPermille);
+        _canvas.GoodToPermille = TargetTroughPermille + BandHalfWidthPermille;
         _canvas.QueueRedraw();
 
-        var inBand = Math.Abs(HeatYPermille - TargetTroughPermille) <= BandHalfWidthPermille;
-        _readoutLabel.Text = WasCancelled
-            ? "Cancelled."
-            : Completed
-                ? $"Quenched — grade {PreviewGradePermille}."
-                : $"Heat {HeatYPermille} (target {TargetTroughPermille} +/-{BandHalfWidthPermille}) — {(inBand ? "PLUNGE NOW" : "wait for it...")}";
-
+        _titleLabel.Text = $"Quench it: {_recipe?.Name ?? RecipeId}";
+        _timeBar.Value = 100.0 * (1.0 - Math.Clamp(_elapsed / QuenchDurationSeconds, 0.0, 1.0));
+        _readoutLabel.Text = StatusText;
+        KeyCap.SetVerb(_plungeButton, Started ? "Quench" : StartVerb);
         _plungeButton.Disabled = Completed || WasCancelled;
     }
 
-    /// <summary>The quench trough: a falling heat gauge with the acceptable-plunge band marked —
-    /// the SAME numbers <see cref="TargetTroughPermille"/>/<see cref="BandHalfWidthPermille"/>
-    /// expose, read as an instrument rather than a plot. Deliberately simpler than Act 1's
-    /// full forge scene — this act is one gesture, not a workbench.</summary>
-    private sealed partial class QuenchCanvas : Control
+    private const string StartVerb = "Start cooling";
+
+    /// <summary>The one line under the time bar: what to do now, never a number.
+    /// tools/agent-playtest/pilot.ps1 reads these words.</summary>
+    public string StatusText
     {
-        public int HeatYPermille;
-        public int TargetTroughPermille;
-        public int BandHalfWidthPermille;
-        public bool Completed;
+        get
+        {
+            if (WasCancelled) return "Cancelled.";
+            if (Completed) return $"{ResultWord}.";
 
-        private readonly List<(Vector2 Pos, Vector2 Vel, float Life, float MaxLife)> _steam = new();
-        private float _anim;
+            var key = MinigameInput.KeyLabelFor("plunge");
+            if (!Started)
+            {
+                return ReadyToStart ? $"Press {key} to start cooling." : "Shaped! Now the quench.";
+            }
 
-        private static readonly Color WaterTeal = new(0.25f, 0.45f, 0.52f);
-        private static readonly Color BandGood = new(0.55f, 0.9f, 1f);
+            return HeatYPermille > TargetTroughPermille + BandHalfWidthPermille ? "Let it cool to the gold..."
+                : HeatYPermille < TargetTroughPermille - BandHalfWidthPermille ? $"Gone cold. Press {key}."
+                : $"Now! Press {key}.";
+        }
+    }
+
+    /// <summary>Act 2 in the same room as Act 1 (<see cref="ForgeSceneCanvas"/>): the finished piece
+    /// held in the tongs over the trough, cooling through the gauge's gold band.</summary>
+    private sealed partial class QuenchCanvas : ForgeSceneCanvas
+    {
+        private readonly Texture2D?[] _billet = new Texture2D?[4];
+
+        protected override void LoadOwnTextures()
+        {
+            for (var i = 0; i < _billet.Length; i++)
+            {
+                _billet[i] = LoadTex($"billet_{i}");
+            }
+        }
 
         public override void _Process(double delta)
         {
-            _anim += (float)delta;
-            for (var i = _steam.Count - 1; i >= 0; i--)
-            {
-                var (pos, vel, life, maxLife) = _steam[i];
-                life -= (float)delta;
-                if (life <= 0f)
-                {
-                    _steam.RemoveAt(i);
-                    continue;
-                }
-
-                _steam[i] = (pos + vel * (float)delta, vel, life, maxLife);
-            }
-
+            StepScene((float)delta, frozen: false);
             QueueRedraw();
-        }
-
-        /// <summary>Steam plume FX from the quench trough — driven by the sim's own Quenched event.</summary>
-        public void OnQuenched()
-        {
-            var size = Size;
-            var origin = new Vector2(size.X * 0.5f, size.Y * 0.7f);
-            for (var i = 0; i < 10; i++)
-            {
-                var angle = Mathf.DegToRad(-90f + (i - 5) * 8f);
-                _steam.Add((origin, new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 30f, 1.0f, 1.0f));
-            }
         }
 
         public override void _Draw()
         {
-            var size = Size;
-            if (size.X <= 0 || size.Y <= 0)
+            if (Size.X <= 0 || Size.Y <= 0)
             {
                 return;
             }
 
-            const int bands = 6;
-            var h = size.Y / bands;
-            for (var i = 0; i < bands; i++)
+            var u = UnitFor(Size);
+            DrawRoom(Size);
+            DrawHeatGauge(Size);
+
+            var piece = TroughWater(Size) + new Vector2(10f, -58f + 2f * Mathf.Sin(Anim * 2f)) * u;
+            DrawBillet(_billet, piece, shapeFraction: 1f, u, scale: 2.2f);
+
+            // The tongs come down from above and close on the middle of the piece.
+            foreach (var (width, color) in new[] { (7f, new Color(0.10f, 0.09f, 0.12f)), (4f, new Color(0.48f, 0.48f, 0.55f)) })
             {
-                DrawRect(new Rect2(0, i * h, size.X, h + 1f), new Color(0.14f, 0.15f, 0.2f).Lerp(new Color(0.10f, 0.12f, 0.16f), (i + 0.5f) / bands));
-            }
-
-            var top = size.Y * 0.12f;
-            var bottom = size.Y * 0.85f;
-            var gaugeH = bottom - top;
-            var x = size.X * 0.5f - 30f;
-            var w = 60f;
-
-            float YFor(int permille) => bottom - Math.Clamp(permille, 0, 1000) / 1000f * gaugeH;
-
-            DrawRect(new Rect2(x - 6, top - 6, w + 12, gaugeH + 12), new Color(0.06f, 0.06f, 0.09f, 0.85f));
-            DrawRect(new Rect2(x - 6, top - 6, w + 12, gaugeH + 12), new Color(0.45f, 0.4f, 0.34f, 0.9f), filled: false, width: 2f);
-
-            var bandTop = YFor(TargetTroughPermille + BandHalfWidthPermille);
-            var bandBottom = YFor(TargetTroughPermille - BandHalfWidthPermille);
-            var inBand = Math.Abs(HeatYPermille - TargetTroughPermille) <= BandHalfWidthPermille;
-            var bandColor = inBand ? BandGood.Lerp(Colors.White, 0.4f + 0.4f * Mathf.Sin(_anim * 6f)) : WaterTeal;
-            DrawRect(new Rect2(x - 3, bandTop, w + 6, bandBottom - bandTop), new Color(bandColor, 0.35f));
-            DrawRect(new Rect2(x - 3, bandTop, w + 6, bandBottom - bandTop), new Color(bandColor, 0.95f), filled: false, width: 2f);
-
-            var mercuryY = YFor(HeatYPermille);
-            var heatFrac = Math.Clamp(HeatYPermille / 1000f, 0f, 1f);
-            var mercuryColor = new Color(0.85f, 0.31f, 0.16f).Lerp(new Color(0.3f, 0.5f, 0.6f), 1f - heatFrac);
-            DrawRect(new Rect2(x, mercuryY, w, bottom - mercuryY), new Color(mercuryColor, 0.92f));
-            DrawRect(new Rect2(x - 6, mercuryY - 2f, w + 12, 4f), new Color(1f, 0.97f, 0.88f, 0.95f)); // needle
-
-            foreach (var (pos, _, life, maxLife) in _steam)
-            {
-                var t = 1f - life / maxLife;
-                DrawCircle(pos, 3f + 6f * t, new Color(0.95f, 0.95f, 1f, 0.8f * (1f - t)));
+                foreach (var side in new[] { -1f, 1f })
+                {
+                    var jaw = piece + new Vector2(side * 9f, 6f) * u;
+                    var pivot = piece + new Vector2(0f, -30f) * u;
+                    DrawPolyline(new[] { jaw, piece + new Vector2(side * 13f, -12f) * u, pivot, pivot + new Vector2(-side * 9f, -62f) * u }, color, width * u);
+                }
             }
         }
     }
