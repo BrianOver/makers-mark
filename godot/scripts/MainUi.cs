@@ -1326,7 +1326,7 @@ public partial class MainUi : Control
         Mentor.HeldBack = MinigameOnScreen;
         Mentor.PositionDock(
             Overlay.PulsingTargetRect(), Mathf.Max(Docket.ReservedFootprintHeight, NextStepReservedBottom()), Drawer.IsOpen,
-            null);
+            null, inRoom: Town is { InteriorActive: true });
 
 
         // U23 (R5): quick-travel hotkeys — inert until the tutorial chain completes.
@@ -6300,6 +6300,16 @@ public partial class MainUi : Control
         var height = Objective.GetCombinedMinimumSize().Y;
         var top = (liftAboveDocket ? docketTop : viewport.Y) - ObjectiveDockMargin - height;
         _lineStandsClearOfMentor = false;
+
+        // Seen in the running game, 2027-01-02: a room's door is at the bottom centre, exactly where
+        // this line rests, so the smith walked in with their legs behind it and Bryn stood half
+        // hidden beside them. Inside a room the line sits under the header instead, over the wall.
+        var insideARoom = Town is { InteriorActive: true };
+        if (insideARoom)
+        {
+            top = worldTop;
+            _lineStandsClearOfMentor = true; // at the top: the mentor card needs no room for it below
+        }
 
         // A mentor card too tall to stand above the line (Bryn's welcome at 1920x1080 is) would sit
         // on it; give the line the free world to the card's right instead, if there is room.

@@ -138,6 +138,10 @@ public partial class MentorBanner : PanelContainer
     /// under this program's own floor, and overlapping the drawer there is the lesser fault.</summary>
     private const float MinDockWidth = 360f;
 
+    /// <summary>Inside a room, how far left of the window's centre line the card's right edge
+    /// stops, so the smith standing in the doorway (bottom centre) is never under it.</summary>
+    private const float RoomDoorClearance = 64f;
+
     /// <summary>Keeps the card off the screen without closing it: the line, its queue and
     /// <see cref="CanvasItem.Visible"/> are untouched, and the card is back the moment this clears.
     /// MainUi sets it while a minigame is on screen. A step finished mid-craft used to drop its
@@ -315,7 +319,7 @@ public partial class MentorBanner : PanelContainer
     /// the docket both already live. <see langword="null"/> (nothing is pulsing right now, or the
     /// current anchor is not a screen-space one) leaves the box at its resting position.</para>
     /// </summary>
-    public void PositionDock(Rect2? avoidPointerTarget, float reserveAboveBottom = 0f, bool drawerOpen = false, Rect2? keepClearBelow = null)
+    public void PositionDock(Rect2? avoidPointerTarget, float reserveAboveBottom = 0f, bool drawerOpen = false, Rect2? keepClearBelow = null, bool inRoom = false)
     {
         var bottomY = Size.Y - DockMargin - reserveAboveBottom;
         var topY = bottomY - DockHeight;
@@ -330,6 +334,17 @@ public partial class MentorBanner : PanelContainer
         var dockWidth = drawerOpen
             ? Mathf.Clamp(Size.X - DrawerHost.DrawerWidth - (2f * DockMargin), MinDockWidth, DockWidth)
             : DockWidth;
+
+        // Seen in the running game, 2027-01-02: inside a room the centred card sat on the station
+        // row — the first forge lesson ("walk up to a station and press E") covered the shelf, the
+        // furnace, the bellows, the anvil and the smith. A room's stations stand in a band across the
+        // middle of the view and the door is at the bottom centre, so in a room the card keeps to
+        // the left of the door and rests on the box's bottom edge (see the end of this method).
+        if (inRoom)
+        {
+            dockWidth = Mathf.Clamp((Size.X / 2f) - RoomDoorClearance - DockMargin, MinDockWidth, dockWidth);
+        }
+
         var bodyWidth = dockWidth - (DockWidth - CardBodyWidth);
         // Build() calls this once for the resting position BEFORE the card body exists, so the
         // body is null on that first call and is sized by its own constructor instead.
@@ -397,6 +412,13 @@ public partial class MentorBanner : PanelContainer
                 // Never onto the thing the pointer is showing the player: that is worse than the card.
                 left = hud.End.X + AvoidGap;
             }
+        }
+
+        // In a room the card rests on the bottom edge of the box instead of its centre: the box
+        // shrinks to the card's own height, so the centring container has nowhere else to put it.
+        if (inRoom && _dock.GetChildCount() > 0 && _dock.GetChild(0) is Control roomCard)
+        {
+            topY = Mathf.Max(topY, bottomY - roomCard.GetCombinedMinimumSize().Y);
         }
 
         DockLeftEdge = left;
