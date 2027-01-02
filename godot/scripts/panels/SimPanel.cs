@@ -430,6 +430,11 @@ public abstract partial class SimPanel : Control
     /// Add a small themed icon (U16) next to text. Decoration only — clicks pass
     /// through, and a null texture yields a blank spacer so callers need no guard.
     /// </summary>
+    /// <summary>When "now" is, in actions: the day, the phase and how many actions it has seen. A
+    /// confirmation line written at one moment is stale at any other.</summary>
+    protected (int Day, DayPhase Phase, int Actions) Moment =>
+        Adapter is null ? default : (Adapter.CurrentState.Day, Adapter.CurrentState.Phase, Adapter.AppliedThisPhase.Count);
+
     private static readonly Vector2 PriceTagSize = new(96f, 40f);
     private static readonly Vector2 StepButtonSize = new(44f, 40f);
 

@@ -29,6 +29,7 @@ public partial class CounterPanel : SimPanel
 {
     private Label? _feedback;
     private VBoxContainer? _body;
+    private (int Day, DayPhase Phase, int Actions) _feedbackAt;
 
     /// <summary>P2-PEOPLE-21 ("Forge it — Torvald waits"): the counter's own discoverable route off
     /// an empty-shelf dead end — <see cref="ShelfCanServe"/> gates the button that raises this both
@@ -68,6 +69,11 @@ public partial class CounterPanel : SimPanel
         }
 
         var state = Adapter.CurrentState;
+        if (Moment != _feedbackAt)
+        {
+            SetCounterFeedback(string.Empty); // it confirmed an earlier action; something has happened since
+        }
+
         Clear(_body!);
 
         // P2-SCREEN-27 (owner GPU capture, Shop drawer): used to render as ShopPanel's own bare
@@ -319,38 +325,42 @@ public partial class CounterPanel : SimPanel
         terms.VerticalAlignment = VerticalAlignment.Center;
         terms.AddThemeFontSizeOverride("font_size", GameTheme.HudValueFontSize);
 
+        // The shelf stays editable during a haggle. The sim refuses any answer about an item that has
+        // left it (CounterHandlers.ApplyHaggle), so the buttons say so instead of taking the press.
+        var legal = new Verdict(tag is not null, $"The {ItemName(presented)} is no longer on your shelf.");
+
         // U2's press cue sits on all three; the coin belongs to MarketLife2D, which sees the sale land.
         var answers = AddRow(body);
-        AddAnswer(answers, "Accept", "Take the offer", $"sell at {offer}g", QueueAccept);
-        AddAnswer(answers, "HoldFirm", "Ask for more", AskForMoreLine(counter.PatienceRounds), QueueHoldFirm);
+        AddAnswer(answers, "Accept", "Take the offer", $"sell at {offer}g", legal, QueueAccept);
+        AddAnswer(answers, "HoldFirm", "Ask for more", AskForMoreLine(counter.PatienceRounds), legal, QueueHoldFirm);
 
         var priceRow = AddRow(body);
         var label = AddLabel(priceRow, "Your price");
         label.CustomMinimumSize = new Vector2(PriceLabelWidth, 0);
         label.VerticalAlignment = VerticalAlignment.Center;
         var price = AddPriceControls(priceRow, "CounterPrice", "CounterPrice", offer, step: 1, max: Math.Max(1, hero.Gold));
-        AddAnswer(answers, "Counter", "Name a price", "ends it; too high and they remember", () => QueueCounter(price.Value));
+        AddAnswer(answers, "Counter", "Name a price", "ends it; too high and they remember", legal, () => QueueCounter(price.Value));
     }
 
     private const float PriceLabelWidth = 112f;
 
     private static string OfferAgainstTag(int offer, int? tag) => tag switch
     {
-        null => $"they offer {offer}g",
-        { } t when offer < t => $"they offer {offer}g, {t - offer}g under your tag",
-        { } t when offer == t => $"they offer {offer}g, your full tag",
-        { } t => $"they offer {offer}g, {offer - t}g over your tag",
+        null => "no longer on your shelf",
+        { } t when offer < t => $"they offer {offer}g. Your tag: {t}g ({t - offer}g under).",
+        { } t when offer == t => $"they offer {offer}g. Your tag: {t}g (the same).",
+        { } t => $"they offer {offer}g. Your tag: {t}g ({offer - t}g over).",
     };
 
     private static string AskForMoreLine(int patience) => patience <= 1
         ? "they will walk out"
         : $"{patience} patience left";
 
-    private void AddAnswer(Control row, string name, string verb, string consequence, Action pressed)
+    private void AddAnswer(Control row, string name, string verb, string consequence, Verdict verdict, Action pressed)
     {
         var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddChild(column);
-        var button = AddButton(column, name, verb, Verdict.Ok, () =>
+        var button = AddButton(column, name, verb, verdict, () =>
         {
             GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.Click);
             pressed();
@@ -517,19 +527,22 @@ public partial class CounterPanel : SimPanel
         SetCounterFeedback(Confirm(action, $"Offered the {ItemName(itemId)} — {consequence}"));
     }
 
-    /// <summary>Takes the standing offer, then names the sale it closed and who is next. Accept never
-    /// rejects once an offer stands, and the button exists only then.</summary>
+    /// <summary>Takes the standing offer, then names the sale it closed and who is next. "Sold" is said
+    /// only off the sim's own <see cref="CounterSaleClosed"/>.</summary>
     private void QueueAccept()
     {
         var before = Adapter!.CurrentState.Counter;
         var itemName = before?.Presented is { } presentedId ? ItemName(presentedId) : "the item";
         var heroName = before?.Active is { } activeId ? HeroName(activeId) : "the customer";
-        var offer = before?.StandingOfferGold ?? 0;
+        var beforeCount = Adapter!.CurrentState.EventLog.Count;
 
         var action = new HaggleResponseAction(HaggleResponseKind.Accept);
         Adapter!.Queue(action);
 
-        SetCounterFeedback(Confirm(action, $"Sold {itemName} to {heroName} for {offer}g — {DescribeNextCustomer()}"));
+        var closed = Adapter!.CurrentState.EventLog.Skip(beforeCount).OfType<CounterSaleClosed>().LastOrDefault();
+        SetCounterFeedback(closed is null
+            ? "No sale was made."
+            : Confirm(action, $"Sold {itemName} to {heroName} for {closed.Price}g — {DescribeNextCustomer()}"));
     }
 
     /// <summary>Names what the counter looks like right after an action just resolved it — the
@@ -569,6 +582,12 @@ public partial class CounterPanel : SimPanel
         var action = new SuggestItemAction(itemId);
         Adapter!.Queue(action);
         var after = Adapter!.CurrentState.Counter?.InterestPermille ?? before;
+        if (before >= WillingnessModel.MaxInterestPermille)
+        {
+            SetCounterFeedback(Confirm(action, $"Suggested {itemName}: {heroName}'s interest is already as high as it goes"));
+            return;
+        }
+
         var interestRose = after > before;
 
         // Suggest never moves the offer on the table, only the next one. Say so, in words.
@@ -601,7 +620,8 @@ public partial class CounterPanel : SimPanel
         }
         else if (Adapter!.CurrentState.Counter is { StandingOfferGold: { } newOffer })
         {
-            consequence = newOffer > offerBefore
+            // Either way: the next offer follows the tag, and the player may have lowered it.
+            consequence = newOffer != offerBefore
                 ? $"they went from {offerBefore}g to {newOffer}g"
                 : $"they stay at {newOffer}g";
         }
@@ -620,7 +640,6 @@ public partial class CounterPanel : SimPanel
         var before = Adapter!.CurrentState.Counter;
         var itemName = before?.Presented is { } presentedId ? ItemName(presentedId) : "the item";
         var heroName = before?.Active is { } activeId ? HeroName(activeId) : "the customer";
-        var goodwillBefore = before?.GoodwillPermille ?? 0;
         var beforeCount = Adapter!.CurrentState.EventLog.Count;
 
         var action = new HaggleResponseAction(HaggleResponseKind.Counter, price);
@@ -630,13 +649,9 @@ public partial class CounterPanel : SimPanel
         string consequence;
         if (newEvents.OfType<CounterSaleClosed>().LastOrDefault() is { } closed)
         {
-            // Pinned is explicit on the event; a fleece isn't, so read it off the ONE field a fleece
-            // actually moves (Goodwill drops) rather than re-deriving the ceiling ourselves.
-            var goodwillAfter = Adapter!.CurrentState.Counter?.GoodwillPermille ?? goodwillBefore;
-            var fleeced = !closed.Pinned && goodwillAfter < goodwillBefore;
             var flavor = closed.Pinned
                 ? "you read them exactly right — they're delighted"
-                : fleeced
+                : closed.Fleeced
                     ? "but that price felt like a fleece — their goodwill dropped"
                     : "sale closed";
             consequence = $"sold {itemName} to {heroName} for {closed.Price}g ({flavor}) — " +
@@ -645,7 +660,7 @@ public partial class CounterPanel : SimPanel
             // U25 (§11.14.14, KTD2): the counter's own dormant act — see
             // TutorialFlow.ConsumeFirstFleeceBeat's own doc. Fires once ever, after the sale
             // itself already closed, never a scold.
-            if (fleeced && Tutorial?.ConsumeFirstFleeceBeat() is { } fleeceBeat)
+            if (closed.Fleeced && Tutorial?.ConsumeFirstFleeceBeat() is { } fleeceBeat)
             {
                 Mentor?.Show(MentorVoice.Speak(fleeceBeat));
             }
@@ -740,6 +755,7 @@ public partial class CounterPanel : SimPanel
     {
         _feedback!.Text = text;
         _feedback.Visible = !string.IsNullOrEmpty(text);
+        _feedbackAt = Moment;
         UpdateMinimumSize(); // see Refresh: a nested panel must tell its parent when it grows
     }
 }

@@ -293,7 +293,7 @@ public class CounterPanelTests
 
             var card = Find<Control>(ui.Shop, "ActiveCustomerCard");
             AssertThat(RenderedText(Find<Control>(card, "CustomerSpeech"))).Contains("Test Blade? I could use that. I'd give 5g.");
-            AssertThat(Find<Label>(card, "CounterTerms").Text).IsEqual("Test Blade: they offer 5g, 3g under your tag");
+            AssertThat(Find<Label>(card, "CounterTerms").Text).IsEqual("Test Blade: they offer 5g. Your tag: 8g (3g under).");
 
             var window = ui.GetViewport().GetVisibleRect();
             foreach (var name in new[] { "CustomerSpeech", "CounterTerms", "Accept", "HoldFirm", "Counter", "CounterPrice" })
@@ -419,6 +419,116 @@ public class CounterPanelTests
 
             AssertThat(ui.Shop.FindChild("CounterHeader", recursive: true, owned: false)).IsNull();
             AssertThat(Find<Label>(ui.Shop, "ShopFeedback").Visible).IsFalse();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>Taking the item off the shelf mid-haggle: the sim refuses every answer, so the card
+    /// must not accept one, let alone say "Sold".</summary>
+    [TestCase]
+    public void AnItemTakenBackMidHaggle_CannotBeAnswered()
+    {
+        var ui = MountMainUi(new SimAdapter(
+            CounterFixture(round: 1, interest: 0, patience: 3, goodwill: 0, standingOffer: 5, presented: ShopItemId)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            ui.Shop.RemoveFromShelf(ShopItemId.Value);
+
+            foreach (var name in new[] { "Accept", "HoldFirm", "Counter" })
+            {
+                AssertThat(Find<Button>(ui.Shop, name).Disabled)
+                    .OverrideFailureMessage($"'{name}' still takes a press for an item that is no longer on the shelf.")
+                    .IsTrue();
+            }
+
+            AssertThat(Find<Label>(ui.Shop, "CounterTerms").Text).Contains("no longer on your shelf");
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>The next offer follows the tag, so lowering the tag and asking again can bring a lower
+    /// one. The line must say what happened, not "they stay".</summary>
+    [TestCase]
+    public void AskingForMore_AfterLoweringTheTag_SaysWhereTheOfferWent()
+    {
+        var ui = MountMainUi(new SimAdapter(
+            CounterFixture(round: 1, interest: 0, patience: 3, goodwill: 0, standingOffer: 7, presented: ShopItemId)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            ui.Shop.Reprice(ShopItemId.Value, 3);
+            PressEnabled(ui.Shop, "HoldFirm");
+
+            var after = ui.Adapter.CurrentState.Counter!.StandingOfferGold!.Value;
+            AssertThat(after).IsLess(7); // fixture check
+            AssertThat(Find<Label>(ui.Shop, "CounterFeedback").Text).Contains($"from 7g to {after}g");
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    [TestCase]
+    public void ACounterConfirmation_IsGoneAfterTheNextAction()
+    {
+        var ui = MountMainUi(new SimAdapter(SingleHeroGuaranteedBuyState()));
+        try
+        {
+            ui.OpenPanel("Shop");
+            PressEnabled(ui.Shop, "OpenCounter");
+            AssertThat(Find<Label>(ui.Shop, "CounterFeedback").Text).Contains("Opened the counter");
+            ui.Shop.Reprice(ShopItemId.Value, 9);
+            AssertThat(Find<Label>(ui.Shop, "CounterFeedback").Visible).IsFalse();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>The last customer's sale ends the session, and the fleece is still named.</summary>
+    [TestCase]
+    public void AFleeceOnTheLastCustomer_IsStillNamed()
+    {
+        var ui = MountMainUi(new SimAdapter(SingleHeroGuaranteedBuyState()));
+        try
+        {
+            ui.OpenPanel("Shop");
+            PressEnabled(ui.Shop, "OpenCounter");
+            PressEnabled(ui.Shop, $"Present_{ShopItemId.Value}");
+            Find<PriceTag>(ui.Shop, "CounterPrice").SetValue(400);
+            PressEnabled(ui.Shop, "Counter");
+
+            AssertThat(ui.Adapter.CurrentState.EventLog.OfType<CounterSaleClosed>().Single().Fleeced).IsTrue();
+            AssertThat(Find<Label>(ui.Shop, "CounterFeedback").Text).Contains("felt like a fleece");
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    [TestCase]
+    public void SuggestingAtFullInterest_SaysItIsFull_NotThatTheyRefuse()
+    {
+        var ui = MountMainUi(new SimAdapter(CounterFixture(
+            round: 0, interest: GameSim.Counter.WillingnessModel.MaxInterestPermille, patience: 3, goodwill: 0,
+            standingOffer: null, presented: null)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            PressEnabled(ui.Shop, $"Suggest_{ShopItemId.Value}");
+            var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
+            AssertThat(feedback).Contains("already as high as it goes");
+            AssertThat(feedback).NotContains("No use for that");
         }
         finally
         {
@@ -1019,13 +1129,14 @@ public class CounterPanelTests
             ui.OpenPanel("Shop");
             PressEnabled(ui.Shop, $"Suggest_{ShopItemId.Value}");
 
-            var text = RenderedText(ui.Shop);
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
 
             // The spoken reply (owner playtest: give the meter movement a voice)...
             AssertThat(feedback).Contains("Test Blade? ...I do lack one.");
             // ...and the Interest chip itself moved, in the SAME refresh.
-            AssertThat(text).Contains("interested");
+            var chip = Find<Control>(ui.Shop, "StatChipInterest");
+            AssertThat(RenderedText(chip)).Contains("interested");
+            AssertThat(chip.FindChildren("PipLit*", "ColorRect", recursive: true, owned: false).Count).IsEqual(2);
         }
         finally
         {

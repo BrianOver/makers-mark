@@ -675,7 +675,7 @@ Covered in §3.11 and §3.7 respectively — both are this link's surfaces; ever
 | "Opened the counter" / "Closed the counter" (feedback via `Confirm`) | :101,129 | presses |
 | "Nobody is waiting. Arrange your shelf, or close the counter." | `BuildOpenSession` | open session, empty queue |
 | "{Hero}, {Class}, {mood}" and the speech bubble: the want line (§4.3), or "{Item}? I could use that. I'd give {N}g." | `BuildCustomer` | customer at the counter |
-| "{Item}: they offer {N}g, {M}g under your tag" / "your full tag" / "{M}g over your tag" | `OfferAgainstTag` | an offer stands |
+| "{Item}: they offer {N}g. Your tag: {T}g ({M}g under / the same / {M}g over)." / "no longer on your shelf" | `OfferAgainstTag` | an offer stands |
 | "Take the offer" + "sell at {N}g"; "Ask for more" + "{N} patience left" / "they will walk out"; "Name a price" + "ends it; too high and they remember"; "Your price" | `BuildAnswer` | an offer stands |
 | "Offer the {Item}" / "Suggest"; "Offer asks their price. Suggest only raises their interest first." | `BuildOffers` | no offer yet, something suits them |
 | "Nothing on your shelf suits {Hero}." / "Forge something for them" | `BuildOffers` | no offer yet, nothing suits them |
