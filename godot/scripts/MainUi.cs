@@ -3793,6 +3793,18 @@ public partial class MainUi : Control
             Clock.AdvanceNow(); // same advance the auto timer fires — player intent wins even engaged
             _pendingTickCause = "";
 
+            // Seen in the running game, 2027-01-02: pressing "Send them off" from inside the shop
+            // did nothing the player could see. The send-off plays at the Mine Gate, the day holds
+            // while a room is open, and the next-step line still said to press the button just
+            // pressed. The press is the player asking to see them off, so it steps them outside;
+            // the deferred Mine Gate beat then fires as it would have on their own way out.
+            if (state.Phase == DayPhase.Morning && Adapter.CurrentState.Phase != DayPhase.Morning
+                && Town is { InteriorActive: true } && !Drawer.IsOpen && !AnOverlayOwnsTheScreen())
+            {
+                Town.ExitInterior();
+                TryFireDeferredMineGateFocus();
+            }
+
             // U2 bug fix: this toast is set AFTER AdvanceNow, not before. AdvanceNow synchronously
             // fires OnPhaseCompleted (the StateChanged subscription below), which unconditionally
             // manages the SAME toast banner (rejection > world notice > ClearToast()) — setting this

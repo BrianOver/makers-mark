@@ -396,6 +396,29 @@ public class InteriorRoomTests
             .IsGreaterEqual(Town2D.ShrinkFor(viewWidth));
     }
 
+    /// <summary>Seen in the running game, 2027-01-02: "Send them off" pressed from inside the shop
+    /// showed nothing — the send-off plays at the Mine Gate and the day holds while a room is open.
+    /// The press steps the player outside.</summary>
+    [TestCase]
+    public void PressingSendThemOff_FromInsideARoom_StepsThePlayerOutside()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            ui.Town.EnterInterior("market");
+            AssertThat(ui.Town.InteriorActive).IsTrue();
+            AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(GameSim.Contracts.DayPhase.Morning);
+
+            Press(ui, "AdvancePhase");
+
+            AssertThat(ui.Adapter.CurrentState.Phase).IsNotEqual(GameSim.Contracts.DayPhase.Morning);
+            AssertThat(ui.Town.InteriorActive)
+                .OverrideFailureMessage("The heroes left for the mine and the smith is still standing in the shop, with the day on hold.")
+                .IsFalse();
+        }
+        finally { Unmount(ui); }
+    }
+
     /// <summary>The live half of the rule above: entering a room applies that room's shrink, and
     /// walking out restores the town's.</summary>
     [TestCase("forge")]
