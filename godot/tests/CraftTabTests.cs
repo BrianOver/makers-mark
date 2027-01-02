@@ -49,7 +49,17 @@ public class CraftTabTests
     [TestCase]
     public void TheCraftList_PutsWhatYouCanMakeNowFirst_ThenShortOnMaterials_ThenLocked()
     {
-        var ui = MountMainUi();
+        // Copper only: copper recipes can be made now, recipes needing anything else are short,
+        // and higher tiers stay locked — all three ranks on one screen.
+        var fresh = GameSim.GameComposition.NewCampaign(ScriptedSession.Seed, ProfessionRegistry.BlacksmithId);
+        var copperOnly = fresh with
+        {
+            Player = fresh.Player with
+            {
+                Materials = System.Collections.Immutable.ImmutableSortedDictionary<string, int>.Empty.Add("copper", 100),
+            },
+        };
+        var ui = MountMainUi(new GodotClient.SimAdapter(copperOnly));
         try
         {
             ui.OpenPanel("Forge");
@@ -74,8 +84,8 @@ public class CraftTabTests
         }
     }
 
-    /// <summary>In tree order: a Craft_ button enabled is "can make now" (0), disabled is "short"
-    /// (1, day 1 has slots, so materials are the reason); a Locked_ row is 2.</summary>
+    /// <summary>In tree order: a Craft_ button with no refusal is "can make now" (0), a refused one
+    /// is "short" (1; day 1 has slots, so materials are the reason); a Locked_ row is 2.</summary>
     private static void Walk(Node node, List<(string Name, int Rank)> into)
     {
         if (node is Button button)
@@ -83,7 +93,8 @@ public class CraftTabTests
             var name = button.Name.ToString();
             if (name.StartsWith("Craft_", System.StringComparison.Ordinal))
             {
-                into.Add((name, button.Disabled ? 1 : 0));
+                // A refused verb stays pressable with its reason in the tooltip (SimPanel.AddButton).
+                into.Add((name, string.IsNullOrEmpty(button.TooltipText) && !button.Disabled ? 0 : 1));
             }
             else if (name.StartsWith("Locked_", System.StringComparison.Ordinal))
             {
