@@ -345,8 +345,8 @@ public partial class CounterPanel : SimPanel
     }
 
     /// <summary>The bell's question, in place of the three answers until it is settled. The cost it names
-    /// is the sim's: closing drops the offer, and a hero who has not bought then shops both shelves, which
-    /// is what <see cref="HeroForecast"/> answers.</summary>
+    /// is the sim's: closing drops the offer, and <see cref="MorningForecast"/> plays out the Morning
+    /// that follows.</summary>
     private void BuildLeaveQuestion(Control body, GameState state, CounterState counter, Hero hero)
     {
         var question = AddLabel(body, $"Leave {hero.Name} waiting?");
@@ -355,7 +355,7 @@ public partial class CounterPanel : SimPanel
         AddLabel(
             body,
             $"Their {counter.StandingOfferGold}g offer for the {ItemName(counter.Presented!.Value)} ends. "
-            + $"As the shelf stands, they would {InsteadOfTheOffer(state, hero)}.");
+            + $"If you leave, they {InsteadOfTheOffer(state, hero)}.");
 
         var row = AddRow(body);
         var stay = AddButton(row, "StayWithCustomer", $"Stay with {hero.Name}", Verdict.Ok, () =>
@@ -370,18 +370,13 @@ public partial class CounterPanel : SimPanel
         leave.CustomMinimumSize = new Vector2(0, AnswerButtonHeight);
     }
 
-    private static string InsteadOfTheOffer(GameState state, Hero hero)
-    {
-        var next = HeroForecast.ForShelfAsItStands(state, hero.Id);
-        if (!next.WouldBuy)
+    private static string InsteadOfTheOffer(GameState state, Hero hero) =>
+        MorningForecast.IfTheCounterCloses(state, hero.Id) switch
         {
-            return "buy no gear today";
-        }
-
-        return state.Player.Shelf.FirstOrDefault(e => next.FromPlayerShelf && e.Item == next.Item) is { } entry
-            ? $"buy the {next.ItemName} off your shelf for {entry.Price}g"
-            : "buy from the rival";
-    }
+            null => "buy nothing today",
+            { FromPlayerShelf: true } sale => $"buy the {sale.ItemName} off your shelf for {sale.Price}g",
+            _ => "buy from the rival",
+        };
 
     private const float PriceLabelWidth = 112f;
 

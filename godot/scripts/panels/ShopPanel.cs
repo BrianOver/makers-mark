@@ -4,6 +4,7 @@ using System.Linq;
 using GameSim.Advisor;
 using GameSim.Classes;
 using GameSim.Contracts;
+using GameSim.Counter;
 using GameSim.Drama;
 using GameSim.Heroes;
 using Godot;
@@ -448,10 +449,13 @@ public partial class ShopPanel : SimPanel
             takers.Where(t => t.Hero is null).Select(t => NameOf(t.Entry)));
     }
 
-    /// <summary>The first hero who would say yes to this piece if it were offered to them alone: the gate
-    /// the counter itself applies (<see cref="ShoppingAi.EvaluateItem"/>).</summary>
+    /// <summary>The first customer who would say yes to this piece at the counter, by the gate the counter
+    /// itself applies (<see cref="ShoppingAi.EvaluateItem"/>): whoever is still in line while it is open,
+    /// else the line it would open with. A customer who has left cannot be offered anything.</summary>
     private static Hero? CounterTaker(GameState state, ShelfEntry entry) =>
-        state.Heroes.Values.FirstOrDefault(h => h.Alive
+        (state.Counter is { Closed: false } open ? open.Queue : CounterForecast.Queue(state).Select(a => a.Hero))
+            .Select(id => state.Heroes[id.Value])
+            .FirstOrDefault(h => h.Alive
             && ShoppingAi.EvaluateItem(
                 h, ClassRegistry.Require(h.ClassId), state.Items[entry.Item.Value], entry.Price, state.Items).Kind
                 == ShoppingVerdictKind.Buy);
@@ -873,7 +877,7 @@ public partial class ShopPanel : SimPanel
 
         if (state.RivalShelf.IsEmpty)
         {
-            AddLabel(section.Body, "The rival stall sits empty.");
+            AddLabel(section.Body, "The rival stall sits empty until the bell. It restocks before the heroes shop.");
             return;
         }
 

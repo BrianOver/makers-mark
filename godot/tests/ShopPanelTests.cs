@@ -963,6 +963,32 @@ public class ShopPanelTests
         }
     }
 
+    [TestCase]
+    public void ACustomerWhoHasLeft_IsNotNamedAsTheCounterBuyer()
+    {
+        var world = KnownBuyerAndItemState();
+        var gone = world.Heroes.Values.First(h => h.Name == KnownForecastHeroName);
+        var next = world.Heroes.Values.First(h => h.Id != gone.Id);
+        var plain = world.Items[KnownForecastItemId.Value] with { Stats = new ItemStats(Attack: 1, Defense: 0, Weight: 3) };
+        var ui = MountMainUi(new SimAdapter(world with
+        {
+            Items = world.Items.SetItem(KnownForecastItemId.Value, plain),
+            Heroes = world.Heroes.SetItem(next.Id.Value, next with { Gold = 100, Gear = GearSet.Empty }),
+            Counter = CounterState.Empty with { Queue = ImmutableList.Create(next.Id), Active = next.Id },
+        }));
+        try
+        {
+            ui.OpenPanel("Shop");
+            AssertThat(Find<Label>(ui.Shop, "SellsAtTheCounter").Text)
+                .Contains($"({next.Name})")
+                .NotContains(KnownForecastHeroName);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     /// <summary>The name follows the sim's answer: price it out of everyone's reach and it goes.</summary>
     [TestCase]
     public void AnItemPricedOutOfReach_LosesItsBuyer_AndIsListedAsUnwanted()
