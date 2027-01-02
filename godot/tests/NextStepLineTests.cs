@@ -47,6 +47,33 @@ public class NextStepLineTests
         finally { Unmount(ui); }
     }
 
+    /// <summary>Seen in the running game, 2027-01-02: a room's door is at the bottom centre, where
+    /// the line rests in town, so the smith walked in with their legs behind it.</summary>
+    [TestCase]
+    public async Task InsideARoom_TheLineSitsUnderTheHeader_NotOverTheDoorway()
+    {
+        var ui = MountMainUi();
+        try
+        {
+            ui.Town.EnterInterior("forge");
+            await SettleLayout(ui);
+            var line = ui.Objective.GetGlobalRect();
+            var viewport = ui.GetViewportRect().Size;
+
+            AssertThat(line.End.Y <= viewport.Y * 0.4f)
+                .OverrideFailureMessage($"Inside a room the line is not at the top of the world: {line} in {viewport}.")
+                .IsTrue();
+
+            ui.Town.ExitInterior();
+            await SettleLayout(ui);
+            line = ui.Objective.GetGlobalRect();
+            AssertThat(line.End.Y >= viewport.Y * 0.75f)
+                .OverrideFailureMessage($"Back in town the line did not return to the bottom: {line}.")
+                .IsTrue();
+        }
+        finally { Unmount(ui); }
+    }
+
     [TestCase]
     public async Task WithTheDrawerOpen_TheLineCentresOnWhatIsLeft_AndNeverEntersTheDrawer()
     {

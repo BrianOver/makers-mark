@@ -507,7 +507,11 @@ public partial class ForgePanel : SimPanel
         }
 
         var scroll = isMaterialsView ? _materialsScroll : _craftScroll;
-        var landing = landOnViewTop
+        // Seen in the running game, 2027-01-02: walking to the anvil (or pressing the Craft tab) came
+        // through the public overload, landed on the Recipes header, and scrolled the needs row and
+        // its Buy button out of view while the next-step line said "Press Buy 1 beside copper". The
+        // craft view is short above its recipes (three one-line rows), so it always lands on its top.
+        var landing = landOnViewTop || section == "craft"
             ? (Control)(isMaterialsView ? _materialsViewRoot! : _craftViewRoot!)
             : target;
         DeferEnsureVisible(scroll, landing);
@@ -2901,7 +2905,7 @@ public partial class ForgePanel : SimPanel
     {
         _mentorBanner = new PanelContainer { Name = "ForgeMentorBanner", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
         _mentorBanner.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _mentorBanner.AddThemeStyleboxOverride("panel", GameTheme.PanelStyleWood());
+        _mentorBanner.AddThemeStyleboxOverride("panel", MentorScrim());
         AddChild(_mentorBanner);
 
         var center = new CenterContainer { Name = "ForgeMentorCenter", MouseFilter = MouseFilterEnum.Ignore };
@@ -3046,6 +3050,12 @@ public partial class ForgePanel : SimPanel
         }
     }
 
+    /// <summary>What the lesson lays over the panel while it is up: a dim, see-through sheet.
+    /// It used to be the opaque wood frame, so a lesson that fired with no minigame open (seen in
+    /// the running game, 2027-01-02, after cancelling a craft) left the whole Forge panel blank —
+    /// no tabs, no recipes — with one sentence in the middle of it. The card carries its own frame.</summary>
+    private static StyleBoxFlat MentorScrim() => new() { BgColor = new Color(0f, 0f, 0f, 0.5f) };
+
     private void PlaceMentorBanner()
     {
         if (_mentorBanner is null)
@@ -3066,7 +3076,7 @@ public partial class ForgePanel : SimPanel
         {
             _mentorBanner.TopLevel = false;
             _mentorBanner.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            _mentorBanner.AddThemeStyleboxOverride("panel", GameTheme.PanelStyleWood());
+            _mentorBanner.AddThemeStyleboxOverride("panel", MentorScrim());
             return;
         }
 

@@ -52,6 +52,49 @@ public class MentorBannerDrawerClearanceTests
 
     /// <summary>The narrowing is for the drawer only. With none open she keeps the full width her
     /// longest line (the cold open) was tuned against.</summary>
+    /// <summary>Seen in the running game, 2027-01-02: inside the forge the centred card covered the
+    /// shelf, the furnace, the bellows, the anvil and the smith. In a room the card keeps left of the
+    /// doorway (bottom centre) and rests on the bottom of its box, under the station row.</summary>
+    [TestCase]
+    public void InsideARoom_TheCardKeepsLeftOfTheDoor_AndRestsOnTheBottomEdge()
+    {
+        var banner = Built(1152f);
+        try
+        {
+            banner.PositionDock(avoidPointerTarget: null, reserveAboveBottom: 0f, drawerOpen: false, inRoom: true);
+
+            AssertThat(banner.DockRightEdge <= (1152f / 2f) - 32f)
+                .OverrideFailureMessage(
+                    $"In a room the mentor box's right edge is at {banner.DockRightEdge:0}px; the smith stands "
+                    + "in the doorway at the centre line (576px) and would be under the card.")
+                .IsTrue();
+
+            var card = banner.FindChild("MentorBannerCard", recursive: true, owned: false) as Control;
+            var boxHeight = banner.DockBottomEdge - banner.DockTopEdge;
+            AssertThat(Mathf.Abs(boxHeight - card!.GetCombinedMinimumSize().Y) <= 1f)
+                .OverrideFailureMessage(
+                    $"In a room the box is {boxHeight:0}px tall and the card {card.GetCombinedMinimumSize().Y:0}px: "
+                    + "a taller box centres the card over the station row again.")
+                .IsTrue();
+            AssertThat(banner.DockBottomEdge).IsEqual(648f - 16f);
+        }
+        finally { banner.Free(); }
+    }
+
+    [TestCase]
+    public void OutsideARoom_NothingAboutTheBoxChanges()
+    {
+        var banner = Built(1152f);
+        try
+        {
+            banner.PositionDock(avoidPointerTarget: null, reserveAboveBottom: 0f, drawerOpen: false, inRoom: true);
+            banner.PositionDock(avoidPointerTarget: null, reserveAboveBottom: 0f, drawerOpen: false);
+            AssertThat(banner.DockRightEdge).IsEqual(656f);
+            AssertThat(banner.DockBottomEdge - banner.DockTopEdge).IsEqual(500f);
+        }
+        finally { banner.Free(); }
+    }
+
     [TestCase]
     public void WithNoDrawerOpen_TheBoxKeepsItsFullWidth()
     {
