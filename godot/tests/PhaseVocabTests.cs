@@ -53,8 +53,8 @@ public class PhaseVocabTests
     {
         // The save envelope's stored form (CampaignSave.Envelope.Phase) is always
         // DayPhase.ToString() verbatim (KTD-B: format untouched) — exercise that exact contract.
-        AssertThat(PhaseVocab.Display(DayPhase.Camp.ToString())).IsEqual("Vigil");
-        AssertThat(PhaseVocab.Display(DayPhase.ExpeditionDeep.ToString())).IsEqual("Deep Vigil");
+        AssertThat(PhaseVocab.Display(DayPhase.Camp.ToString())).IsEqual("In the mine");
+        AssertThat(PhaseVocab.Display(DayPhase.ExpeditionDeep.ToString())).IsEqual("Deep in the mine");
 
         // A foreign/corrupted save must never crash the continue screen — degrade to itself.
         AssertThat(PhaseVocab.Display("NotARealPhase")).IsEqual("NotARealPhase");
@@ -96,7 +96,7 @@ public class PhaseVocabTests
     }
 
     /// <summary>
-    /// P2-SCREEN-25 (owner GPU capture, 2026-09-13): the HUD's "Phase" chip read "Prepare" while
+    /// P2-SCREEN-25 (owner GPU capture, 2026-09-13): the HUD's "Phase" chip read "Serving" while
     /// the day-timeline strip six pixels below it read "Dawn" for the SAME live moment — two
     /// names for one phase. Both words were real (<see cref="PhaseVocab.Display(GameState)"/>'s
     /// own remark), but only the HUD chip was ever handed the live one; <see
@@ -140,7 +140,7 @@ public class PhaseVocabTests
 
     /// <summary>
     /// The actual live sub-state the owner's capture caught. <c>RingBellHudTests.OpenCounter_
-    /// ShowsPrepareBanner</c> already pins the HUD's <c>ClockLabel</c> banner reading "Prepare";
+    /// ShowsPrepareBanner</c> already pins the HUD's <c>ClockLabel</c> banner reading "Serving";
     /// this pins the SAME live word reaching the day-timeline's current segment too — something
     /// the pre-fix code could never do, since its table was built once from the context-free
     /// overload and had no live <see cref="GameSim.Contracts.CounterState"/> to consult.
@@ -161,12 +161,12 @@ public class PhaseVocabTests
             var hudWord = ChipValueText(ui, "PhaseChip");
             var stripWord = TimelineCurrentSegmentText(ui);
 
-            AssertThat(hudWord).IsEqual("Prepare");
+            AssertThat(hudWord).IsEqual("Serving");
             AssertThat(stripWord)
                 .OverrideFailureMessage(
-                    $"HUD Phase chip says \"Prepare\" but the day-timeline's current segment still " +
+                    $"HUD Phase chip says \"Serving\" but the day-timeline's current segment still " +
                     $"says \"{stripWord}\" — the pre-fix P2-SCREEN-25 split-brain.")
-                .IsEqual("Prepare");
+                .IsEqual("Serving");
         }
         finally
         {
@@ -192,14 +192,14 @@ public class PhaseVocabTests
             ui.RefreshAll();
             AssertThat(ui.Adapter.CurrentState.Counter is { Closed: false }).IsTrue();
             AssertThat(ChipValueText(ui, "PhaseChip"))
-                .OverrideFailureMessage("this test needs the live word to actually be Prepare right now")
-                .IsEqual("Prepare");
+                .OverrideFailureMessage("this test needs the live word to actually be Serving right now")
+                .IsEqual("Serving");
 
             var eveningWord = SegmentText(ui, DayPhase.Evening);
             AssertThat(eveningWord)
                 .OverrideFailureMessage(
                     $"Evening's segment read \"{eveningWord}\" while Morning was live and showing " +
-                    "\"Prepare\" — the live override leaked onto a segment that isn't current.")
+                    "\"Serving\" — the live override leaked onto a segment that isn't current.")
                 .IsEqual(PhaseVocab.Display(DayPhase.Evening));
         }
         finally
@@ -215,7 +215,7 @@ public class PhaseVocabTests
     /// cref="PhaseVocab.AllLiveWords"/> — every word it can ever hold, measured against the real
     /// font it renders with (<c>UiKit.WidestTextWidth</c>'s own remark) — so the chip's footprint,
     /// and every sibling chip laid out after it in the same row, must stop moving regardless of
-    /// which phase word is showing. Checked across the whole day cycle AND the Dawn/Prepare pair
+    /// which phase word is showing. Checked across the whole day cycle AND the Dawn/Serving pair
     /// specifically, since that pair is the one the owner's own capture caught mid-jump.
     /// </summary>
     [TestCase]
@@ -257,7 +257,7 @@ public class PhaseVocabTests
                 AssertStable(phase.ToString());
             }
 
-            // The exact pair the owner's capture caught mid-jump: Dawn -> Prepare, same phase.
+            // The exact pair the owner's capture caught mid-jump: Dawn -> Serving, same phase.
             AdvanceToPhase(ui, DayPhase.Morning);
             ui.RefreshAll();
             await SettleLayout(ui);
@@ -268,9 +268,9 @@ public class PhaseVocabTests
             ui.RefreshAll();
             await SettleLayout(ui);
             AssertThat(ChipValueText(ui, "PhaseChip"))
-                .OverrideFailureMessage("this test needs the live word to actually flip to Prepare")
-                .IsEqual("Prepare");
-            AssertStable("Prepare");
+                .OverrideFailureMessage("this test needs the live word to actually flip to Serving")
+                .IsEqual("Serving");
+            AssertStable("Serving");
         }
         finally
         {
@@ -297,7 +297,7 @@ public class PhaseVocabTests
             try
             {
                 var blurb = Find<Label>(screen, "ContinueBlurb");
-                AssertThat(blurb.Text).Contains("the Vigil of day 5");
+                AssertThat(blurb.Text).Contains("day 5, In the mine");
                 AssertThat(blurb.Text.Contains("camp of day", StringComparison.OrdinalIgnoreCase)).IsFalse();
             }
             finally

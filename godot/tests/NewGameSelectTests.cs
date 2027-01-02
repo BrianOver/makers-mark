@@ -277,7 +277,7 @@ public class NewGameSelectTests
             try
             {
                 var button = Find<Button>(screen, "Continue");
-                AssertThat(button.Text).IsEqual("Continue — Day 7, Vigil");
+                AssertThat(button.Text).IsEqual("Continue — Day 7, In the mine");
 
                 var blurb = Find<Label>(screen, "ContinueBlurb");
                 AssertThat(blurb.Text)
