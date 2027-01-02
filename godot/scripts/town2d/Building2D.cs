@@ -347,6 +347,17 @@ public partial class Building2D : Node2D
     {
         _tutorialPulsing = on;
         _tutorialPulseElapsed = 0;
+        if (on)
+        {
+            EnsureTutorialArrow();
+        }
+
+        if (TutorialArrow is not null)
+        {
+            TutorialArrow.Visible = on;
+            TutorialArrow.Position = new Vector2(0f, _tutorialArrowRestY);
+        }
+
         if (!on)
         {
             Sprite.Modulate = IsHighlighted ? HighlightModulate : Colors.White;
@@ -378,6 +389,11 @@ public partial class Building2D : Node2D
         var scale = 1f + TutorialPulseScaleAmplitude * Mathf.Sin(Mathf.Tau * phase);
         Sprite.Scale = new Vector2(scale, scale);
         TutorialPulseScale = scale;
+
+        if (TutorialArrow is not null)
+        {
+            TutorialArrow.Position = new Vector2(0f, _tutorialArrowRestY - TutorialArrowBobPx * (0.5f + 0.5f * Mathf.Sin(Mathf.Tau * phase)));
+        }
     }
 
     /// <summary>
@@ -401,7 +417,58 @@ public partial class Building2D : Node2D
     /// every town building). Reversible: turning it back off restores the ordinary pulse next
     /// frame, read live in <see cref="_Process"/> rather than snapshotted here.
     /// </summary>
-    public void SetTellDamped(bool on) => _tellDamped = on;
+    public void SetTellDamped(bool on)
+    {
+        _tellDamped = on;
+
+        // W1-6 (#1011, Brian's note 6): damping only the Tell left every OTHER station's own art at
+        // full strength, and the furnace's bright ember box kept outshining the small anvil the
+        // Craft step points at. So the whole station (sprite, ember glow, Tell, nametag) steps
+        // down while another station carries the pulse. This is the node's OWN Modulate, which
+        // nothing else writes: hover and the pulse own Sprite.Modulate, so the two never fight.
+        Modulate = on ? DampedStationModulate : Colors.White;
+    }
+
+    /// <summary>W1-6: how far a non-anchored station dims while another station is the live
+    /// tutorial anchor. Dim enough that the pointed station wins a glance, never so dark that the
+    /// room reads as switched off or the station as unusable.</summary>
+    public static readonly Color DampedStationModulate = new(0.55f, 0.55f, 0.6f, 1f);
+
+    /// <summary>W1-6: the bobbing arrow drawn over a station while it is the tutorial's world
+    /// anchor. Null until the first <see cref="SetTutorialPulsing"/>(true); hidden, not freed, when
+    /// the pulse stops.</summary>
+    public Node2D? TutorialArrow { get; private set; }
+
+    private const float TutorialArrowBobPx = 2.5f;
+    private float _tutorialArrowRestY;
+
+    private void EnsureTutorialArrow()
+    {
+        if (TutorialArrow is not null)
+        {
+            return;
+        }
+
+        // A small down-pointing triangle with a dark rim, in world pixels (the town upscales them
+        // like the tiles), sitting just above the nametag so it never covers the station's art.
+        var arrow = new Node2D { Name = "TutorialArrow", ZAsRelative = false, ZIndex = NameplateZIndex };
+        arrow.AddChild(new Polygon2D
+        {
+            Name = "Rim",
+            Color = LabelOutlineColor,
+            Polygon = new[] { new Vector2(-6f, -7f), new Vector2(6f, -7f), new Vector2(0f, 2f) },
+        });
+        arrow.AddChild(new Polygon2D
+        {
+            Name = "Fill",
+            Color = new Color(1f, 0.82f, 0.25f),
+            Polygon = new[] { new Vector2(-4.2f, -5.8f), new Vector2(4.2f, -5.8f), new Vector2(0f, 0.6f) },
+        });
+        _tutorialArrowRestY = NameLabel.Position.Y - 3f;
+        arrow.Position = new Vector2(0f, _tutorialArrowRestY);
+        AddChild(arrow);
+        TutorialArrow = arrow;
+    }
 
     /// <summary>Test seam (also the real click path's terminus, see
     /// <see cref="OnInteractInputEvent"/>, and <see cref="WorldInput2D"/>'s E-interact path) —
