@@ -402,6 +402,145 @@ public class CounterPanelTests
         }
     }
 
+    // ── The bell on a standing offer (#1020) ────────────────────────────────────────────────────
+
+    [TestCase]
+    public void Bell_OnAStandingOffer_AsksFirst_AndStayingChangesNothing()
+    {
+        var ui = MountMainUi(new SimAdapter(CounterFixture(
+            round: 1, interest: 0, patience: 3, goodwill: 0, standingOffer: 45, presented: ShopItemId)));
+        try
+        {
+            var before = ui.Adapter.CurrentState;
+            Find<PriceTag>(ui.Shop, "CounterPrice").SetValue(60);
+            PressEnabled(ui, "AdvancePhase"); // from the town, with the shop shut
+
+            AssertThat(ui.Drawer.CurrentPanelId).IsEqual("Shop");
+            AssertThat(Find<Label>(ui.Shop, "LeaveQuestion").Text).IsEqual("Leave Buyer1 waiting?");
+            AssertThat(RenderedText(ui.Shop)).Contains("Their 45g offer for the Test Blade ends.");
+
+            PressEnabled(ui, "AdvancePhase"); // a second press asks again, it never slips through
+            AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Morning);
+
+            PressEnabled(ui.Shop, "StayWithCustomer");
+            AssertThat(ui.Adapter.CurrentState).IsSame(before);
+            AssertThat(ui.Shop.FindChild("LeaveQuestion", recursive: true, owned: false)).IsNull();
+            AssertThat(Find<Button>(ui.Shop, "Accept").Disabled).IsFalse();
+
+            // The price they had typed is still there, and is the one that sells.
+            AssertThat(Find<PriceTag>(ui.Shop, "CounterPrice").Value).IsEqual(60);
+            PressEnabled(ui.Shop, "Counter");
+            AssertThat(Find<Label>(ui.Shop, "SoldToday").Text).Contains("for 60g");
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    [TestCase]
+    public void Bell_OnAStandingOffer_LeavingEndsTheMorning()
+    {
+        // This one really ends the phase, and the recruit it can bring needs a free hero id.
+        var ui = MountMainUi(new SimAdapter(CounterFixture(
+            round: 1, interest: 0, patience: 3, goodwill: 0, standingOffer: 45, presented: ShopItemId)
+            with { NextHeroId = 2 }));
+        try
+        {
+            PressEnabled(ui, "AdvancePhase");
+            PressEnabled(ui.Shop, "LeaveCustomer");
+
+            AssertThat(ui.Adapter.CurrentState.Phase).IsNotEqual(DayPhase.Morning);
+            AssertThat(ui.Adapter.CurrentState.Counter).IsNull();
+
+            // What the question promised: no sale at 45g, and they still bought off the shelf at its 8g.
+            ui.OpenPanel("Shop");
+            AssertThat(Find<Label>(ui.Shop, "SoldToday").Text).IsEqual("Sold today: Test Blade to Buyer1 for 8g.");
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    // ── Walking up to the counter (#1020) ───────────────────────────────────────────────────────
+
+    private static void PressE_AtTheCounter(MainUi ui)
+    {
+        ui.Town.FindBuilding("market").RaisePick();
+        ui.Town.FindInteriorRoom("market").Stations.First(s => s.Key == "counter").RaisePick();
+    }
+
+    [TestCase]
+    public void SteppingUpToTheCounter_ServesTheFirstCustomer_WithNoOtherPress()
+    {
+        var ui = MountMainUi(new SimAdapter(SingleHeroGuaranteedBuyState()));
+        try
+        {
+            PressE_AtTheCounter(ui);
+
+            AssertThat(ui.Drawer.CurrentPanelId).IsEqual("Shop");
+            AssertThat(RenderedText(Find<Control>(ui.Shop, "ActiveCustomerCard"))).Contains("Buyer1");
+            AssertThat(ui.Adapter.AppliedThisPhase.OfType<OpenCounterAction>().Count()).IsEqual(1);
+
+            PressE_AtTheCounter(ui); // stepping up again leaves the same customer alone
+            AssertThat(ui.Adapter.AppliedThisPhase.OfType<OpenCounterAction>().Count()).IsEqual(1);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>An open counter holds the day, so walking up never opens one that cannot lead to a
+    /// sale, and never reopens one the player closed.</summary>
+    [TestCase]
+    public void SteppingUp_WithNothingToSell_OrAfterClosing_OpensNothing()
+    {
+        var world = SingleHeroGuaranteedBuyState();
+        var ui = MountMainUi(new SimAdapter(world with { Player = world.Player with { Shelf = ImmutableList<ShelfEntry>.Empty } }));
+        try
+        {
+            PressE_AtTheCounter(ui);
+            AssertThat(ui.Adapter.AppliedThisPhase.OfType<OpenCounterAction>().Count()).IsEqual(0);
+            AssertThat(Find<Button>(ui.Shop, "OpenCounter").Disabled).IsFalse(); // still the player's to choose
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+
+        ui = MountMainUi(new SimAdapter(world));
+        try
+        {
+            PressE_AtTheCounter(ui);
+            PressEnabled(ui.Shop, "CloseCounter");
+            PressE_AtTheCounter(ui);
+            AssertThat(ui.Adapter.AppliedThisPhase.OfType<OpenCounterAction>().Count()).IsEqual(1);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    [TestCase]
+    public void OutsideTheMorning_TheCounterSaysWhyItIsEmpty_AndWhenThatChanges()
+    {
+        var ui = MountMainUi(new SimAdapter(SingleHeroGuaranteedBuyState() with { Phase = DayPhase.Evening }));
+        try
+        {
+            PressE_AtTheCounter(ui);
+            AssertThat(Find<Label>(ui.Shop, "CounterClosedReason").Text).Contains("Next customers: morning");
+            AssertThat(ui.Shop.FindChild("OpenCounter", recursive: true, owned: false)).IsNull();
+            AssertThat(ui.Adapter.AppliedThisPhase.OfType<OpenCounterAction>().Count()).IsEqual(0);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     /// <summary>With someone at the counter, only the card says who: the "first at the counter" line
     /// used to go on naming the morning's first customer after they had left.</summary>
     [TestCase]
@@ -446,6 +585,9 @@ public class CounterPanelTests
             }
 
             AssertThat(Find<Label>(ui.Shop, "CounterTerms").Text).Contains("no longer on your shelf");
+
+            // Nothing left to lose, so the bell has nothing to ask about.
+            AssertThat(ui.Shop.AskBeforeLeavingCounter()).IsFalse();
         }
         finally
         {
@@ -827,8 +969,14 @@ public class CounterPanelTests
             PressEnabled(ui.Shop, "Accept");
 
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
-            AssertThat(feedback).Contains("Sold Test Blade to Buyer1 for 45g");
             AssertThat(feedback).Contains("Buyer2 is up next");
+
+            // #1019: the receipt names buyer, item and price, and matches the gold that came in.
+            AssertThat(Find<Label>(ui.Shop, "SoldToday").Text).IsEqual("Sold today: Test Blade to Buyer1 for 45g.");
+            AssertThat(ui.Adapter.CurrentState.Player.Gold - state.Player.Gold).IsEqual(45);
+
+            PressEnabled(ui.Shop, "CloseCounter"); // and it is still there after the next thing happens
+            AssertThat(Find<Label>(ui.Shop, "SoldToday").Text).Contains("Test Blade to Buyer1 for 45g");
         }
         finally
         {
@@ -861,7 +1009,7 @@ public class CounterPanelTests
 
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
             AssertThat(feedback).Contains("Named a price of 8g");
-            AssertThat(feedback).Contains("sold Test Blade 801 to Buyer1 for 8g");
+            AssertThat(Find<Label>(ui.Shop, "SoldToday").Text).Contains("Test Blade 801 to Buyer1 for 8g");
             AssertThat(feedback).Contains("felt like a fleece");
             AssertThat(feedback).Contains("goodwill dropped");
             AssertThat(feedback).Contains("Buyer2 is up next");
@@ -1005,7 +1153,7 @@ public class CounterPanelTests
 
             // Exists and reachable — throws if missing.
             var button = Find<Button>(ui.Shop, "CounterForgeIt");
-            AssertThat(button.Text).IsEqual("Forge something for them");
+            AssertThat(button.Text).IsEqual("Forge it, Buyer1 waits");
         }
         finally
         {
