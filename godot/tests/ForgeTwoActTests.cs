@@ -303,10 +303,8 @@ public class ForgeTwoActTests
                 .OverrideFailureMessage("A Space press right on the heels of the last strike started or ended the quench.")
                 .IsFalse();
 
-            for (var i = 0; i < 600 && !quench.ReadyToStart; i++)
-            {
-                await player.Frames(1);
-            }
+            quench._Process(QuenchMinigame.HandsOffSeconds); // the rest, on the overlay's own clock
+            AssertThat(quench.ReadyToStart).IsTrue();
 
             var heatAtHandoff = quench.HeatYPermille;
             await player.Frames(5);
@@ -624,9 +622,11 @@ public class ForgeTwoActTests
     }
 
     /// <summary>However hot the piece arrives, the gold band must stay open long enough to press in.</summary>
-    [TestCase(1000)]
-    [TestCase(600)]
-    public void TheGoldBand_IsOpenForAFairWhile_BeforeTimeRunsOut(int heat)
+    [TestCase(1000, 50)]
+    [TestCase(1000, 144)]
+    [TestCase(1000, 600)]
+    [TestCase(600, 600)]
+    public void TheGoldBand_IsOpenForAFairWhile_BeforeTimeRunsOut(int heat, int fps)
     {
         foreach (var tier in new[] { 1, 3 })
         {
@@ -639,15 +639,15 @@ public class ForgeTwoActTests
                 var open = 0.0;
                 while (!quench.Completed)
                 {
-                    quench.Advance(0.02);
+                    quench.Advance(1.0 / fps);
                     if (!quench.Completed && Math.Abs(quench.HeatYPermille - quench.TargetTroughPermille) <= quench.BandHalfWidthPermille)
                     {
-                        open += 0.02;
+                        open += 1.0 / fps;
                     }
                 }
 
                 AssertThat(open >= 0.5)
-                    .OverrideFailureMessage($"Tier {tier} from heat {heat}: the gold band was open for only {open:0.00}s.")
+                    .OverrideFailureMessage($"Tier {tier} from heat {heat} at {fps} fps: the gold band was open for only {open:0.00}s.")
                     .IsTrue();
             }
             finally
