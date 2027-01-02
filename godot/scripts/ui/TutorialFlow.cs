@@ -1290,16 +1290,14 @@ public sealed partial class TutorialFlow : PanelContainer
     /// <summary>W1-6 (#1011, Brian's note 5: "The intro text stays even after opening the forge"):
     /// once the workshop drawer is open, the first two steps name the exact button the player now
     /// sees. Null when the advisor has no concrete action for this step, which keeps the old line.
-    /// The button words match <c>ForgePanel</c>'s own labels ("Buy 1", "Work the forge", ...).</summary>
+    /// The button words match <c>ForgePanel</c>'s own labels ("Buy 2", "Forge it", ...).</summary>
     private string? DrawerButtonLine(TutorialStep step, IReadOnlyList<Suggestion> suggestions)
     {
         var action = suggestions.Count > 0 ? suggestions[0].Action : null;
         switch (step, action)
         {
             case (TutorialStep.BuyMaterial or TutorialStep.Craft, BuyMaterialAction buy):
-                return buy.Quantity > 1
-                    ? $"Press **Buy 1** beside {buy.MaterialKey}, {buy.Quantity} times."
-                    : $"Press **Buy 1** beside {buy.MaterialKey}.";
+                return $"Press **Buy {buy.Quantity}** beside {buy.MaterialKey}."; // the card sells what is missing in one press
             case (TutorialStep.BuyMaterial or TutorialStep.Craft, CraftAction craft):
                 var name = GameSim.Professions.ProfessionRegistry.AllRecipes.TryGetValue(craft.RecipeId, out var recipe)
                     ? recipe.Name
@@ -1314,10 +1312,10 @@ public sealed partial class TutorialFlow : PanelContainer
     /// station (see <see cref="SetWorkshopVocab"/>); mirrors <c>ForgePanel</c>'s own button text.</summary>
     private string HandCraftButtonLabel => _craftStationId switch
     {
-        "cauldron" => "Brew (puzzle)",
-        "bench" => "Assemble (bench)",
-        "scrape-frame" => "Scrape the hide",
-        "anvil" => "Work the forge",
+        "cauldron" => Panels.ForgePanel.BrewVerb,
+        "bench" => Panels.ForgePanel.AssembleVerb,
+        "scrape-frame" => Panels.ForgePanel.ScrapeVerb,
+        "anvil" => Panels.ForgePanel.ForgeVerb,
         _ => "Craft",
     };
 

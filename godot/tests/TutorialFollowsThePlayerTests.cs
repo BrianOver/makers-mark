@@ -64,7 +64,7 @@ public class TutorialFollowsThePlayerTests
 
             AssertThat(drawerOpen)
                 .OverrideFailureMessage($"With the forge drawer open the line still read: \"{drawerOpen}\"")
-                .Contains("Buy 1");
+                .Contains("Buy 2");
             AssertThat(drawerOpen).IsNotEqual(inRoom);
 
             ui.Drawer.Close();

@@ -158,8 +158,7 @@ public static class QualityRoller
         var band = BandFor(effective);
         var preCeilingBand = band;
 
-        var masteryGrade = quality.MaterialMasteryNode is { } mastery && unlockedTalents.Contains(mastery) ? 1 : 0;
-        var materialStep = materialGrade + masteryGrade - recipe.Tier;
+        var materialStep = MaterialStep(recipe, materialGrade, unlockedTalents, quality);
         if (MaterialCeiling(materialStep) is { } ceiling && band > ceiling)
         {
             band = ceiling;
@@ -194,6 +193,17 @@ public static class QualityRoller
     };
 
     /// <summary>The material-grade ceiling (PKD3): <see langword="null"/> = uncapped.</summary>
+    /// <summary>The best grade this recipe can reach by hand in a material of
+    /// <paramref name="materialGrade"/>: the same step <see cref="RollActive"/> caps its roll with,
+    /// so a screen can say it before the craft without keeping its own copy of the rule.</summary>
+    public static QualityGrade BestGradeWith(
+        Recipe recipe, int materialGrade, ImmutableSortedSet<string> unlockedTalents, ProfessionQualityModel quality) =>
+        MaterialCeiling(MaterialStep(recipe, materialGrade, unlockedTalents, quality)) ?? QualityGrade.Masterwork;
+
+    private static int MaterialStep(
+        Recipe recipe, int materialGrade, ImmutableSortedSet<string> unlockedTalents, ProfessionQualityModel quality) =>
+        materialGrade + (quality.MaterialMasteryNode is { } mastery && unlockedTalents.Contains(mastery) ? 1 : 0) - recipe.Tier;
+
     private static QualityGrade? MaterialCeiling(int materialStep) => materialStep switch
     {
         <= -1 => QualityGrade.Fine,

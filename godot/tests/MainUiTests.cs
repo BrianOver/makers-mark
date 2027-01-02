@@ -191,9 +191,9 @@ public class MainUiTests
         {
             AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Morning);
             var key = GameSim.Materials.MaterialRegistry.PricedPool[0];
-            Press(ui.Forge, $"BuyMat_{key}");
+            Press(ui.Forge, $"BuyMat_{key}"); // the first card's own button: it buys what that recipe is short
             var text = RenderedText(ui.Forge);
-            AssertThat(text).Contains($"Bought 1 {key}");
+            AssertThat(text).Contains($"Bought {ui.Adapter.CurrentState.Player.Materials[key]} {key}");
             // P2-HONEST-04 (family C): these two used to name the 2026-08 literals "resolves when"
             // and "Press Advance". Both were rewritten out of SimPanel.Confirm, so the pair went
             // tautologically green — asserting the absence of words nothing in the game says. The

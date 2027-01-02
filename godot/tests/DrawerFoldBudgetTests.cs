@@ -295,14 +295,12 @@ public class DrawerFoldBudgetTests
     }
 
     /// <summary>
-    /// Law 7, named directly. "What This Needs" is the one folded block that carries a COST — the
-    /// material a craft consumes and how far short the player is — and a fold that hides a cost
-    /// turns an informed decision into a blind one. So the disclosure's header, which never
-    /// collapses, has to keep naming the shortfall AND keep offering the buy; the body only ever
-    /// holds the longer explanation.
+    /// Law 7, named directly: a craft's cost has to be readable before the craft. #1018 moved it from
+    /// a folded section onto the recipe card itself, so a freshly opened Forge must show, with no
+    /// scroll and no press, how much of the material the first recipe has and needs, and sell the rest.
     /// </summary>
     [TestCase]
-    public async Task ForgeNeedsDisclosure_Collapsed_StillNamesTheShortfall_AndStillOffersTheBuy()
+    public async Task TheFirstRecipeCard_NamesItsShortfall_AndSellsIt_WithoutScrolling()
     {
         var ui = MountMainUi(ScriptedSession.StartAdapter());
         try
@@ -311,43 +309,31 @@ public class DrawerFoldBudgetTests
             ui.OpenPanel("Forge");
             await SettleLayout(ui);
 
-            var needs = Find<Control>(ui.Forge, "NeedsSection");
-            var body = needs.FindChild("SectionBody", recursive: true, owned: false) as Control;
-            AssertThat(body)
-                .OverrideFailureMessage("NeedsSection is not a disclosure — it has no foldable SectionBody.")
-                .IsNotNull();
-            AssertThat(body!.IsVisibleInTree())
-                .OverrideFailureMessage(
-                    "\"What This Needs\" opens expanded. The ruling folds it by default — that is where the " +
-                    "73px the craft verb was short comes from.")
-                .IsFalse();
-
-            var summary = needs.FindChild("DisclosureSummary", recursive: true, owned: false) as Label;
-            AssertThat(summary).IsNotNull();
-            AssertThat(summary!.Text)
-                .OverrideFailureMessage(
-                    "The collapsed \"What This Needs\" header says nothing. With the body shut this line is " +
-                    "the ONLY place the craft's material cost is named, so an empty one makes the craft " +
-                    "decision blind (law 7 — skipping stays legal and its cost is named in copy).")
-                .IsNotEmpty();
-            AssertThat(summary.Text)
-                .OverrideFailureMessage(
-                    $"The collapsed header reads \"{summary.Text}\" — it must name the material and the " +
-                    "shortfall (have/need), not just a title.")
-                .Contains("/");
-            AssertThat(summary.IsVisibleInTree()).IsTrue();
-
-            // And the verb itself: day 1's instructed purchase is one press away with the section
-            // folded — which is what keeps TutorialKeepsUpTests honest without moving the block.
             var buy = ScreenObservation.ClickableButtons(ui.Forge, ui.GetViewport())
                 .FirstOrDefault(b => b.Name.ToString().StartsWith("BuyMat_", StringComparison.Ordinal));
             AssertThat(buy)
                 .OverrideFailureMessage(
-                    "No BuyMat_ button is clickable in a freshly opened Forge with \"What This Needs\" " +
-                    "collapsed. The buy lives in the disclosure's HEADER precisely so folding the body " +
-                    "cannot take day 1's one instructed action away.\n" +
-                    ScreenObservation.DescribeButtons(ui.Forge, ui.GetViewport()))
+                    "No BuyMat_ button is clickable in a freshly opened Forge, so day 1's one instructed "
+                    + "purchase is out of reach.\n" + ScreenObservation.DescribeButtons(ui.Forge, ui.GetViewport()))
                 .IsNotNull();
+
+            var material = buy!.Name.ToString()["BuyMat_".Length..];
+            var row = (Control)buy.GetParent();
+            var text = RenderedText(row);
+            AssertThat(text.Contains(material) && text.Contains('/'))
+                .OverrideFailureMessage($"The row beside the Buy button reads \"{text}\"; it must name the material and have/need.")
+                .IsTrue();
+
+            // And the craft itself is on screen too: one look answers "what, with what, and how".
+            AssertThat(ScreenObservation.ClickableButtons(ui.Forge, ui.GetViewport())
+                    .Any(b => b.Name.ToString().StartsWith("WorkForge_", StringComparison.Ordinal)))
+                .OverrideFailureMessage("The first card's hand-craft button is below the fold on a fresh open.")
+                .IsTrue();
+
+            AssertThat(Find<Button>(ui.Forge, "ForgeTab_materials").IsVisibleInTree())
+                .OverrideFailureMessage("Day 1 shows the Materials tab: nineteen rows for a player who needs two copper.")
+                .IsFalse();
+            AssertThat(Find<Button>(ui.Forge, "ForgeTab_foundry").IsVisibleInTree()).IsFalse();
         }
         finally
         {

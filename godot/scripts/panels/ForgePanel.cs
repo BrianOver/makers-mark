@@ -50,6 +50,19 @@ public partial class ForgePanel : SimPanel
     /// <c>ShopPanel.ItemArtSize</c> so an item's icon reads at the same weight everywhere.</summary>
     private const float RecipeArtSize = 56f;
 
+    /// <summary>The one primary button on a recipe card, per bench. The tutorial's own line names
+    /// the same button (<c>TutorialFlow.HandCraftButtonLabel</c>), so both read it here.</summary>
+    public const string ForgeVerb = "Forge it";
+
+    /// <inheritdoc cref="ForgeVerb"/>
+    public const string BrewVerb = "Brew it";
+
+    /// <inheritdoc cref="ForgeVerb"/>
+    public const string AssembleVerb = "Assemble it";
+
+    /// <inheritdoc cref="ForgeVerb"/>
+    public const string ScrapeVerb = "Scrape it";
+
     /// <summary>Sane minimum width (px) for a recipe card's info column (R7-class guard) — a long
     /// recipe name must keep enough room to wrap at word boundaries, not mid-word.</summary>
     private const float RecipeInfoColumnMinWidth = 180f;
@@ -145,27 +158,6 @@ public partial class ForgePanel : SimPanel
     // are the house idiom -- ToggleMode buttons whose exclusivity is the panel's own state plus a
     // redraw -- so this follows that rather than introducing a second convention.
     private readonly Dictionary<string, Button> _tabButtons = new();
-
-    // U-T7-2 (register #149, constraint 2): the craft section's own needs row. Landing a bare open
-    // on "craft" alone broke day 1 outright in the first attempt at this unit -- the tutorial's
-    // first instruction is "Buy 2 copper", the vendor had moved behind a tab, and the tutorial was
-    // telling the player to do something the screen it had just opened no longer offered (six tests
-    // named it). So the craft section carries the ONE buy the recipe in front of the player needs.
-    // Exactly one row, not a block: the fold budget here is measured and tight (see EnsureBuilt's
-    // own history -- a few px has buried "Work the forge" before), and the full picture of what
-    // needs buying is the Materials tab's nineteen rows and the todo list, not this.
-    private Control? _needsSectionRoot;
-    private VBoxContainer? _needsRows;
-
-    /// <summary>The 481px-drawer re-lay (owner ruling 2026-09-14): "What This Needs" is a
-    /// <see cref="UiKit.Disclosure"/> now, so the block that used to cost 129px of a 386px visible
-    /// scroll costs a header row. <see cref="_needsSummary"/> is the line that never collapses —
-    /// it carries the shortfall (and, when the buy is refused, the reason verbatim, P2-SCREEN-23),
-    /// so the craft decision stays informed with the body shut (law 7). <see cref="_needsVerbSlot"/>
-    /// holds the day-1 <c>BuyMat_</c> button in that same never-collapsing header, which is what
-    /// keeps <c>TutorialKeepsUpTests</c> honest without moving the section anywhere.</summary>
-    private Label? _needsSummary;
-    private HBoxContainer? _needsVerbSlot;
 
     /// <summary>The Modifiers disclosure's never-collapsing summary line — see
     /// <see cref="UpdateModifiersSummary"/>.</summary>
@@ -494,6 +486,11 @@ public partial class ForgePanel : SimPanel
         foreach (var pair in _tabButtons)
         {
             pair.Value.SetPressedNoSignal(pair.Key == section);
+        }
+
+        if (Adapter is not null)
+        {
+            ShowReachedTabs(_devStagedState ?? Adapter.CurrentState);
         }
 
         // U-T7-2: the vendor list and the craft needs row share the BuyMat_<key> name, so exactly
@@ -829,16 +826,10 @@ public partial class ForgePanel : SimPanel
 
         Clear(_recipeRows!);
         Clear(_talentRows!);
-        Clear(_needsRows!);
-        Clear(_needsVerbSlot!);
-        // U-T7-2: the needs row names the material the FIRST rendered, tier-unlocked recipe card
-        // consumes -- the same recipe/material pair the card right below it shows, resolved through
-        // SelectedMaterialOr so the material dropdown moves the needs row with it. Captured inside
-        // the loop rather than re-derived, so the ordering rule (tier, then RecipeId) can never
-        // drift between the card list and the row that claims to describe its top entry.
-        string? needsKey = null;
-        var needsQuantity = 0;
-        var needsRecipeName = string.Empty;
+        // #1018: each card says what it needs and sells it. BuyMat_<key> is the name the tutorial, the
+        // pilot and many tests press, and exactly one of them exists at a time: the first card carries
+        // it, every later card's button is BuyFor_<recipe>.
+        var firstBuyBuilt = false;
         // P2-PEOPLE-22: one marcher per gap slot, computed once per Refresh (not once per card —
         // every recipe of the same slot names the SAME sim-decided fact, so this is read once and
         // looked up below, never recomputed per card).
@@ -923,13 +914,6 @@ public partial class ForgePanel : SimPanel
                     continue;
                 }
 
-                if (needsKey is null)
-                {
-                    needsKey = material;
-                    needsQuantity = needed;
-                    needsRecipeName = recipe.Name;
-                }
-
                 var card = Card($"RecipeCard_{recipe.RecipeId}");
                 _recipeRows!.AddChild(card);
                 var cardBody = new VBoxContainer();
@@ -1005,28 +989,40 @@ public partial class ForgePanel : SimPanel
                 // state.Player.Materials the gate below reads — the kernel's CraftAction stays
                 // the real gate; a stale-enabled press is still honestly rejected downstream.
                 //
-                // Wrapping, not a plain HBox (repo task #100): this row's child count is NOT fixed —
-                // completing a craft adds a "Forge another like it" button here mid-session
-                // (_lastForgeTraces below), and an HBox's minimum width is the sum of its children.
-                // That pushed the whole scroll body from 570px to 754px in a 600px-wide drawer
-                // (measured), shifting every later-laid-out control sideways by the new button's
-                // width — a Talent "Unlock" button was observed landing under an unrelated card.
-                // Same fix as SimPanel.AddWrappingRow's own precedent (DemandPanel's bounty floor
-                // chips): wrap instead of growing. See NoPanel_DemandsMoreWidthThanTheDrawerGivesIt_
-                // AfterACompletedCraft (HumanPlaytestTests.cs), which failed red before this line.
-                var controlsRow = AddWrappingRow(cardBody);
-                // P2-SCREEN-09 bug fix: this used to print the RAW recipe.MaterialQuantity while
-                // every gate below reads the efficiency-adjusted `needed` — with the material-
-                // efficiency talent unlocked the chip read "copper 2x (have 1)" on a craft that
-                // was perfectly legal. `needed` is the same number the buttons below gate on.
-                // P2-HONEST-05: lowercased (not Title Case) — matches every OTHER material mention on
-                // this card/panel (the vendor row, the needs row, the sim's own rejection prose) and
-                // keeps ForgeCraftTests' "renders the chosen material" checks (which read this exact
-                // chip) looking for the same lowercase word they always have.
+                // `needed` is the efficiency-adjusted number every gate below reads, never the raw
+                // recipe quantity (P2-SCREEN-09), and the material name is lower case like every other
+                // mention of a material here (P2-HONEST-05).
                 var materialLabel = MaterialRegistry.Require(material).DisplayName.ToLowerInvariant();
-                controlsRow.AddChild(StatChip(
-                    materialLabel, $"{needed}x (have {have})",
+                var needRow = AddWrappingRow(cardBody);
+                needRow.AddChild(StatChip(
+                    materialLabel, $"{have}/{needed}",
                     affordable ? UiKit.ChipTone.Positive : UiKit.ChipTone.Neutral));
+                if (craftSectionShowing && MaterialRegistry.PricedPool.Contains(material))
+                {
+                    // What is missing in one press (one action slot, not one each), and one more once
+                    // there is enough, for a player stocking up. Same purchase, gate and reasons as
+                    // the Morning Vendor's own row.
+                    var buyQuantity = Math.Max(1, needed - have);
+                    var buyGate = MaterialGate(material, buyQuantity);
+                    var buyName = firstBuyBuilt ? $"BuyFor_{recipe.RecipeId}" : $"BuyMat_{material}";
+                    firstBuyBuilt = true;
+                    var buy = AddButton(needRow, buyName, $"Buy {buyQuantity} · {buyGate.Quote}g", new Verdict(buyGate.Legal, buyGate.WhyNot),
+                        () => OnBuyMaterialPressed(material, buyQuantity));
+                    MakePrimary(buy, buyGate.Legal && !affordable); // the next step until there is enough; then the craft is
+                }
+
+                if (profession.ActiveCraft && RecipeTable.MaterialGrades.TryGetValue(material, out var materialGrade))
+                {
+                    // The ceiling before the craft, not after it: the material is a choice only if the
+                    // player can see what it costs them.
+                    var best = QualityRoller.BestGradeWith(recipe, materialGrade, unlocked, profession.Quality);
+                    needRow.AddChild(StatChip("Best grade", best.ToString()));
+                }
+
+                // Wrapping, not a plain HBox (repo task #100): "Forge another like it" joins this row
+                // mid-session, and an HBox's minimum width is the sum of its children, which pushed the
+                // whole drawer wider than it is.
+                var controlsRow = AddWrappingRow(cardBody);
 
                 // P2-SCREEN-09: the boolean now routes through ActionLegality (the one legality
                 // authority) instead of the hand-rolled `affordable` local — CraftLegal's own last
@@ -1040,62 +1036,38 @@ public partial class ForgePanel : SimPanel
                     ? $"need {needed} {materialLabel}, have {have}"
                     : $"No action slots left today (0/{ActionBudget.SlotsPerDay}) — try again once {PhaseVocab.Display(state)} ends.";
 
-                // PA6/PKD4: an ACTIVE profession's instant Craft is the null-grade auto-craft
-                // path (competent, hard-capped below Masterwork) — relabeled so it reads as the
-                // explicit fallback beside the minigame, not the only way to craft. A PASSIVE
-                // profession's Craft is unchanged (no minigame exists for it in Phase A).
-                var craftLabel = profession.ActiveCraft ? "Auto-craft (competent)" : "Craft";
-                AddButton(controlsRow, $"Craft_{recipe.RecipeId}", craftLabel, new Verdict(craftLegal, craftWhyNot),
-                    () => OnCraftPressed(recipe.RecipeId), onRefused: SetFeedback);
-
+                // #1018: one primary verb per card, first and coloured, and it is the one that puts the
+                // player's own hands on the piece. Each bench opens its own overlay; all of them gate on
+                // the same CraftAction they end in, so a craft the sim would refuse says so here and not
+                // after it has been played through.
+                var verdict = new Verdict(craftLegal, craftWhyNot);
                 if (profession.ActiveCraft)
                 {
-                    // Each active profession routes to ITS OWN overlay (the template's "don't
-                    // hardcode your profession into ForgeMinigame" rule): blacksmith → the
-                    // real-time forge minigame; alchemy → the discrete reagent-puzzle panel.
-                    if (professionId == AlchemyProfession.Id)
+                    var (verbName, verb, open) = professionId switch
                     {
-                        // Visual-check plan (2026-08-12): "Brew (reagent puzzle)" was the one
-                        // active-craft label longer than every sibling ("Work the forge"/"Assemble
-                        // (bench)"/"Scrape the hide") — long enough that SimPanel.AddWrappingRow
-                        // wrapped this card's controlsRow onto a second line the CraftScroll no
-                        // longer had room for, burying the alchemist's own primary craft verb
-                        // (rendered screenshot, SHOT_PROFESSION=alchemy SHOT_STATE=ForgePanel — the
-                        // first recipe card's controls sliced off at the scroll's bottom edge, the
-                        // same bug class PR #464 fixed for blacksmith). Shortened to match the
-                        // parenthetical-qualifier convention "Assemble (bench)" already uses —
-                        // "reagent" was redundant inside a panel already headed "Apothecary".
-                        // These four overlay-opening buttons all gate on the SAME underlying
-                        // CraftAction the minigame's own On*Finished handler eventually queues
-                        // (craftLegal/craftWhyNot, computed above) — opening the overlay for a
-                        // craft the kernel would reject only defers the honest refusal to the
-                        // worst possible moment (after the player has already played it through).
-                        AddButton(controlsRow, $"Brew_{recipe.RecipeId}", "Brew (puzzle)", new Verdict(craftLegal, craftWhyNot),
-                            () => OnBrewPressed(recipe, material, profession!, unlocked), onRefused: SetFeedback);
-                    }
-                    else if (professionId == EngineeringProfession.Id)
-                    {
-                        AddButton(controlsRow, $"Assemble_{recipe.RecipeId}", "Assemble (bench)", new Verdict(craftLegal, craftWhyNot),
-                            () => OnAssemblePressed(recipe, material, profession!, unlocked), onRefused: SetFeedback);
-                    }
-                    else if (professionId == TanningProfession.Id)
-                    {
-                        AddButton(controlsRow, $"Scrape_{recipe.RecipeId}", "Scrape the hide", new Verdict(craftLegal, craftWhyNot),
-                            () => OnScrapeHidePressed(recipe, material, profession!, unlocked), onRefused: SetFeedback);
-                    }
-                    else
-                    {
-                        AddButton(controlsRow, $"WorkForge_{recipe.RecipeId}", "Work the forge", new Verdict(craftLegal, craftWhyNot),
-                            () => OnWorkForgePressed(recipe, material, profession!, unlocked), onRefused: SetFeedback);
+                        AlchemyProfession.Id => ($"Brew_{recipe.RecipeId}", BrewVerb, (Action)(() => OnBrewPressed(recipe, material, profession!, unlocked))),
+                        EngineeringProfession.Id => ($"Assemble_{recipe.RecipeId}", AssembleVerb, () => OnAssemblePressed(recipe, material, profession!, unlocked)),
+                        TanningProfession.Id => ($"Scrape_{recipe.RecipeId}", ScrapeVerb, () => OnScrapeHidePressed(recipe, material, profession!, unlocked)),
+                        _ => ($"WorkForge_{recipe.RecipeId}", ForgeVerb, () => OnWorkForgePressed(recipe, material, profession!, unlocked)),
+                    };
+                    MakePrimary(AddButton(controlsRow, verbName, verb, verdict, open, onRefused: SetFeedback), craftLegal);
+                }
 
-                        // U7 / loop-structure KTD-C: once THIS recipe+material has a proven trace,
-                        // offer to re-queue it at one click instead of re-playing both acts.
-                        if (_lastForgeTraces.ContainsKey((recipe.RecipeId, material)))
-                        {
-                            AddButton(controlsRow, $"ForgeAnother_{recipe.RecipeId}", "Forge another like it", new Verdict(craftLegal, craftWhyNot),
-                                () => RepeatLastForge(recipe.RecipeId, material), onRefused: SetFeedback);
-                        }
-                    }
+                // The no-hands path. Its label claims no grade: the sim grades it on its own number
+                // (QualityRoller.AutoCraftGrade), and a word like "fair" here would be untrue.
+                var quick = AddButton(controlsRow, $"Craft_{recipe.RecipeId}", profession.ActiveCraft ? "Quick craft" : "Craft", verdict,
+                    () => OnCraftPressed(recipe.RecipeId), onRefused: SetFeedback);
+                if (!profession.ActiveCraft)
+                {
+                    MakePrimary(quick, craftLegal);
+                }
+
+                // U7 / loop-structure KTD-C: once this recipe and material have a proven trace, offer to
+                // re-queue it at one click instead of re-playing both acts.
+                if (_lastForgeTraces.ContainsKey((recipe.RecipeId, material)))
+                {
+                    AddButton(controlsRow, $"ForgeAnother_{recipe.RecipeId}", "Forge another like it", verdict,
+                        () => RepeatLastForge(recipe.RecipeId, material), onRefused: SetFeedback);
                 }
 
                 // U4 (P6b): the masterwork attempt — a purchased GUARANTEE standing right beside
@@ -1260,49 +1232,24 @@ public partial class ForgePanel : SimPanel
             }
         }
 
-        // U-T7-2: the craft section's needs row. One row, naming the material the first recipe card
-        // below it consumes, with the SAME BuyMat_<key> button name and the SAME MaterialGate the
-        // Morning Vendor's own row uses — the two are the identical purchase through the identical
-        // handler, so a player following day 1's "Buy 2 copper" can do it from the screen the
-        // tutorial opened, and every existing "press BuyMat_<key>" test path still resolves to a
-        // real, visible, enabled-for-the-real-reason button. Emitted only when the craft section is
-        // the built one, which is exactly when the vendor list is NOT (constraint 4).
-        _needsSectionRoot!.Visible = craftSectionShowing && needsKey is not null;
-        if (craftSectionShowing && needsKey is not null)
-        {
-            var needsHave = state.Player.Materials.TryGetValue(needsKey, out var needsStock) ? needsStock : 0;
-            var needsGate = MaterialGate(needsKey, 1);
-            var needsName = MaterialRegistry.Require(needsKey).DisplayName.ToLowerInvariant();
-            var needsBuy = new Button { Name = $"BuyMat_{needsKey}", Text = "Buy 1" };
-            var needsMaterial = needsKey;
-            needsBuy.Pressed += () => OnBuyMaterialPressed(needsMaterial, 1);
-            // 481px re-lay (owner ruling 2026-09-14): the buy button and the shortfall go in the
-            // disclosure HEADER, which never collapses. That is what keeps law 7 honest with the
-            // body shut — the cost of not buying ("you have 0 of 2") is on screen, in copy, whether
-            // or not the player ever presses More — and it is also why the day-1 purchase
-            // TutorialKeepsUpTests follows is still one click away with the section collapsed. The
-            // refusal reason rides the same line verbatim (P2-SCREEN-23); a collapsed section may
-            // shorten an explanation, never swallow a refusal.
-            _needsSummary!.Text = needsGate.Legal
-                ? $"{needsName} {needsHave}/{needsQuantity} · {needsGate.Quote}g"
-                : $"{needsName} {needsHave}/{needsQuantity} · {needsGate.Quote}g — {needsGate.WhyNot}";
-            needsBuy.Disabled = !needsGate.Legal;
-            needsBuy.TooltipText = needsGate.Legal ? string.Empty : needsGate.WhyNot;
-            _needsVerbSlot!.AddChild(needsBuy);
+        ShowReachedTabs(state);
+    }
 
-            // The body is everything the always-expanded Section used to show and the header line
-            // does not repeat: the ore's own icon, the full sentence naming which recipe wants it,
-            // and the refusal reason again beside the detail it explains.
-            var detailRow = AddRow(_needsRows!);
-            AddIcon(detailRow, IconRegistry.Ore(needsKey));
-            AddLabel(detailRow, $"{needsName} — {needsRecipeName} needs {needsQuantity}");
-            AddLabel(_needsRows!, $"You have {needsHave} of the {needsQuantity} this recipe needs.");
-            AddLabel(_needsRows!, $"{needsGate.Quote}g each from the Morning Vendor.");
-            if (!needsGate.Legal)
-            {
-                AddLabel(_needsRows!, needsGate.WhyNot);
-            }
-        }
+    /// <summary>#1018: a tab appears when it has something to offer. On day 1 the recipe card itself
+    /// sells what the recipe needs, so the vendor's nineteen rows wait until day 2; the Foundry waits
+    /// until the player owns a foundry supply, has upgraded once, or can pay for the first upgrade.
+    /// Walking up to the shelf or the furnace still opens that section at any time, and a section
+    /// that is open always shows its tab.</summary>
+    private void ShowReachedTabs(GameState state)
+    {
+        var player = state.Player;
+        bool Holds(string key) => player.Materials.TryGetValue(key, out var stock) && stock > 0;
+        _tabButtons["materials"].Visible = state.Day > 1 || LastFocusedSection == "materials";
+        _tabButtons["foundry"].Visible = LastFocusedSection == "foundry"
+            || ForgeTierHandlers.CurrentTierIndex(player) > 0
+            || Holds(ForgeSupplyHandlers.Coal) || Holds(ForgeSupplyHandlers.Flux)
+            || player.Gold >= ForgeTierHandlers.GoldCost[0];
+        ((Control)_tabButtons["craft"].GetParent()).Visible = _tabButtons.Values.Count(tab => tab.Visible) > 1;
     }
 
     /// <summary>
@@ -1528,6 +1475,24 @@ public partial class ForgePanel : SimPanel
     /// <summary>"Forge another like it" (U7 / loop-structure plan KTD-C): re-queue the EXACT trace
     /// the last completed forge of this recipe+material captured — same materials, same slot cost,
     /// same sim scoring path — WITHOUT opening either act. Skips the meter entirely.</summary>
+    /// <summary>Colour the one button that is the point of its row. A refused one keeps the plain
+    /// style: orange must always mean "this works now".</summary>
+    private static void MakePrimary(Button button, bool legal)
+    {
+        if (!legal)
+        {
+            return;
+        }
+
+        button.AddThemeStyleboxOverride("normal", GameTheme.ButtonStylePrimary());
+        button.AddThemeStyleboxOverride("hover", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Hover));
+        button.AddThemeStyleboxOverride("pressed", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Pressed));
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color" })
+        {
+            button.AddThemeColorOverride(state, GameTheme.VoidColor); // dark on orange, as the shop's own button is
+        }
+    }
+
     /// <summary>The recipe's player-facing name in lower case ("buckler"), falling back to the id
     /// only for a recipe the registry does not know.</summary>
     private static string RecipeLabel(string recipeId) =>
@@ -2647,33 +2612,6 @@ public partial class ForgePanel : SimPanel
         _materialSelect.ItemSelected += _ => Refresh();
         selectRow.AddChild(_materialSelect);
 
-        // U-T7-2: FIRST in the craft section, above the modifier selects, and the ordering is
-        // measured rather than chosen. Built below Modifiers, the needs row sat far enough down
-        // CraftScroll that a single purchase — which makes the feedback line visible and so adds a
-        // row above everything — pushed it past the fold, leaving the tab row as the ONLY enabled
-        // control a player could reach (TutorialKeepsUpTests reported exactly that: "On screen:
-        // [Craft | Materials | Foundry]"). It also belongs here on merit: the buy the tutorial's own
-        // day-1 instruction demands outranks three optional selects for a recipe nobody has chosen
-        // yet, which is the arrangement the owner's jank_menu.jpg was complaining about.
-        //
-        // 481px re-lay (owner ruling 2026-09-14): a Disclosure, not a Section. The ordering above is
-        // unchanged — deliberately. Moving this block down is the one fix that is already known to
-        // fail (see the paragraph above, and TutorialKeepsUpTests' own report), so what shrinks is
-        // its HEIGHT, not its address: the header strip stays, carrying the shortfall and the buy
-        // button itself, and only the explanatory detail folds away.
-        var needsSection = UiKit.Disclosure("What This Needs");
-        needsSection.Root.Name = "NeedsSection";
-        _craftViewRoot.AddChild(needsSection.Root);
-        _needsSectionRoot = needsSection.Root;
-        _needsSummary = needsSection.Summary;
-        // The verb lives in the header, LEFT of the More/Less toggle — so a collapsed disclosure
-        // still offers the one purchase day 1 instructs the player to make.
-        _needsVerbSlot = new HBoxContainer { Name = "NeedsVerbSlot" };
-        needsSection.Header.AddChild(_needsVerbSlot);
-        needsSection.Header.MoveChild(_needsVerbSlot, needsSection.Toggle.GetIndex());
-        _needsRows = new VBoxContainer { Name = "NeedsRows" };
-        needsSection.Body.AddChild(_needsRows);
-
         // Phase C U-C1 slice 2: modifier composition — one selector per family, each populated with
         // "(none)" plus the registered modifiers of that family. Read in OnCraftPressed.
         // UI-5: Title Case Section wrapper (was an ALL-CAPS AddHeader label) — matches ShopPanel's
@@ -2684,7 +2622,7 @@ public partial class ForgePanel : SimPanel
         // and the header says so ("none chosen") rather than leaving the player to guess whether
         // there was anything to pick. Deliberately NOT moved below the recipe list — that list
         // measures ~5909px, so "below" is "unreachable".
-        var modifiersSection = UiKit.Disclosure("Modifiers (Optional)");
+        var modifiersSection = UiKit.Disclosure("Extras (optional)");
         _modifiersSummary = modifiersSection.Summary;
         _craftViewRoot.AddChild(modifiersSection.Root);
         // Register #149: was a plain AddRow of three bare OptionButtons — three anonymous "(none)"
@@ -2874,13 +2812,7 @@ public partial class ForgePanel : SimPanel
             HideCeremony();
             ShelveRequested?.Invoke(_ceremonyItemId);
         });
-        shelve.AddThemeStyleboxOverride("normal", GameTheme.ButtonStylePrimary());
-        shelve.AddThemeStyleboxOverride("hover", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Hover));
-        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color" })
-        {
-            shelve.AddThemeColorOverride(state, GameTheme.VoidColor); // dark on orange, as the shop's own button is
-        }
-
+        MakePrimary(shelve, legal: true);
         AddButton(answers, "ForgeCeremonySkip", "Done", Verdict.Ok, HideCeremony);
     }
 

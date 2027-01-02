@@ -528,7 +528,7 @@ public class EngineeringBenchTests
             AssertThat(craft!.Text)
                 .OverrideFailureMessage(
                     "An active profession's instant Craft must read as the fallback, not the default.")
-                .Contains("Auto-craft (competent)");
+                .Contains("Quick craft");
         }
         finally
         {

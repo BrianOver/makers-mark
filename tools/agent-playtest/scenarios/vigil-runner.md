@@ -42,7 +42,7 @@ fast rather than trust it blind:
   starting balance (`GameFactory.StartingPlayerGold`) alongside the 9g runner fee due on day 2.
 - `Craft_field-salve` (`ForgePanel.cs:643`, `OnCraftPressed`) queues a BARE `CraftAction("field-salve",
   "copper")` -- no `Puzzle`, no `PerformanceGrade` -- the plain craft button next to (not the) minigame
-  path, present for every recipe regardless of profession (`craftLabel` is "Auto-craft (competent)" for
+  path, present for every recipe regardless of profession (`craftLabel` is "Quick craft" for
   an active-craft profession like Blacksmith, but it is the SAME button, SAME bare `CraftAction` shape).
   `CraftingHandlers.ApplyCraft` accepts a null `Puzzle` unconditionally (every puzzle-shape guard is
   gated on `action.Puzzle is not null`) -- this predates the forge minigame (U7) and stays kernel-legal
