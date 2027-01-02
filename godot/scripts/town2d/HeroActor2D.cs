@@ -771,11 +771,16 @@ public partial class HeroActor2D : Node2D
     private static TextureRect BuildMarkGlyph() => new()
     {
         Name = "MarkGlyph",
+        // Order matters. Seen in the running game, 2027-01-02: the hero carrying the player's work
+        // walked to the Mine Gate under a dark box several tiles wide. An initializer assigns in
+        // written order, and Size was set while the rect still took its minimum size from the
+        // texture, so the 8px request was raised to the glyph's native size and stayed there.
+        // IgnoreSize first, then the texture, then the size.
+        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
         Texture = IconRegistry.Glyph("rune"),
         Position = new Vector2(-12f, -1f),
         Size = new Vector2(8f, 8f),
-        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
         MouseFilter = Control.MouseFilterEnum.Ignore,
         Visible = false,
     };

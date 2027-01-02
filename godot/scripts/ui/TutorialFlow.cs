@@ -1417,6 +1417,12 @@ public sealed partial class TutorialFlow : PanelContainer
             // follows them out" framing collapses around the two required facts (MustName: "Mine
             // Gate", "top of the screen"); the literal bell-verb/building substrings TutorialFlowTests
             // pins ("Send them off", "Mine Gate") still come through the same interpolations.
+            // Seen in the running game, 2027-01-02: during the send-off itself this still said to
+            // press the button the player had just pressed. Once the bell has rung it says what is
+            // happening and names the one control that is live for it.
+            TutorialStep.WatchDeparture when state.Phase != DayPhase.Morning =>
+                $"{StepPrefix(def)}: They are leaving by the **{BuildingDisplayName(def.Anchor.Key!)}**. " +
+                "**👁 Watch** (top of the screen) follows them down.",
             TutorialStep.WatchDeparture =>
                 $"{StepPrefix(def)}: Press **{MorningBell(state)}** (top of the screen) — the view " +
                 $"follows them to the **{BuildingDisplayName(def.Anchor.Key!)}**.",
