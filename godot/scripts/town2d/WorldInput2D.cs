@@ -50,10 +50,53 @@ public partial class WorldInput2D : Node2D
     /// zones for proximity to register — any <see cref="CollisionObject2D"/> works, matching
     /// whatever collision layer <c>PlayerController2D</c> uses) and the full building list to scan
     /// — call once before relying on <see cref="_PhysicsProcess"/>.</summary>
-    public void Configure(Node2D player, IReadOnlyList<Building2D> buildings)
+    /// <param name="labelsOnlyWhenNear">Plan rule for rooms (issue #1011): a station's nametag
+    /// shows only while the player is within <see cref="LabelRevealDistance"/> of it, or while the
+    /// tutorial points at it. In a room drawn large, six nametags at once covered the furniture
+    /// they named. False (the town) leaves every nametag showing, as a landmark.</param>
+    public void Configure(Node2D player, IReadOnlyList<Building2D> buildings, bool labelsOnlyWhenNear = false)
     {
+        // Leaving a near-only list: put its nametags back, so nothing stays hidden by a rule that
+        // no longer applies to it.
+        if (_labelsOnlyWhenNear)
+        {
+            foreach (var building in _buildings)
+            {
+                if (IsInstanceValid(building))
+                {
+                    building.NameLabel.Visible = true;
+                }
+            }
+        }
+
         _player = player;
         _buildings = buildings;
+        _labelsOnlyWhenNear = labelsOnlyWhenNear;
+        RefreshLabels();
+    }
+
+    /// <summary>How close, in world pixels, the player must be for a station's nametag to show
+    /// when <see cref="Configure"/> asked for near-only labels. Three and a half tiles: the
+    /// stations either side of the one the player faces still name themselves.</summary>
+    public const float LabelRevealDistance = 56f;
+
+    private bool _labelsOnlyWhenNear;
+
+    /// <summary>Applies the near-only nametag rule once. Runs every physics frame; public so a
+    /// test can apply it without waiting for one.</summary>
+    public void RefreshLabels()
+    {
+        if (!_labelsOnlyWhenNear || _player == null)
+        {
+            return;
+        }
+
+        foreach (var building in _buildings)
+        {
+            var near = building.GlobalPosition.DistanceTo(_player.GlobalPosition) <= LabelRevealDistance;
+            var pointedAt = building.TutorialArrow is { Visible: true };
+            building.NameLabel.Visible = near || pointedAt || building == ActiveTarget;
+        }
     }
 
     public override void _PhysicsProcess(double delta)
@@ -72,10 +115,12 @@ public partial class WorldInput2D : Node2D
             // here (SetTarget's own no-op guard, the interact/cancel presses below) already lives
             // in this method, not scattered across property setters.
             SetTarget(null);
+            RefreshLabels();
             return;
         }
 
         SetTarget(FindNearestOverlapping());
+        RefreshLabels(); // after the target is settled, so a nametag never lags it by a frame
 
         if (Input.IsActionJustPressed("interact"))
         {

@@ -111,7 +111,7 @@ public class ForgeGestureTests
                 .OverrideFailureMessage("setup: a quick Shift tap must latch the pump before the mouse gets involved")
                 .IsTrue();
 
-            await player.Click("Bellows"); // the MOUSE stops it -- a real click, not a method call
+            await player.Click("Shift"); // the MOUSE stops it -- a real click, not a method call
 
             AssertThat(forge.IsPumping)
                 .OverrideFailureMessage("setup: clicking the Bellows button must stop the pump")

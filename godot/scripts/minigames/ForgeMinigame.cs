@@ -288,16 +288,33 @@ public sealed partial class ForgeMinigame : PanelContainer
     /// from the screen: neither was something the player could act on (#1011 rule 4).</summary>
     public int ShapedPercent => Math.Clamp(ShapeXPermille * 100 / Math.Max(1, ShapingFinishPermille), 0, 100);
 
-    /// <summary>W1-2: the heat as a word the player can act on. "Cold" wants the bellows,
-    /// "White-hot" wants the hammer now; everything between is simply hot enough to work.</summary>
+    /// <summary>How far either side of the forging line still counts as good heat, in permille.</summary>
+    public const int GoodHeatHalfWidthPermille = 90;
+
+    /// <summary>The good band for where the shaping has got to: the forging line the sim scores
+    /// against, plus or minus <see cref="GoodHeatHalfWidthPermille"/>. It climbs as the piece takes
+    /// shape. The gauge, the status line and the strike word all read these two numbers, so they can
+    /// never disagree.</summary>
+    public int GoodHeatFromPermille =>
+        Math.Max(ColdBilletHeatPermille + 1, ForgePath.HeatAt(Path, ShapeXPermille) - GoodHeatHalfWidthPermille);
+
+    /// <inheritdoc cref="GoodHeatFromPermille"/>
+    public int GoodHeatToPermille => Math.Min(999, ForgePath.HeatAt(Path, ShapeXPermille) + GoodHeatHalfWidthPermille);
+
+    /// <summary>The heat as the word written on the gauge beside it: "Cold" wants the bellows,
+    /// "Too hot" wants the hammer, which cools it.</summary>
     public string HeatWord =>
-        HeatYPermille <= ColdBilletHeatPermille ? "Cold"
-        : HeatYPermille >= 1000 ? "White-hot"
-        : "Hot";
+        HeatYPermille < GoodHeatFromPermille ? "Cold"
+        : HeatYPermille > GoodHeatToPermille ? "Too hot"
+        : "Good";
+
+    /// <summary>What the last blow was, for the word that jumps off the billet: heat first, because
+    /// a cold billet barely moves however well the beat was met. Empty until a strike lands.</summary>
+    public string LastStrikeWord { get; private set; } = string.Empty;
 
     /// <summary>The line under the shape bar: the heat word, then what to do about it. One short
     /// sentence, never a number. tools/agent-playtest/pilot.ps1 reads "Shaped N%", the heat word
-    /// and ", pumping".</summary>
+    /// and ", pumping". The heat word is the gauge's own.</summary>
     public string StatusText
     {
         get
@@ -307,33 +324,30 @@ public sealed partial class ForgeMinigame : PanelContainer
 
             // Cold beats overrun: a player at zero heat needs the bellows, and telling them the
             // billet is "yielding" while it is stone cold is worse than saying nothing.
-            if (HeatYPermille <= ColdBilletHeatPermille)
+            if (HeatWord == "Cold")
             {
                 return IsPumping
-                    ? "Cold, pumping — wait for the heat."
-                    : "Cold — work the bellows before you strike.";
+                    ? "Cold, pumping — wait for the gold."
+                    : $"Cold — work the bellows ({MinigameInput.KeyLabelFor("bellows")}).";
             }
 
-            // The 2026-08-14 defect, half fixed: at full heat the bellows are doing no work (see
-            // Advance's own clamp note), so never send the player back to them. This beats
-            // AssistEngaged below: an overrun player pumped to full heat needs "swing".
-            if (HeatYPermille >= 1000)
+            // Above the band never send the player back to the bellows: at full heat they do no
+            // work at all (see Advance's own clamp note). A strike is what cools the billet.
+            if (HeatWord == "Too hot")
             {
                 return IsPumping
-                    ? "White-hot, pumping — swing now."
-                    : "White-hot — swing now.";
+                    ? "Too hot, pumping — swing now."
+                    : "Too hot — swing now to cool it.";
             }
 
-            // Below full heat, pumping is still real work in progress; "keep going" would name the
-            // hammer, the one thing pumping disables.
             if (IsPumping)
             {
-                return "Hot, pumping — strike when it catches.";
+                return "Good, pumping — strike now.";
             }
 
             // Past the old strike budget the assist pays more per blow so the act closes out.
             // See AssistPerOverrunStrike.
-            return AssistEngaged ? "Hot — it's yielding, keep going." : "Hot — strike on the beat.";
+            return AssistEngaged ? "Good — it's yielding, keep going." : "Good — strike on the beat.";
         }
     }
 
@@ -423,6 +437,7 @@ public sealed partial class ForgeMinigame : PanelContainer
     private Label _titleLabel = null!;
     private AnvilMapCanvas _canvas = null!;
     private Label _readoutLabel = null!;
+    private Label _shapeLabel = null!;
     private ProgressBar _shapeBar = null!;
     private Button _hammerButton = null!;
     private Button _bellowsButton = null!;
@@ -489,6 +504,8 @@ public sealed partial class ForgeMinigame : PanelContainer
         Completed = false;
         WasCancelled = false;
         PreviewGradePermille = null;
+        LastStrikeWord = string.Empty;
+        _canvas.ClearEffects();
         _samples.Clear();
         _strikes.Clear();
         _elapsed = 0;
@@ -592,6 +609,7 @@ public sealed partial class ForgeMinigame : PanelContainer
         var tempoError = TempoErrorPermilleNow();
         var onTempo = tempoError <= TempoOnBeatWindowPermille;
         RecordStrike(tempoError);
+        LastStrikeWord = HeatWord != "Good" ? HeatWord : onTempo ? "Clean!" : "Glancing";
 
         // Heat scales the blow, but never all the way to nothing. Brian's 2026-08-14 playtest sat at
         // "Strike 27/21 — Heat 0 — the billet is yielding, keep going": the factor was literally
@@ -607,7 +625,7 @@ public sealed partial class ForgeMinigame : PanelContainer
         HeatYPermille = Math.Clamp(HeatYPermille - StrikeHeatCostPermille, 0, 1000);
 
         Struck?.Invoke(onTempo);
-        _canvas.OnStruck(onTempo);
+        _canvas.OnStruck(onTempo, LastStrikeWord);
         RepaintUi();
 
         if (ShapeXPermille >= ShapingFinishPermille)
@@ -929,11 +947,7 @@ public sealed partial class ForgeMinigame : PanelContainer
         }
     }
 
-    /// <summary>Mirrors <c>AnvilMapCanvas.BilletAnchor</c> exactly, but as a free function with zero
-    /// coupling to the canvas's private draw-time internals.</summary>
-    private static Vector2 BilletAnchorFor(Vector2 canvasSize) => new(canvasSize.X * 0.45f, canvasSize.Y * 0.79f);
-
-    private Vector2 BilletAnchorInPanelSpace() => ToPanelSpace(BilletAnchorFor(_canvas.Size));
+    private Vector2 BilletAnchorInPanelSpace() => ToPanelSpace(ForgeSceneCanvas.BilletOnAnvil(_canvas.Size));
 
     /// <summary>Translates a point from the Anvil Map canvas's own local coordinate space into this
     /// overlay's local space (composing global transforms).</summary>
@@ -1057,72 +1071,33 @@ public sealed partial class ForgeMinigame : PanelContainer
         _canvas.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddChild(_canvas);
 
-        // W1-2 (#1011, notes 9 and 10): the shape bar plus one short status line. The old readout
-        // was one long sentence whose length changed the moment the bellows started, and a Label's
-        // minimum width is its text width, so every change widened the body and reflowed the whole
-        // canvas (the backdrop visibly jumped sideways on a Shift press). The status label now
-        // clips and the row has a fixed height, so nothing the text does can move the canvas.
-        var readoutRow = new HBoxContainer { Name = "ForgeReadoutRow", CustomMinimumSize = new Vector2(0, 28) };
-        body.AddChild(readoutRow);
-        readoutRow.AddChild(new Label { Name = "ForgeShapeLabel", Text = "Shaped", VerticalAlignment = VerticalAlignment.Center });
-        _shapeBar = new ProgressBar
-        {
-            Name = "ForgeShapeBar",
-            MinValue = 0,
-            MaxValue = 100,
-            Step = 1,
-            ShowPercentage = true,
-            CustomMinimumSize = new Vector2(150, 22),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-        };
-        // A visible track and a warm fill: the default theme draws an empty bar as nothing at all,
-        // which at 0% read as a stray "0%" floating in the row.
-        _shapeBar.AddThemeStyleboxOverride("background", new StyleBoxFlat
-        {
-            BgColor = new Color(0.10f, 0.08f, 0.12f),
-            BorderColor = new Color(0.55f, 0.45f, 0.35f),
-            BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1, BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3,
-        });
-        _shapeBar.AddThemeStyleboxOverride("fill", new StyleBoxFlat
-        {
-            BgColor = new Color(0.93f, 0.55f, 0.20f),
-            CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3,
-        });
-        readoutRow.AddChild(_shapeBar);
-        _readoutLabel = new Label
-        {
-            Name = "ForgeMinigameReadout",
-            ClipText = true,
-            VerticalAlignment = VerticalAlignment.Center,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-        };
-        readoutRow.AddChild(_readoutLabel);
+        // Everything the player reads or presses hangs on the canvas at a fixed anchor, over the
+        // picture it belongs to. Nothing here is in the column with the canvas, so no text that
+        // changes can move the room (note 9: the backdrop jumped sideways on a Shift press).
+        _canvas.AddChild(BuildShapePlaque());
 
-        var buttonRow = new HBoxContainer { Name = "ForgeMinigameButtons" };
-        body.AddChild(buttonRow);
-
-        // C2: the label reads the LIVE InputMap binding instead of a hardcoded key name — a
-        // hardcoded prompt is exactly the defect a rebind screen cannot ship honestly on top of.
-        _hammerButton = new Button { Name = "HammerStrike", Text = $"Hammer ({MinigameInput.KeyLabelFor("forge_strike")})" };
+        // C2: the cap reads the LIVE InputMap binding instead of a hardcoded key name.
+        _hammerButton = KeyCap.Cap("HammerStrike", MinigameInput.KeyLabelFor("forge_strike"), width: 190f);
         _hammerButton.Pressed += ForgeStrike;
-        buttonRow.AddChild(_hammerButton);
+        _canvas.AddChild(KeyCap.OnPlaque(_hammerButton, "Strike", anchorX: 0.505f));
 
-        // C3: names the tap-to-toggle escape hatch right on the button a player already looks at —
-        // no settings menu required to discover it. The button follows the same rule as the key:
-        // hold to pump, or click once to start and once to stop (BellowsButtonDown/Up).
-        _bellowsButton = new Button
-        {
-            Name = "Bellows",
-            Text = $"Bellows (click or tap {MinigameInput.KeyLabelFor("bellows")} to start/stop)",
-        };
+        // C3: the button follows the same rule as the key: hold to pump, or click once to start and
+        // once to stop (BellowsButtonDown/Up). The cap stays pressed in while they run.
+        _bellowsButton = KeyCap.Cap("Bellows", MinigameInput.KeyLabelFor("bellows"), width: 96f);
+        _bellowsButton.TooltipText = "Hold, or tap to start and tap to stop.";
         _bellowsButton.ButtonDown += BellowsButtonDown;
         _bellowsButton.ButtonUp += BellowsButtonUp;
-        buttonRow.AddChild(_bellowsButton);
+        _canvas.AddChild(KeyCap.OnPlaque(_bellowsButton, "Bellows", anchorX: 0.18f));
 
         _cancelButton = new Button { Name = "ForgeMinigameCancel", Text = "Cancel" };
         _cancelButton.Pressed += Cancel;
-        buttonRow.AddChild(_cancelButton);
+        _cancelButton.AnchorLeft = _cancelButton.AnchorRight = 1f;
+        _cancelButton.AnchorTop = _cancelButton.AnchorBottom = 1f;
+        _cancelButton.OffsetLeft = _cancelButton.OffsetRight = -8f;
+        _cancelButton.OffsetTop = _cancelButton.OffsetBottom = -8f;
+        _cancelButton.GrowHorizontal = GrowDirection.Begin;
+        _cancelButton.GrowVertical = GrowDirection.Begin;
+        _canvas.AddChild(_cancelButton);
 
         // Control buttons must never hold the keyboard — a focused Button eats Space to press
         // itself, which is why clicking "Bellows" once made Space pump instead of strike.
@@ -1130,6 +1105,59 @@ public sealed partial class ForgeMinigame : PanelContainer
 
         _built = true;
         RepaintUi();
+    }
+
+    /// <summary>The wooden plaque at the top of the room: "Shaped 64%", its bar, and the one line
+    /// saying what to do now. Shape is the finish line, so it is the one number the forge shows.</summary>
+    private Control BuildShapePlaque()
+    {
+        var column = new VBoxContainer { Name = "ForgeShapePlaque", MouseFilter = MouseFilterEnum.Ignore };
+        column.AddThemeConstantOverride("separation", 3);
+        column.AnchorLeft = 0.2f;
+        column.AnchorRight = 0.8f;
+        column.OffsetTop = 6f;
+
+        var plaque = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        plaque.AddThemeStyleboxOverride("panel", KeyCap.PlaqueStyle());
+        _shapeLabel = new Label { Name = "ForgeShapeLabel", MouseFilter = MouseFilterEnum.Ignore };
+        _shapeLabel.AddThemeColorOverride("font_color", new Color("3a2010"));
+        _shapeLabel.AddThemeFontSizeOverride("font_size", 20);
+        plaque.AddChild(_shapeLabel);
+        column.AddChild(plaque);
+
+        _shapeBar = new ProgressBar
+        {
+            Name = "ForgeShapeBar",
+            MinValue = 0,
+            MaxValue = 100,
+            Step = 1,
+            ShowPercentage = false,
+            CustomMinimumSize = new Vector2(0, 18),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        var track = new StyleBoxFlat { BgColor = new Color(0.10f, 0.08f, 0.12f, 0.95f), BorderColor = new Color(0.62f, 0.62f, 0.68f) };
+        track.SetBorderWidthAll(2);
+        track.SetCornerRadiusAll(3);
+        _shapeBar.AddThemeStyleboxOverride("background", track);
+        var fill = new StyleBoxFlat { BgColor = new Color(0.55f, 0.80f, 0.24f) };
+        fill.SetBorderWidthAll(2);
+        fill.BorderColor = Colors.Transparent;
+        fill.SetCornerRadiusAll(3);
+        _shapeBar.AddThemeStyleboxOverride("fill", fill);
+        column.AddChild(_shapeBar);
+
+        _readoutLabel = new Label
+        {
+            Name = "ForgeMinigameReadout",
+            ClipText = true,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _readoutLabel.AddThemeFontSizeOverride("font_size", 18);
+        _readoutLabel.AddThemeColorOverride("font_outline_color", new Color(0.07f, 0.05f, 0.08f));
+        _readoutLabel.AddThemeConstantOverride("outline_size", 6);
+        column.AddChild(_readoutLabel);
+        return column;
     }
 
     // Last-rendered label state — so the per-frame RepaintUi (called from _Process→Advance every
@@ -1150,21 +1178,24 @@ public sealed partial class ForgeMinigame : PanelContainer
             return;
         }
 
-        _canvas.Path = Path;
-        _canvas.ShapeFinishPermille = ShapingFinishPermille;
-        _canvas.CursorXPermille = ShapeXPermille;
-        _canvas.CursorYPermille = HeatYPermille;
-        _canvas.TempoErrorPermille = TempoErrorPermilleNow();
-        _canvas.TempoOnBeatWindowPermille = TempoOnBeatWindowPermille;
+        _canvas.ShapeFraction = ShapeXPermille / (float)Math.Max(1, ShapingFinishPermille);
+        _canvas.HeatPermille = HeatYPermille;
+        _canvas.GoodFromPermille = GoodHeatFromPermille;
+        _canvas.GoodToPermille = GoodHeatToPermille;
+        _canvas.OnBeat = TempoErrorPermilleNow() <= TempoOnBeatWindowPermille;
         _canvas.TempoPhase = (float)(_elapsed % TempoPeriodSeconds / TempoPeriodSeconds);
         _canvas.IsPumping = IsPumping;
-        _canvas.Completed = Completed;
         _canvas.QueueRedraw();
 
         if (ShapeXPermille == _lastShapeX && HeatYPermille == _lastHeatY && IsPumping == _lastPumping
             && Completed == _lastCompleted && WasCancelled == _lastCancelled)
         {
             return; // nothing the text/buttons show has changed — skip the string work
+        }
+
+        if (IsPumping != _lastPumping)
+        {
+            KeyCap.SetHeld(_bellowsButton, IsPumping);
         }
 
         _lastShapeX = ShapeXPermille;
@@ -1176,6 +1207,7 @@ public sealed partial class ForgeMinigame : PanelContainer
         _titleLabel.Text = $"Shape it: {_recipe?.Name ?? RecipeId}";
 
         _shapeBar.Value = ShapedPercent;
+        _shapeLabel.Text = $"Shaped {ShapedPercent}%";
         _readoutLabel.Text = StatusText;
 
         _hammerButton.Disabled = Completed || WasCancelled;
@@ -1183,510 +1215,170 @@ public sealed partial class ForgeMinigame : PanelContainer
     }
 
     /// <summary>
-    /// The forge cross-section: a side-view of the smith's fire where the billet — a real
-    /// heat-glowing, morphing sprite held in tongs — is steered along the shared target line
-    /// (<see cref="Path"/>). A metronome hammer winds up and falls exactly on the tempo beat so the
-    /// player can time on-tempo strikes; strikes throw a spark burst + a small shake, and the
-    /// bellows brighten the coals. Plain <see cref="_Draw"/> primitives + a handful of
-    /// nearest-filtered sprites (each null-checked with a primitive fallback so headless CI still
-    /// renders) — never a 3D <c>SubViewport</c>. X = shape progress (left→right, this act's own
-    /// [0, <see cref="ShapeFinishPermille"/>] range), Y = heat (bottom cold → top hot, full [0,1000]).
+    /// Act 1's moving parts over the shared room (<see cref="ForgeSceneCanvas"/>): the billet on the
+    /// anvil, and the hammer, which is the metronome. It lifts through the beat and lands on the
+    /// billet exactly on it. A strike throws sparks and the word for what that blow was.
     /// </summary>
-    private sealed partial class AnvilMapCanvas : Control
+    private sealed partial class AnvilMapCanvas : ForgeSceneCanvas
     {
-        public ImmutableList<int> Path = ImmutableList<int>.Empty;
-        public int CursorXPermille;
-        public int CursorYPermille;
-        public int ShapeFinishPermille = 1000; // this act's own finish line — see ForgeMinigame.ShapingFinishPermille
-        public int TempoErrorPermille = 1000;         // 0 = dead on-beat, 1000 = fully off-beat
-        public int TempoOnBeatWindowPermille = 180;
-        public float TempoPhase;                       // 0..1 through the beat period (fed each frame)
-        public bool IsPumping;
-        public bool Completed;
+        public float ShapeFraction;
+        public bool OnBeat;
+        public float TempoPhase; // 0..1 through the beat period (fed each frame)
 
-        private static readonly Color BgTop = new(0.23f, 0.16f, 0.34f);
-        private static readonly Color BgBottom = new(0.14f, 0.11f, 0.20f);
-        private static readonly Color CoalDark = new(0.16f, 0.09f, 0.10f);
-        private static readonly Color CoalEmber = new(1.0f, 0.48f, 0.16f);
-        private static readonly Color AnvilSteel = new(0.20f, 0.21f, 0.27f);
-        private static readonly Color AnvilFace = new(0.30f, 0.31f, 0.38f);
-        private static readonly Color TargetAhead = new(1.0f, 0.80f, 0.44f);
-        private static readonly Color TargetGlow = new(1.0f, 0.55f, 0.20f);
-        private static readonly Color TargetBehind = new(0.40f, 0.37f, 0.44f);
-        private static readonly Color GhostMark = new(1.0f, 0.90f, 0.70f);
-        private static readonly Color DeviationGood = new(0.45f, 0.90f, 0.50f);
-        private static readonly Color DeviationWarn = new(0.95f, 0.75f, 0.30f);
-        private static readonly Color DeviationBad = new(0.95f, 0.35f, 0.30f);
-
-        // Deterministic spark directions (deg, speed) — -90 is straight up. No RNG.
+        // Deterministic spark directions (deg, speed): -90 is straight up. No RNG.
         private static readonly (float Ang, float Spd)[] SparkDirs =
         {
             (-95, 190), (-80, 150), (-110, 165), (-70, 205), (-100, 140), (-85, 225), (-120, 135), (-62, 175),
             (-90, 195), (-75, 160), (-105, 178), (-65, 152), (-115, 148), (-95, 212), (-82, 188), (-100, 168),
         };
 
-        // Fixed ember-lump positions across the coal bed (fraction of width, brightness phase).
-        private static readonly (float Fx, float Phase)[] Coals =
-        {
-            (0.05f, 0.1f), (0.14f, 0.7f), (0.23f, 0.3f), (0.33f, 0.9f), (0.44f, 0.5f), (0.55f, 0.15f),
-            (0.66f, 0.8f), (0.76f, 0.4f), (0.86f, 0.6f), (0.95f, 0.25f),
-        };
+        private static readonly Vector2[] ShakeTable = { new(1, -1), new(-1, 1), new(-1, -1), new(1, 1) };
 
-        private struct Particle
+        /// <summary>Hit-stop: how long an on-tempo strike freezes the scene's ambient clock, which
+        /// is what reads as impact. Drained by the same accumulated clock as everything else here.</summary>
+        private const float HitStopSeconds = 0.04f;
+
+        private const float SparkSeconds = 0.4f;
+        private const float WordSeconds = 0.9f;
+        private const float RingSeconds = 0.15f;
+
+        private readonly List<(Vector2 Pos, Vector2 Vel, float Life)> _sparks = new();
+        private readonly Texture2D?[] _billet = new Texture2D?[4];
+        private Texture2D? _hammer;
+        private float _hitStop;
+        private float _shake;
+        private float _ring;      // seconds left of the on-beat ring
+        private float _wordLife;  // seconds left of the strike word
+        private string _word = string.Empty;
+
+        protected override void LoadOwnTextures()
         {
-            public Vector2 Pos;
-            public Vector2 Vel;
-            public float Life;
-            public float MaxLife;
-            public Color From;
-            public Color To;
+            for (var i = 0; i < _billet.Length; i++)
+            {
+                _billet[i] = LoadTex($"billet_{i}");
+            }
+
+            _hammer = LoadTex("hammer");
         }
 
-        /// <summary>Hit-stop: seconds still owed to freezing <see cref="_anim"/> after an on-tempo
-        /// strike (~<see cref="HitStopSeconds"/>) — accumulated and drained via the SAME
-        /// <see cref="_Process"/> accumulated-clock pattern as everything else here; never a sleep,
-        /// never a wall-clock read.</summary>
-        public const float HitStopSeconds = 0.04f;
+        public void ClearEffects()
+        {
+            _sparks.Clear();
+            _hitStop = _shake = _ring = _wordLife = 0f;
+        }
 
-        private readonly List<Particle> _sparks = new();
-        private float _anim;
-        private float _hitStopRemaining;
-        private float _shake;
-        private float _ring = -1f;   // on-tempo strike ring: -1 idle, else elapsed 0..0.15
-        private Texture2D?[] _billet = new Texture2D?[4];
-        private Texture2D? _hammer;
-        private Texture2D? _backdrop;
-        private bool _texTried;
+        public void OnStruck(bool onTempo, string word)
+        {
+            var origin = BilletOnAnvil(Size);
+            var u = UnitFor(Size);
+            for (var i = 0; i < (onTempo ? SparkDirs.Length : SparkDirs.Length / 2); i++)
+            {
+                var (ang, spd) = SparkDirs[i];
+                _sparks.Add((origin, Vector2.FromAngle(Mathf.DegToRad(ang)) * spd * u, SparkSeconds));
+            }
+
+            _word = word;
+            _wordLife = WordSeconds;
+            _shake = onTempo ? 3.2f : 1.6f;
+            if (onTempo)
+            {
+                _ring = RingSeconds;
+                _hitStop = HitStopSeconds;
+            }
+        }
 
         public override void _Process(double delta)
         {
             var dt = (float)delta;
-
-            // Hit-stop: an on-tempo strike owes ~40ms of frozen animation clock — skip advancing
-            // _anim while that's still owed (particles/shake/ring keep moving; only the ambient
-            // coal/hammer-swing clock pauses, which is what actually reads as "impact").
-            if (_hitStopRemaining > 0f)
+            StepScene(dt, frozen: _hitStop > 0f);
+            _hitStop = Math.Max(0f, _hitStop - dt);
+            _shake = Math.Max(0f, _shake - 14f * dt);
+            _ring = Math.Max(0f, _ring - dt);
+            _wordLife = Math.Max(0f, _wordLife - dt);
+            for (var i = _sparks.Count - 1; i >= 0; i--)
             {
-                _hitStopRemaining = Math.Max(0f, _hitStopRemaining - dt);
-            }
-            else
-            {
-                _anim += dt;
-            }
-
-            StepParticles(_sparks, dt, gravity: 320f);
-            if (_shake > 0f) _shake = Math.Max(0f, _shake - 14f * dt);
-            if (_ring >= 0f) { _ring += dt; if (_ring > 0.15f) _ring = -1f; }
-            QueueRedraw();
-        }
-
-        /// <summary>Where the billet sits: ON the anvil, centre-stage and FIXED — the player is
-        /// hammering a bar of steel at a fixed spot, not steering a cursor around a plot. Heat and
-        /// shape are read from the furnace gauge and the shape meter instead of from X/Y position.</summary>
-        private Vector2 BilletAnchor(Vector2 size) => new(size.X * 0.45f, size.Y * 0.79f);
-
-        /// <summary>Strike FX: a spark burst from the billet + a small shake; on-tempo throws twice
-        /// the sparks and a white ring. Driven by the sim's own Struck event (no new state).</summary>
-        public void OnStruck(bool onTempo)
-        {
-            var origin = BilletAnchor(Size);
-            var n = onTempo ? SparkDirs.Length : SparkDirs.Length / 2;
-            for (var i = 0; i < n; i++)
-            {
-                var (ang, spd) = SparkDirs[i];
-                var r = Mathf.DegToRad(ang);
-                _sparks.Add(new Particle
+                var (pos, vel, life) = _sparks[i];
+                vel.Y += 320f * dt;
+                if (life <= dt)
                 {
-                    Pos = origin,
-                    Vel = new Vector2(Mathf.Cos(r), Mathf.Sin(r)) * spd,
-                    Life = 0.4f, MaxLife = 0.4f,
-                    From = new Color(1f, 0.92f, 0.6f), To = new Color(0.85f, 0.25f, 0.12f),
-                });
+                    _sparks.RemoveAt(i);
+                    continue;
+                }
+
+                _sparks[i] = (pos + vel * dt, vel, life - dt);
             }
 
-            _shake = onTempo ? 3.2f : 1.6f;
-            if (onTempo)
-            {
-                _ring = 0f;
-                _hitStopRemaining = HitStopSeconds;
-            }
-        }
-
-        private static void StepParticles(List<Particle> list, float dt, float gravity)
-        {
-            for (var i = list.Count - 1; i >= 0; i--)
-            {
-                var p = list[i];
-                p.Vel = new Vector2(p.Vel.X, p.Vel.Y + gravity * dt);
-                p.Pos += p.Vel * dt;
-                p.Life -= dt;
-                if (p.Life <= 0f) { list.RemoveAt(i); continue; }
-                list[i] = p;
-            }
+            QueueRedraw();
         }
 
         public override void _Draw()
         {
-            var size = Size;
-            if (size.X <= 0 || size.Y <= 0)
+            if (Size.X <= 0 || Size.Y <= 0)
             {
                 return;
             }
 
-            EnsureTextures();
-            var shake = _shake > 0f ? new Vector2(ShakeTable[(int)(_anim * 60f) % 4].X, ShakeTable[(int)(_anim * 60f) % 4].Y) * _shake : Vector2.Zero;
-            DrawSetTransform(shake, 0f, Vector2.One);
+            var u = UnitFor(Size);
+            DrawRoom(Size);
+            DrawHeatGauge(Size);
 
-            // With the painted forge interior in place, the procedural furnace/anvil would fight
-            // it — the art already IS the room. They stay only as the no-art fallback.
-            var art = _backdrop is not null;
-            if (art)
+            // Only the work shakes. The room and the gauge hold still, so they can be read mid-blow.
+            var shake = ShakeTable[(int)(Anim * 60f) % ShakeTable.Length] * _shake;
+            var billet = BilletOnAnvil(Size) + shake;
+            DrawBillet(_billet, billet, ShapeFraction, u);
+            DrawHammer(billet, u);
+
+            foreach (var (pos, _, life) in _sparks)
             {
-                DrawTextureRect(_backdrop!, new Rect2(Vector2.Zero, size), false);
-                DrawHeatHaze(size);
-            }
-            else
-            {
-                DrawBackground(size);
-                DrawCoalBed(size);
+                var spark = new Color(1f, 0.92f, 0.6f).Lerp(new Color(0.85f, 0.25f, 0.12f), 1f - life / SparkSeconds);
+                DrawRect(new Rect2(pos - Vector2.One * 1.5f * u, Vector2.One * 3f * u), spark);
             }
 
-            var hasPath = Path.Count >= 4 && Path.Count % 2 == 0;
-
-            if (hasPath)
+            if (_ring > 0f)
             {
-                DrawHeatGauge(size);
-                DrawShapeMeter(size);
+                var t = 1f - _ring / RingSeconds;
+                DrawArc(billet, (10f + 30f * t) * u, 0f, Mathf.Tau, 28, new Color(1f, 0.96f, 0.7f, 1f - t), 2.5f * u);
             }
 
-            if (!art)
+            if (_wordLife > 0f)
             {
-                DrawAnvil(size);
-            }
-
-            var billet = BilletAnchor(size);
-            DrawAnvilStand(billet);
-            DrawBillet(billet);
-            DrawHammer(billet, shake);
-            DrawParticles();
-            DrawBeatFlash(billet);
-
-            DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
-        }
-
-        private static readonly Vector2[] ShakeTable = { new(1, -1), new(-1, 1), new(-1, -1), new(1, 1) };
-
-        private void DrawBackground(Vector2 size)
-        {
-            const int bands = 8;
-            var h = size.Y / bands;
-            for (var i = 0; i < bands; i++)
-            {
-                DrawRect(new Rect2(0, i * h, size.X, h + 1f), BgTop.Lerp(BgBottom, (i + 0.5f) / bands));
-            }
-        }
-
-        private void DrawCoalBed(Vector2 size)
-        {
-            var bedH = size.Y * 0.20f;
-            DrawRect(new Rect2(0, 0, size.X, bedH), CoalDark);
-            var flare = IsPumping ? 1.35f : 1f;
-            foreach (var (fx, phase) in Coals)
-            {
-                var pulse = 0.55f + 0.45f * (0.5f + 0.5f * Mathf.Sin((_anim + phase * 3f) * 2.2f));
-                var c = new Color(CoalEmber.R, CoalEmber.G, CoalEmber.B, Math.Clamp(pulse * flare * 0.9f, 0f, 1f));
-                var cx = fx * size.X;
-                DrawRect(new Rect2(cx - 7, bedH - 9, 14, 8), c);
-                DrawRect(new Rect2(cx - 4, bedH - 13, 8, 5), new Color(c.R, c.G * 1.1f, c.B, c.A * 0.8f));
-            }
-
-            for (var i = 0; i < Coals.Length; i += 2)
-            {
-                var cx = Coals[i].Fx * size.X;
-                var flick = 6f + 5f * Mathf.Sin((_anim * 3f) + Coals[i].Phase * 6f);
-                DrawColoredPolygon(
-                    new[] { new Vector2(cx - 5, bedH), new Vector2(cx, bedH + flick), new Vector2(cx + 5, bedH) },
-                    new Color(1f, 0.55f, 0.18f, 0.5f * flare));
-            }
-        }
-
-        private const int SweetSpotHalfWidthPermille = 90;   // matches DrawDeviation's "good" band
-
-        /// <summary>
-        /// The furnace heat gauge: a vertical thermometer showing the billet's CURRENT heat, with the
-        /// forging guide's ideal heat for this point in the shaping marked on it as a bright sweet-spot
-        /// band. This is what replaces the old target polyline — the same numbers the sim scores, read
-        /// as an instrument on the wall rather than a plot to trace.
-        /// </summary>
-        private void DrawHeatGauge(Vector2 size)
-        {
-            var x = size.X * 0.085f;
-            var top = size.Y * 0.16f;
-            var bottom = size.Y * 0.86f;
-            var w = 22f;
-            var h = bottom - top;
-
-            float YFor(int permille) => bottom - Math.Clamp(permille, 0, 1000) / 1000f * h;
-
-            DrawRect(new Rect2(x - 4, top - 5, w + 8, h + 10), new Color(0.07f, 0.06f, 0.10f, 0.82f));
-            DrawRect(new Rect2(x - 4, top - 5, w + 8, h + 10), new Color(0.45f, 0.40f, 0.34f, 0.9f), filled: false, width: 2f);
-
-            const int cells = 16;
-            for (var i = 0; i < cells; i++)
-            {
-                var f = 1f - (i + 0.5f) / cells;
-                var cy = top + h * i / cells;
-                DrawRect(new Rect2(x, cy, w, h / cells + 1f), new Color(HeatColor(f), 0.30f));
-            }
-
-            var target = InterpTargetHeat(CursorXPermille);
-            var bandTop = YFor(target + SweetSpotHalfWidthPermille);
-            var bandBottom = YFor(target - SweetSpotHalfWidthPermille);
-            var dev = Math.Abs(CursorYPermille - target);
-            var band = dev < 90 ? DeviationGood : dev < 220 ? DeviationWarn : DeviationBad;
-            DrawRect(new Rect2(x - 2, bandTop, w + 4, bandBottom - bandTop), new Color(band, 0.22f));
-            DrawRect(new Rect2(x - 2, bandTop, w + 4, bandBottom - bandTop), new Color(band, 0.95f), filled: false, width: 2f);
-
-            var ahead = InterpTargetHeat(Math.Min(1000, CursorXPermille + 90));
-            if (Math.Abs(ahead - target) > 25)
-            {
-                var up = ahead > target;
-                var ay = (bandTop + bandBottom) / 2f + (up ? -14f : 14f);
-                var tip = up ? ay - 7f : ay + 7f;
-                DrawColoredPolygon(
-                    new[] { new Vector2(x + w + 8, ay), new Vector2(x + w + 16, ay), new Vector2(x + w + 12, tip) },
-                    new Color(TargetAhead, 0.9f));
-            }
-
-            var my = YFor(CursorYPermille);
-            var heatFrac = Math.Clamp(CursorYPermille / 1000f, 0f, 1f);
-            DrawRect(new Rect2(x, my, w, bottom - my), new Color(HeatColor(heatFrac), 0.92f));
-            DrawRect(new Rect2(x - 5, my - 2f, w + 10, 4f), new Color(1f, 0.97f, 0.88f, 0.95f)); // needle
-        }
-
-        /// <summary>A compact anvil directly beneath the billet: horn, face, waist and base, with a
-        /// contact shadow — the work surface the hammer drives against.</summary>
-        private void DrawAnvilStand(Vector2 billet)
-        {
-            var faceY = billet.Y + 11f;
-            var cx = billet.X;
-
-            DrawEllipseSoft(new Vector2(cx, faceY + 30f), 46f, 7f, new Color(0f, 0f, 0f, 0.35f)); // ground shadow
-            DrawColoredPolygon(
-                new[]
+                var t = 1f - _wordLife / WordSeconds;
+                var color = _word switch
                 {
-                    new Vector2(cx - 44, faceY), new Vector2(cx + 40, faceY - 1),
-                    new Vector2(cx + 54, faceY + 4), new Vector2(cx + 40, faceY + 8),   // horn
-                    new Vector2(cx + 20, faceY + 9), new Vector2(cx + 13, faceY + 24),
-                    new Vector2(cx + 26, faceY + 30), new Vector2(cx - 26, faceY + 30), // base
-                    new Vector2(cx - 13, faceY + 24), new Vector2(cx - 20, faceY + 9),
-                    new Vector2(cx - 40, faceY + 8),
-                },
-                AnvilSteel);
-            DrawRect(new Rect2(cx - 44, faceY - 2f, 84f, 3f), AnvilFace); // struck face highlight
-        }
-
-        private void DrawEllipseSoft(Vector2 c, float rx, float ry, Color col)
-        {
-            const int seg = 20;
-            var pts = new Vector2[seg];
-            for (var i = 0; i < seg; i++)
-            {
-                var a = Mathf.Tau * i / seg;
-                pts[i] = new Vector2(c.X + Mathf.Cos(a) * rx, c.Y + Mathf.Sin(a) * ry);
-            }
-
-            DrawColoredPolygon(pts, col);
-        }
-
-        /// <summary>The shape meter: how far the bar has been drawn out toward THIS ACT's finish
-        /// line (<see cref="ShapeFinishPermille"/>, not the sim's full 1000-domain) — segmented, so
-        /// each on-tempo strike visibly claims another notch.</summary>
-        private void DrawShapeMeter(Vector2 size)
-        {
-            const int cells = 12;
-            var w = size.X * 0.30f;
-            var x = size.X * 0.62f;
-            var y = size.Y * 0.17f;
-            var cw = w / cells;
-
-            DrawRect(new Rect2(x - 3, y - 4, w + 6, 20f), new Color(0.07f, 0.06f, 0.10f, 0.82f));
-            var fraction = ShapeFinishPermille > 0 ? Math.Clamp(CursorXPermille / (float)ShapeFinishPermille, 0f, 1f) : 0f;
-            var filled = Mathf.CeilToInt(fraction * cells);
-            for (var i = 0; i < cells; i++)
-            {
-                var r = new Rect2(x + i * cw + 1f, y, cw - 2f, 12f);
-                if (i < filled)
-                {
-                    var done = CursorXPermille >= ShapeFinishPermille;
-                    var c = done
-                        ? new Color(0.55f, 0.9f, 1f).Lerp(Colors.White, 0.5f + 0.5f * Mathf.Sin(_anim * 5f))
-                        : TargetAhead;
-                    DrawRect(r, c);
-                }
-                else
-                {
-                    DrawRect(r, new Color(0.35f, 0.32f, 0.38f, 0.55f), filled: false, width: 1f);
-                }
+                    "Clean!" => new Color(0.60f, 0.95f, 0.40f),
+                    "Cold" => ColdColor,
+                    "Too hot" => TooHotColor,
+                    _ => new Color(0.92f, 0.88f, 0.95f),
+                };
+                DrawWords(_word, billet + new Vector2(-62f, -26f - 16f * t) * u, Mathf.RoundToInt(26f * u),
+                    new Color(color, Math.Min(1f, _wordLife / 0.3f)), centred: true);
             }
         }
 
-        private void DrawAnvil(Vector2 size)
+        /// <summary>The smith's hand is right of the billet, so the head lifts up and away and comes
+        /// down flat on the bar. It turns gold inside the on-beat window: that is when to press.</summary>
+        private void DrawHammer(Vector2 billet, float u)
         {
-            var faceY = size.Y - 4f; // y=0 heat line sits at the anvil face
-            DrawRect(new Rect2(0, faceY, size.X, size.Y - faceY + 2f), AnvilFace);
-            var cx = size.X * 0.5f;
-            DrawColoredPolygon(
-                new[]
-                {
-                    new Vector2(cx - 70, faceY), new Vector2(cx + 70, faceY),
-                    new Vector2(cx + 40, faceY + 10), new Vector2(cx + 22, faceY + 10),
-                    new Vector2(cx + 16, size.Y), new Vector2(cx - 16, size.Y),
-                    new Vector2(cx - 22, faceY + 10), new Vector2(cx - 40, faceY + 10),
-                },
-                AnvilSteel);
-        }
-
-        /// <summary>A soft warm haze over the painted furnace band so "high = hot" still reads on top
-        /// of the art, without stamping opaque orange blocks over it.</summary>
-        private void DrawHeatHaze(Vector2 size)
-        {
-            var bedH = size.Y * 0.22f;
-            var flare = IsPumping ? 1.9f : 1f;
-            const int bands = 6;
-            for (var i = 0; i < bands; i++)
-            {
-                var t = i / (float)bands;
-                var a = (0.16f - 0.16f * t) * flare * (0.85f + 0.15f * Mathf.Sin(_anim * 2.4f));
-                DrawRect(new Rect2(0, bedH * t, size.X, bedH / bands + 1f), new Color(1f, 0.52f, 0.18f, Math.Clamp(a, 0f, 0.5f)));
-            }
-        }
-
-        private void DrawBillet(Vector2 cursor)
-        {
-            var heatFrac = Math.Clamp(CursorYPermille / 1000f, 0f, 1f);
-            var body = HeatColor(heatFrac);
-            var glowR = 14f + 10f * heatFrac;
-            DrawCircle(cursor, glowR * 1.5f, new Color(body, 0.16f)); // wide bloom, reads over art
-            DrawCircle(cursor, glowR, new Color(body, 0.34f));        // heat halo
-
-            var shapeFraction = ShapeFinishPermille > 0 ? CursorXPermille / (float)ShapeFinishPermille : 0f;
-            var frame = shapeFraction >= 0.9f ? 3 : shapeFraction >= 0.65f ? 2 : shapeFraction >= 0.3f ? 1 : 0;
-            var tex = _billet[frame];
-            if (tex is not null)
-            {
-                const float sc = 2.6f;
-                var w = tex.GetWidth() * sc;
-                var h = tex.GetHeight() * sc;
-                DrawTextureRect(tex, new Rect2(cursor - new Vector2(w / 2f, h / 2f), new Vector2(w, h)), false, body);
-            }
-            else
-            {
-                DrawCircle(cursor, 6f, body); // headless / missing-art fallback
-            }
-
-            if (heatFrac < 0.25f)
-            {
-                DrawArc(cursor, glowR - 2f, 0f, Mathf.Tau, 20, new Color(0.42f, 0.48f, 0.60f, 0.9f), 2f); // "gone cold" ring
-            }
-        }
-
-        private void DrawHammer(Vector2 cursor, Vector2 shake)
-        {
-            // The hammer is the metronome: it winds up through the beat and falls onto the billet
-            // exactly on-beat (TempoPhase→1/0). Head cocked back at mid-phase, down at the beat.
-            float swing = TempoPhase < 0.82f
-                ? Mathf.Lerp(6f, -66f, TempoPhase / 0.82f)          // winding up
-                : Mathf.Lerp(-66f, 6f, (TempoPhase - 0.82f) / 0.18f); // falling to the beat
-            var pivot = cursor + new Vector2(14f, -34f);            // the smith's hand, up-right of the billet
-            var inWindow = TempoErrorPermille <= TempoOnBeatWindowPermille;
-            var tint = inWindow ? new Color(1.0f, 0.9f, 0.55f) : Colors.White;
-
+            const float down = -88f;
+            const float up = -36f;
+            var swing = TempoPhase < 0.78f
+                ? Mathf.Lerp(down, up, Mathf.Sin(TempoPhase / 0.78f * Mathf.Pi / 2f))
+                : Mathf.Lerp(up, down, Mathf.Pow((TempoPhase - 0.78f) / 0.22f, 2f));
+            var hand = billet + new Vector2(60f, -20f) * u;
+            var tint = OnBeat ? new Color(1.0f, 0.88f, 0.45f) : Colors.White;
+            var scale = 2.5f * u;
+            DrawSetTransform(hand, Mathf.DegToRad(swing), Vector2.One);
             if (_hammer is not null)
             {
-                const float sc = 1.6f;
-                var w = _hammer.GetWidth() * sc;
-                var h = _hammer.GetHeight() * sc;
-                DrawSetTransform(pivot + shake, Mathf.DegToRad(swing), Vector2.One);
-                // Pivot at the handle bottom-centre of the source sprite (14,27 of 28×28).
-                DrawTextureRect(_hammer, new Rect2(new Vector2(-14f * sc, -27f * sc), new Vector2(w, h)), false, tint);
-                DrawSetTransform(shake, 0f, Vector2.One);
+                // The grip is at the bottom centre of the sprite (14, 27 of 28x28).
+                DrawTextureRect(_hammer, new Rect2(new Vector2(-14f, -27f) * scale, _hammer.GetSize() * scale), false, tint);
             }
             else
             {
-                DrawLine(pivot, pivot + new Vector2(0, 22f).Rotated(Mathf.DegToRad(swing)), tint, 3f); // fallback
-            }
-        }
-
-        private void DrawParticles()
-        {
-            foreach (var p in _sparks)
-            {
-                var t = 1f - p.Life / p.MaxLife;
-                DrawRect(new Rect2(p.Pos - new Vector2(1.5f, 1.5f), new Vector2(3, 3)), p.From.Lerp(p.To, t));
-            }
-        }
-
-        private void DrawBeatFlash(Vector2 cursor)
-        {
-            if (_ring >= 0f)
-            {
-                var t = _ring / 0.15f;
-                DrawArc(cursor, 6f + 22f * t, 0f, Mathf.Tau, 28, new Color(1f, 0.96f, 0.7f, 1f - t), 2.5f);
+                DrawLine(Vector2.Zero, new Vector2(0f, -60f * u), tint, 4f * u);
             }
 
-            // Continuous secondary on-beat cue (kept for readability even without a strike).
-            var onBeat = 1f - Math.Clamp(TempoErrorPermille / 1000f, 0f, 1f);
-            if (onBeat > 0.5f && _ring < 0f)
-            {
-                var inWindow = TempoErrorPermille <= TempoOnBeatWindowPermille;
-                DrawArc(cursor, 16f - 5f * onBeat, 0f, Mathf.Tau, 24,
-                    new Color(1f, 0.9f, 0.5f, 0.15f + 0.4f * onBeat), inWindow ? 2f : 1f);
-            }
-        }
-
-        private static Color HeatColor(float f) =>
-            f < 0.5f
-                ? new Color(0.29f, 0.23f, 0.27f).Lerp(new Color(0.85f, 0.31f, 0.16f), f / 0.5f)  // cold steel → red
-                : new Color(0.85f, 0.31f, 0.16f).Lerp(new Color(1.0f, 0.97f, 0.86f), (f - 0.5f) / 0.5f); // red → white-hot
-
-        private void EnsureTextures()
-        {
-            if (_texTried)
-            {
-                return;
-            }
-
-            _texTried = true;
-            TextureFilter = TextureFilterEnum.Nearest;
-            for (var i = 0; i < 4; i++)
-            {
-                _billet[i] = LoadTex($"res://assets/minigames/billet_{i}.png");
-            }
-
-            _hammer = LoadTex("res://assets/minigames/hammer.png");
-            _backdrop = LoadTex("res://assets/minigames/forge_backdrop.png");
-        }
-
-        private static Texture2D? LoadTex(string path) =>
-            ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : null;
-
-        private int InterpTargetHeat(int xPermille)
-        {
-            var vertexCount = Path.Count / 2;
-            var x = Math.Clamp(xPermille, 0, 1000);
-            for (var i = 0; i < vertexCount - 1; i++)
-            {
-                var x0 = Path[i * 2];
-                var x1 = Path[(i + 1) * 2];
-                if (x >= x0 && x <= x1 && x1 > x0)
-                {
-                    var t = (float)(x - x0) / (x1 - x0);
-                    return (int)Mathf.Lerp(Path[i * 2 + 1], Path[(i + 1) * 2 + 1], t);
-                }
-            }
-
-            return Path[^1];
+            DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
         }
     }
 

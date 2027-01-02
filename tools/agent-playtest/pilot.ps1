@@ -55,7 +55,7 @@
     not have.
 
     FORGE MINIGAME, PLAYED FOR REAL: ForgeMinigame's status label leads with a heat word ("Cold",
-    "Hot", "White-hot", plus ", pumping" while they run) and QuenchMinigame's prints "Heat Z (target T +/-B) -- PLUNGE NOW|wait for it..." --
+    "Good", "Too hot", plus ", pumping" while they run) and QuenchMinigame's prints "Heat Z (target T +/-B) -- PLUNGE NOW|wait for it..." --
     both plain Label text, both already inside $State.screenText. MinigameInput.cs registers "bellows"/
     "forge_strike"/"plunge" as real InputMap actions (a held-key tap-to-toggle escape hatch exists for
     "bellows" specifically -- ForgeMinigame.cs's own BellowsTapMaxHoldSeconds comment), so the driver's
@@ -738,14 +738,13 @@ function Get-PilotForgeMinigameCommand {
     $screen = [string](@($State.screenText) -join ' | ')
 
     # W1-2 (#1011): the forge no longer prints a strike count or a 0-1000 heat number. Its status
-    # line leads with a heat word (Cold / Hot / White-hot) and says ", pumping" while they
+    # line leads with a heat word (Cold / Good / Too hot, the gauge's own) and says ", pumping" while they
     # run; map the word to a representative heat so the thresholds below keep their meaning.
-    $act1 = [regex]::Match($screen, '(?<word>White-hot|Cold|Hot)(?<pump>, pumping)?\s+\u2014')
+    $act1 = [regex]::Match($screen, '(?<word>Too hot|Cold|Good)(?<pump>, pumping)?\s+\u2014')
     if ($act1.Success) {
-        # "Hot" maps above $pumpUntil on purpose: the word does not change between 121 and 999, so
-        # waiting for "White-hot" would hold one unchanged screen for ~3.5 s and trip the generic
-        # stuck detector. Hot is already workable, so the pilot stops pumping and strikes.
-        $heat = switch ($act1.Groups['word'].Value) { 'Cold' { 0 } 'White-hot' { 1000 } default { 800 } }
+        # "Good" maps above $pumpUntil on purpose: it is workable heat, so the pilot stops pumping
+        # and strikes instead of pumping on to "Too hot".
+        $heat = switch ($act1.Groups['word'].Value) { 'Cold' { 0 } 'Too hot' { 1000 } default { 800 } }
         $pumping = $act1.Groups['pump'].Success
         # Per-run jitter (seeded, not per-call) would need extra state to stay stable across a whole
         # craft attempt; a fixed skilled-but-not-perfect threshold pair is honest enough here -- the

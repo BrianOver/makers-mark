@@ -455,7 +455,7 @@ public class ForgeMinigameTests
                 // A prompt that hardcodes "(Space)" would lie the instant a rebind screen moves this
                 // key — this is the exact defect C2 exists to close before any rebind UI ships.
                 var hammerButton = Find<Button>(mg, "HammerStrike");
-                AssertThat(hammerButton.Text).IsEqual("Hammer (F)");
+                AssertThat(hammerButton.Text).IsEqual("F");
             }
             finally
             {
