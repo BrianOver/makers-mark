@@ -153,6 +153,88 @@ public class ForgeBellowsClickAndKeyFocusTests
         }
     }
 
+    /// <summary>From review of #999: click Bellows, cancel the craft, start another. The next
+    /// craft must not inherit "the mouse started this pump", or its Shift release is ignored and the
+    /// pump never stops.</summary>
+    [TestCase]
+    public async Task AfterACancelledClick_TheNextCraftsKeyReleaseStopsThePump()
+    {
+        var (host, forge) = await Mount();
+        try
+        {
+            forge.BellowsButtonDown(); // the mouse is still down when the player cancels
+            forge.Cancel();
+            forge.Configure(
+                ProfessionRegistry.AllRecipes[ScriptedSession.CraftRecipeId],
+                ScriptedSession.CraftMaterial,
+                ProfessionRegistry.Blacksmith,
+                ImmutableSortedSet<string>.Empty,
+                day: 1);
+
+            forge._GuiInput(ShiftKey(pressed: true));
+            await WaitPastTheTapWindow(forge);
+            forge._GuiInput(ShiftKey(pressed: false));
+
+            AssertThat(forge.IsPumping)
+                .OverrideFailureMessage("After a craft was cancelled mid-click, the next craft's Shift hold-and-release left the pump running.")
+                .IsFalse();
+        }
+        finally
+        {
+            host.QueueFree();
+        }
+    }
+
+    /// <summary>From review of #999: hold Shift past the tap time, click a button outside the
+    /// minigame ("Got it"), let go of Shift. The release must still reach the forge and stop the
+    /// pump, though focus moved away between the press and the release.</summary>
+    [TestCase]
+    public async Task AKeyRelease_AfterAClickOutside_StillStopsTheHeldPump()
+    {
+        var (host, forge) = await Mount();
+        var gotIt = new Button { Name = "GotIt", Text = "Got it" };
+        try
+        {
+            forge.GrabFocus();
+            forge._GuiInput(ShiftKey(pressed: true));
+            await WaitPastTheTapWindow(forge);
+            AssertThat(forge.IsPumping).IsTrue();
+
+            host.GetParent().AddChild(gotIt);
+            gotIt.GrabFocus();
+            gotIt.Visible = false; // pressed; its card went away
+
+            var release = ShiftKey(pressed: false);
+            forge._Input(release);
+            if (forge.HasFocus())
+            {
+                forge._GuiInput(release); // GUI dispatch follows _Input to the focus owner
+            }
+
+            AssertThat(forge.IsPumping)
+                .OverrideFailureMessage("Letting go of Shift after clicking a button outside the forge left the pump running with no key held.")
+                .IsFalse();
+        }
+        finally
+        {
+            gotIt.QueueFree();
+            host.QueueFree();
+        }
+    }
+
+    private static InputEventKey ShiftKey(bool pressed) =>
+        new() { PhysicalKeycode = Key.Shift, Keycode = Key.Shift, Pressed = pressed };
+
+    private static async Task WaitPastTheTapWindow(Node node)
+    {
+        var tree = (SceneTree)Engine.GetMainLoop();
+        var until = Time.GetTicksMsec() + (ulong)(ForgeMinigame.BellowsTapMaxHoldSeconds * 1000) + 100;
+        while (Time.GetTicksMsec() < until)
+        {
+            await node.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        }
+    }
+
     [TestCase]
     public async Task AKeyPress_LeavesATextFieldAlone()
     {

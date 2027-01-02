@@ -485,6 +485,10 @@ public sealed partial class ForgeMinigame : PanelContainer
         _raiseCarry = 0;
         _drainCarry = 0;
         _bellowsGesture = BellowsGesture.Idle;
+        // A craft cancelled mid-click used to carry these into the next one: a stale "the mouse
+        // started this pump" made the next Shift release a no-op, so the pump never stopped.
+        _bellowsStartedByButton = false;
+        _bellowsButtonSwallowUp = false;
 
         RepaintUi();
     }

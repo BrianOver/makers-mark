@@ -133,7 +133,7 @@ public static class UiKit
         }
     }
 
-    /// <summary>Take the keyboard back on a KEY press, for an overlay whose keys arrive through
+    /// <summary>Take the keyboard back on a KEY press or release, for an overlay whose keys arrive through
     /// <c>_GuiInput</c> (which only the focused control receives). Call from the overlay's
     /// <c>_Input</c>, which runs before GUI dispatch, so the very key that found the overlay
     /// unfocused still reaches it.
@@ -143,11 +143,15 @@ public static class UiKit
     /// from then on Shift and Space did nothing for the rest of the craft: focus sat on a button
     /// that no longer existed. A player cannot know to click the anvil to wake the keys up.</para>
     ///
+    /// <para>Releases count too: hold Shift past the tap time, click "Got it", let go of Shift. The
+    /// press found the forge focused, the click took focus away, and a press-only check let the
+    /// release fall on nothing, so the pump kept running with no key held.</para>
+    ///
     /// <para>Leaves focus alone while any visible control has it, so a key never gets taken from a
     /// text field or from a button the player tabbed to.</para></summary>
     public static void ReclaimKeyboardOnKey(Control overlay, InputEvent @event)
     {
-        if (@event is not InputEventKey { Pressed: true, Echo: false }
+        if (@event is not InputEventKey { Echo: false }
             || !overlay.IsVisibleInTree()
             || overlay.HasFocus())
         {
