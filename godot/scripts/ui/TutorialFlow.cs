@@ -1133,9 +1133,6 @@ public sealed partial class TutorialFlow : PanelContainer
     /// back to the send-off when the player answers a customer or the Morning ends; if it was not
     /// done, it is still told in its own place later.
     /// </summary>
-    private static bool CounterCustomerServed(GameState state) =>
-        state.EventLog.Any(e => e is CounterSaleClosed or CustomerWalked);
-
     private void PullCounterForwardIfCustomersWait(GameState state)
     {
         if (Completed || _recallReturnTo is not null || Step != TutorialStep.WatchDeparture
@@ -1157,6 +1154,10 @@ public sealed partial class TutorialFlow : PanelContainer
         _recallReturnTo = Step;
         Step = TutorialStep.OpenCounter;
     }
+
+    /// <summary>True once a counter customer has been served: a sale closed, or they walked.</summary>
+    private static bool CounterCustomerServed(GameState state) =>
+        state.EventLog.Any(e => e is CounterSaleClosed or CustomerWalked);
 
     private void DeferIfSkippedBeforeItsDay(TutorialStep step, GameState state)
     {
