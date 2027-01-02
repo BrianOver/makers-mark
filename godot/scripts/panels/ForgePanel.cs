@@ -71,23 +71,6 @@ public partial class ForgePanel : SimPanel
     /// </summary>
     private const float MentorBannerWrapWidth = 480f;
 
-    /// <summary>P2-SCREEN-23 wrap floor for the collapsed Masterwork/Commission summary line —
-    /// same unconstrained-Label-under-a-flow-row hazard <see cref="AddButton"/>'s own
-    /// <c>RefusedButtonWrapWidth</c> remark documents (an autowrap Control's preferred width is
-    /// its UNWRAPPED single-line width inside an <c>HFlowContainer</c> absent an explicit cap).
-    ///
-    /// <para>560 measured as the regression here (#827): a <c>CustomMinimumSize.X</c> gives the
-    /// wrap something to wrap AGAINST, but it does not CAP the control's reported combined
-    /// minimum size against the card/scroll chrome stacked around it — instrumented directly
-    /// (<c>Control.GetCombinedMinimumSize()</c> on the live tree, ForgeAnvil's day-1 buckler
-    /// card), 560 measured as <c>ForgeRoot</c>/<c>CraftScroll</c>/<c>CraftView</c> all reporting
-    /// 608px combined-minimum-width against the drawer's 601px budget — the label's own 48px of
-    /// card padding/margin overhead riding on top of its 560px floor, exactly the 7px overshoot
-    /// CI's retry reproduced. 480 (same value already proven safe for this card at this exact
-    /// nesting depth by <see cref="MentorBannerWrapWidth"/>) reproduces at 528px combined —
-    /// comfortably under 601 with margin to spare, verified by the same instrumentation.</para>
-    /// </summary>
-    private const float AdvancedVerbsSummaryWrapWidth = 480f;
 
     /// <summary>
     /// Register #160 (U-T2-4): "Open the Docket" from right inside the craft section — the third
@@ -871,7 +854,28 @@ public partial class ForgePanel : SimPanel
             // renders every recipe a fresh player can reach before any later-tier one, so a low-tier,
             // in-material recipe's Craft/Work-the-forge controls land near the top of the list
             // instead of wherever its id happens to sort.
-            var orderedRecipes = profession!.Recipes.Values.OrderBy(r => r.Tier).ThenBy(r => r.RecipeId, StringComparer.Ordinal);
+            //
+            // Playtest decision, 2027-01-01 (reversible): recipes the player can make right now come
+            // first, then ones short on materials, then locked ones; tier and id order within each.
+            // Same gates the card itself renders below (tier talent, material less efficiency).
+            var prof = profession!;
+            int Availability(Recipe r)
+            {
+                if (prof.TierGate.TryGetValue(r.Tier, out var gate) && !unlocked.Contains(gate))
+                {
+                    return 2; // locked
+                }
+
+                var haveOf = state.Player.Materials.TryGetValue(SelectedMaterialOr(r.MaterialKey), out var s) ? s : 0;
+                var saved = prof.MaterialEfficiencyNode is { } node && unlocked.Contains(node) ? 1 : 0;
+                return haveOf >= Math.Max(1, r.MaterialQuantity - saved) ? 0 : 1; // can make now : short
+            }
+
+            var orderedRecipes = prof.Recipes.Values
+                .OrderBy(Availability)
+                .ThenBy(r => r.Tier)
+                .ThenBy(r => r.RecipeId, StringComparer.Ordinal)
+                .ToList();
             foreach (var recipe in orderedRecipes)
             {
                 var material = SelectedMaterialOr(recipe.MaterialKey);
@@ -1174,31 +1178,18 @@ public partial class ForgePanel : SimPanel
                 // day 1 (0 copper). Four such walls per card read as four errors, not as a forge
                 // with room to grow (the owner's own capture, runs/shots-2026-09-13/ForgeAnvil.png).
                 //
-                // Collapsing ONLY when BOTH are currently refused (never just one — an actionable
-                // Commission stays a normal full button beside a still-locked Masterwork, so the
-                // two are never conflated) folds them into ONE dim line naming both blockers
-                // verbatim, in the "gate reasons as text" idiom P2-SCREEN-12 already established
-                // for the Books tray rather than inventing a new vocabulary. Nothing here changes
-                // WHAT is gated or softens either reason — mwWhyNot/legendaryWhyNot are quoted
-                // exactly, and both buttons stay mounted (just Visible=false), so
-                // ZeroMaterialsAndZeroSlots_EveryRefusedVerbNamesItsBlockerInItsOwnLabel_
-                // EveryOtherOneIsLegal's tree walk (which never reads Visible) still finds
-                // Masterwork_/Commission_ refused-but-pressable with the reason baked into Text,
-                // unchanged. The Craft/Work-the-forge buttons above are deliberately NOT part of
-                // this collapse: they are the recipe's core verb, and "buy the material, then
-                // press this" is the day-1 loop the tutorial itself points at — collapsing them
-                // too would hide the one action a fresh player is actually meant to take.
-                var bothAdvancedVerbsRefused = !mwLegal && !legendaryLegal;
-                masterworkButton.Visible = !bothAdvancedVerbsRefused;
-                commissionButton.Visible = !bothAdvancedVerbsRefused;
-                if (bothAdvancedVerbsRefused)
-                {
-                    var summary = AddLabel(controlsRow,
-                        $"Not yet on this recipe — Masterwork Attempt: {mwWhyNot}\nCommission Legendary: {legendaryWhyNot}");
-                    summary.Name = $"AdvancedVerbsLocked_{recipe.RecipeId}";
-                    summary.AddThemeColorOverride("font_color", GameTheme.TextDim);
-                    summary.CustomMinimumSize = new Vector2(AdvancedVerbsSummaryWrapWidth, 0);
-                }
+                // That first fix folded both into one dim line naming each blocker. Both buttons stay
+                // mounted with their reason in Text (ZeroMaterialsAndZeroSlots_EveryRefusedVerbNames
+                // ItsBlockerInItsOwnLabel_... walks the tree without reading Visible). The Craft/
+                // Work-the-forge buttons are never hidden: they are the recipe's core verb.
+                //
+                // Playtest decision, 2027-01-01 (reversible): each advanced verb now shows only once it
+                // is available for this recipe, and a locked one shows nothing at all — the dim
+                // "Not yet on this recipe — Masterwork Attempt: Requires Forge Tier 2 / Commission
+                // Legendary: Not enough copper" line read as clutter on every card of a fresh
+                // workshop. Both buttons stay mounted with their reasons in Text, as above.
+                masterworkButton.Visible = mwLegal;
+                commissionButton.Visible = legendaryLegal;
 
                 // Wave 5 rendering follow-up (#714 finding — batch echo was computed but never
                 // shown): tell the player their last hand-forge of THIS recipe today is still

@@ -429,7 +429,7 @@ public sealed partial class TanningFrame : PanelContainer
         _lastCompleted = Completed;
         _lastCancelled = WasCancelled;
 
-        _titleLabel.Text = $"Tanning Frame: {RecipeId}";
+        _titleLabel.Text = $"Tanning Frame: {_recipe?.Name ?? RecipeId}";
         _readoutLabel.Text = WasCancelled
             ? "Cancelled."
             : Completed

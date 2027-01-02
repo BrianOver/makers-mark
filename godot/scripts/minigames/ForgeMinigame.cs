@@ -1100,7 +1100,7 @@ public sealed partial class ForgeMinigame : PanelContainer
         _lastCompleted = Completed;
         _lastCancelled = WasCancelled;
 
-        _titleLabel.Text = $"Shape it: {RecipeId}";
+        _titleLabel.Text = $"Shape it: {_recipe?.Name ?? RecipeId}";
 
         _readoutLabel.Text = ReadoutText;
 

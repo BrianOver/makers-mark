@@ -332,7 +332,7 @@ public sealed partial class AlchemyBrewPuzzle : PanelContainer
         }
 
         var notesVisible = NotesVisible;
-        _titleLabel.Text = $"Brew: {RecipeId}";
+        _titleLabel.Text = $"Brew: {_recipe?.Name ?? RecipeId}";
         _notesLabel.Text = _ideal.IsEmpty
             ? string.Empty
             : notesVisible
