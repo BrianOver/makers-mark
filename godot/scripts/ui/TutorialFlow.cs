@@ -929,8 +929,45 @@ public sealed partial class TutorialFlow : PanelContainer
     /// registry-construction-time" contract <see cref="ResolveAnchor"/>'s station-id substitution
     /// already keeps.</para>
     /// </summary>
-    public TutorialAnchor AnchorFor(GameState state, string? openPanelId) =>
-        AimAnchor(ResolveExistence(CurrentAnchor, ByStep[Step], state), openPanelId);
+    public TutorialAnchor AnchorFor(GameState state, string? openPanelId)
+    {
+        // Seen in the running game, 2027-01-02: a new game starts with copper for three pieces and
+        // the next-step line says "Press Work the forge", while the pointer stood on the Material
+        // Shelf (and, with the Forge open, as an arrow at the screen edge pointing back at it).
+        // The buy step and the craft step already share a slot and a completion check; when the
+        // smith can craft right now, the pointer uses the craft step's target.
+        var step = Step == TutorialStep.BuyMaterial && HoldsEnoughForAPiece(state) ? TutorialStep.Craft : Step;
+        return AimAnchor(ResolveExistence(ResolveAnchor(ByStep[step].Anchor, step), ByStep[step], state), openPanelId);
+    }
+
+    /// <summary>Whether the smith already holds the material for at least one recipe they have
+    /// unlocked — the same two gates the Forge's recipe card checks (tier talent, quantity).</summary>
+    private static bool HoldsEnoughForAPiece(GameState state)
+    {
+        foreach (var professionId in state.Player.SelectedProfessions)
+        {
+            if (!ProfessionRegistry.TryGet(professionId, out var profession))
+            {
+                continue;
+            }
+
+            var unlocked = state.Player.TalentsFor(professionId);
+            foreach (var recipe in profession!.Recipes.Values)
+            {
+                if (profession.TierGate.TryGetValue(recipe.Tier, out var gate) && !unlocked.Contains(gate))
+                {
+                    continue;
+                }
+
+                if (state.Player.Materials.TryGetValue(recipe.MaterialKey, out var have) && have >= recipe.MaterialQuantity)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// U-T9-5: the aiming rule itself, pure and static so it can be tested against EVERY registry
