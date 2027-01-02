@@ -54,12 +54,17 @@ public class LedgerBeforeNextDayTests
         var ui = MountMainUi(new SimAdapter(Day1Evening()));
         try
         {
+            var lastCompleted = ui.LastCompletedDay;
             ui.Adapter.Queue(new CraftAction(ScriptedSession.CraftRecipeId, ScriptedSession.CraftMaterial));
+            ui._Process(5.0); // past the old 3 s reveal delay, which this bug used to re-arm
 
             AssertThat(ui.Adapter.CurrentState.Phase).IsEqual(DayPhase.Evening);
             AssertThat(ui.Ledger.Visible)
                 .OverrideFailureMessage("A craft during Evening, with no tick, opened the ledger.")
                 .IsFalse();
+            AssertThat(ui.LastCompletedDay)
+                .OverrideFailureMessage("A craft during Evening was booked as a completed Evening.")
+                .IsEqual(lastCompleted);
         }
         finally
         {
