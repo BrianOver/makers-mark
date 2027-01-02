@@ -668,7 +668,7 @@ public class CampPanelTests
         var ui = MountAtCamp();
         try
         {
-            var bringHome = Find<Button>(ui.Camp, "CampRecallAll");
+            var bringHome = Find<Button>(ui.Camp, "CampBringHome");
             var deeper = Find<Button>(ui.Camp, "CampDeeper");
             AssertThat(bringHome.IsVisibleInTree()).IsTrue();
             AssertThat(bringHome.GetParent() == deeper.GetParent())
@@ -689,7 +689,7 @@ public class CampPanelTests
                 .OverrideFailureMessage("Setup check: no party is out at this camp, so there is nothing to bring home.")
                 .IsTrue();
 
-            Press(ui.Camp, "CampRecallAll");
+            Press(ui.Camp, "CampBringHome");
 
             // The same press ends the stop, so the phase has moved on and AppliedThisPhase is empty
             // again; the campaign's own event log is the durable record of who was rung home.

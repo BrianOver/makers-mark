@@ -637,7 +637,7 @@ public partial class CampPanel : SimPanel
 
         // Same anchored row, same way out: rings every party still out, then ends the stop exactly
         // as "Send them deeper" does (a recalled party surfaces instead of descending).
-        _recallAllButton = AddButton(card.ActionRow, "CampRecallAll", "Bring them home", Verdict.Ok, () =>
+        _recallAllButton = AddButton(card.ActionRow, "CampBringHome", "Bring them home", Verdict.Ok, () =>
             {
                 foreach (var lead in _recallAllLeads)
                 {
