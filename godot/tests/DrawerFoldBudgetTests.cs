@@ -97,6 +97,15 @@ public class DrawerFoldBudgetTests
             _ => { },
             ui => ui.Shop.FindChild("Stock_9602", recursive: true, owned: false) as Control),
 
+        // The tallest everyday shop: something already on the shelf, with its buyer's name, and the
+        // next craft in hand.
+        new FoldCase(
+            "Shop",
+            "Put on the shelf with an item already shelved",
+            () => new SimAdapter(ShopWithOneShelvedAndOneInHand()),
+            _ => { },
+            ui => ui.Shop.FindChild("Stock_9601", recursive: true, owned: false) as Control),
+
         // The Depths hub is read-only — it owns no verb at all, so what must clear the fold is the
         // thing a verb would otherwise be: the Mine's own venue tile, the one the deepest-floor
         // board hangs under. A full board is the case that matters: six standings rows used to make
@@ -382,6 +391,18 @@ public class DrawerFoldBudgetTests
             new ItemId(9600 + i), "recipe-test", $"Fold Test Item {i}", ItemSlot.Weapon, QualityGrade.Common,
             new ItemStats(1, 0, 1), new MakersMark("You", 1), ImmutableList<ItemHistoryEntry>.Empty));
         return baseState with { Items = items.ToImmutableSortedDictionary(item => item.Id.Value, item => item) };
+    }
+
+    private static GameState ShopWithOneShelvedAndOneInHand()
+    {
+        var world = ShopWithUnshelvedCrafts(count: 2);
+        return world with
+        {
+            // A real recipe, so the art is the size players see; missing art draws a taller placeholder.
+            Items = world.Items.ToImmutableSortedDictionary(
+                p => p.Key, p => p.Value with { RecipeId = ScriptedSession.CraftRecipeId }),
+            Player = world.Player with { Shelf = ImmutableList.Create(new ShelfEntry(new ItemId(9600), 2)) },
+        };
     }
 
     /// <summary>A campaign whose deepest-floor board already holds a record for every living hero —

@@ -1007,6 +1007,12 @@ public partial class MainUi : Control
         // nested inside Shop, see ShopPanel's own doc). ForgePanel reads who is still waiting
         // straight off the still-open counter session's live state, never a snapshot carried here.
         Shop.OpenForgeRequested += () => OpenPanel("Forge");
+        Shop.LeaveCounterConfirmed += () =>
+        {
+            _leavingOffer = true;
+            _advance.EmitSignal(BaseButton.SignalName.Pressed); // the same bell, already answered
+            _leavingOffer = false;
+        };
         Watch.Refresh(Adapter.CurrentState, Adapter.LastEvents); // U9: not a SimPanel — no Bind() auto-refresh
         MaybeSeedWatchReceipt();
         Mirror.Bind(Adapter);
@@ -3528,6 +3534,8 @@ public partial class MainUi : Control
     /// <summary>Test seam: the text the toast banner shows right now, empty when it is hidden.</summary>
     public string VisibleToastText => _toastBanner.Visible ? _toast.Text : string.Empty;
 
+    private bool _leavingOffer;
+
     /// <summary>U5: a transient bell-action notice (reuses the rejection-toast banner).</summary>
     private void ShowBellToast(string message)
     {
@@ -3732,6 +3740,14 @@ public partial class MainUi : Control
                 Conductor.Hurry();
                 _pendingTickCause = "";
                 UpdateClockLabel();
+                return;
+            }
+
+            // #1020: a standing offer is a live decision, so the counter card asks before the bell ends it.
+            if (!_leavingOffer && Shop.AskBeforeLeavingCounter())
+            {
+                OpenPanel("Shop");
+                PlaytestLog.Note("press AdvancePhase on a standing offer — asked first");
                 return;
             }
 
@@ -5520,6 +5536,11 @@ public partial class MainUi : Control
         if (station.Focus is { } focus && PanelFor(station.Action) is ForgePanel forge)
         {
             forge.FocusSection(focus);
+        }
+
+        if (station is { Id: "counter", Action: "Shop" })
+        {
+            Shop.ServeAtCounter(); // stepping up to the counter is serving, not a menu with a button
         }
 
         // U5 (KTD-D): the real-verb station's own on-screen line — required whenever Action is
