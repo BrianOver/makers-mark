@@ -5121,6 +5121,8 @@ public partial class MainUi : Control
                 anchorRect.End.X - MenuPopupWidth, anchorRect.End.Y + GameTheme.Space4);
             MenuPopup.Visible = true;
         };
+        // The list is placed when it opens; a resized window would leave it where the button was.
+        Resized += CloseMenu;
         _ = verbRow; // left in place (now hidden with its row); named so the move above reads in one place
     }
 
@@ -6063,6 +6065,12 @@ public partial class MainUi : Control
     /// leaves it mid-Settings from whatever it was showing the last time it closed.</summary>
     private void OpenSystemMenu()
     {
+        // The Menu list never stays open under the system menu (or Escape would need two presses).
+        if (MenuPopup is not null)
+        {
+            CloseMenu();
+        }
+
         _systemMenuSettings.Visible = false;
         _systemMenuList.Visible = true;
         _systemMenu.Visible = true;

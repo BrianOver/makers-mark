@@ -148,7 +148,7 @@ public sealed partial class TutorialOverlay : Control
     /// screen, else its stand-in (see <see cref="HiddenTargetStandIn"/>), else nothing.</summary>
     private Control? DrawTarget()
     {
-        if (_hudTarget is null)
+        if (_hudTarget is null || !GodotObject.IsInstanceValid(_hudTarget))
         {
             return null;
         }
