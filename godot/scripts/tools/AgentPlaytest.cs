@@ -697,20 +697,19 @@ public sealed class AgentPlaytestBridge
     }
 
     /// <summary>The value-control name(s) a decision-shaped button press reads at press time — the
-    /// exact three surfaces CLAUDE.md's "the three unreachable decisions" finding named. A future
+    /// surfaces CLAUDE.md's "the three unreachable decisions" finding named, less the shelf price, which
+    /// commits as it changes and so has no button to guard. A future
     /// guarded button is a one-line addition here, not a new code path.</summary>
     private static IReadOnlyList<string> GuardedValueControlNames(string buttonName) => buttonName switch
     {
         "Counter" => new[] { "CounterPrice" },
         "PostBounty" => new[] { "BountyFloor", "BountyReward" },
-        _ when buttonName.StartsWith("Reprice_", StringComparison.Ordinal) =>
-            new[] { "Price_" + buttonName["Reprice_".Length..] },
         _ => Array.Empty<string>(),
     };
 
     /// <summary>
-    /// R2-style honesty guard for exactly the failure CLAUDE.md's 8-lens audit found: Counter,
-    /// Reprice, and PostBounty are drawn with plain <c>Control</c>s a prior digest could not see and
+    /// R2-style honesty guard for exactly the failure CLAUDE.md's 8-lens audit found: Counter
+    /// and PostBounty are drawn with plain <c>Control</c>s a prior digest could not see and
     /// a prior command vocabulary could not set, so every press silently resubmitted the widget's own
     /// default and every attempt logged as a success. Now that <c>set</c> exists, a press that still
     /// submits the opening default means the driver never called it — this reports that fact in the

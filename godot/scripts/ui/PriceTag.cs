@@ -29,9 +29,9 @@ public partial class PriceTag : Control, IHarnessValueControl
 {
     private const float FlipSeconds = 0.18f;
 
-    private static readonly Color Paper = new(0.90f, 0.84f, 0.68f);
+    public static readonly Color Paper = new(0.90f, 0.84f, 0.68f);
     private static readonly Color PaperEdge = new(0.58f, 0.51f, 0.38f);
-    private static readonly Color Ink = new(0.20f, 0.16f, 0.12f);
+    public static readonly Color Ink = new(0.20f, 0.16f, 0.12f);
     private static readonly Color String = new(0.55f, 0.48f, 0.38f);
 
     private int _value;
@@ -57,6 +57,7 @@ public partial class PriceTag : Control, IHarnessValueControl
         FocusMode = FocusModeEnum.All;
         MouseFilter = MouseFilterEnum.Stop;
         _value = MinValue;
+        FocusEntered += () => _typedRun = 0;
     }
 
     /// <summary>Set the price outright (binding an item's current price into the tag).</summary>
@@ -72,6 +73,14 @@ public partial class PriceTag : Control, IHarnessValueControl
         _flip = 0f;   // the tag turns over — purely cosmetic
         QueueRedraw();
         ValueChanged?.Invoke(_value);
+    }
+
+    /// <summary>Takes over from the tag this one replaces while the player is still typing in it:
+    /// keyboard focus, and where they are in the number.</summary>
+    public void ContinueTypingFrom(PriceTag previous)
+    {
+        GrabFocus(); // starts a fresh number, so the run is restored after it
+        _typedRun = previous._typedRun;
     }
 
     /// <summary>Adjust the price by a signed step.</summary>
@@ -99,14 +108,15 @@ public partial class PriceTag : Control, IHarnessValueControl
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
                 GrabFocus();
+                _typedRun = 0; // a click starts a new number, even on a tag that already has focus
                 AcceptEvent();
                 break;
             // As CoinStack: the wheel nudges the tag only once it has focus; otherwise it scrolls.
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true } when HasFocus():
-                Nudge(1); _typedRun = 0; AcceptEvent();
+                AcceptEvent(); _typedRun = 0; Nudge(1);
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true } when HasFocus():
-                Nudge(-1); _typedRun = 0; AcceptEvent();
+                AcceptEvent(); _typedRun = 0; Nudge(-1);
                 break;
             case InputEventKey { Pressed: true, Echo: false } key:
                 HandleKey(key);
@@ -118,18 +128,22 @@ public partial class PriceTag : Control, IHarnessValueControl
     {
         switch (key.Keycode)
         {
-            case Key.Up: Nudge(1); _typedRun = 0; AcceptEvent(); break;
-            case Key.Down: Nudge(-1); _typedRun = 0; AcceptEvent(); break;
-            case Key.Pageup: Nudge(10); _typedRun = 0; AcceptEvent(); break;
-            case Key.Pagedown: Nudge(-10); _typedRun = 0; AcceptEvent(); break;
-            case Key.Backspace: SetValue(_value / 10); _typedRun = 0; AcceptEvent(); break;
+            case Key.Up: AcceptEvent(); _typedRun = 0; Nudge(1); break;
+            case Key.Down: AcceptEvent(); _typedRun = 0; Nudge(-1); break;
+            case Key.Pageup: AcceptEvent(); _typedRun = 0; Nudge(10); break;
+            case Key.Pagedown: AcceptEvent(); _typedRun = 0; Nudge(-10); break;
+            case Key.Backspace: 
+                // What is left stays editable: 25, Backspace, 7 is 27.
+                AcceptEvent(); _typedRun = _value >= 10 ? 1 : 0; SetValue(_value / 10);
+                break;
             default:
                 if (key.Keycode >= Key.Key0 && key.Keycode <= Key.Key9)
                 {
                     var digit = (int)(key.Keycode - Key.Key0);
-                    SetValue(_typedRun == 0 ? Math.Max(digit, MinValue) : _value * 10 + digit);
-                    _typedRun++;
+                    // Event and run first: SetValue can rebuild the panel this tag sits in.
                     AcceptEvent();
+                    var typed = _typedRun++ == 0 ? Math.Max(digit, MinValue) : _value * 10 + digit;
+                    SetValue(typed);
                 }
 
                 break;
@@ -152,7 +166,7 @@ public partial class PriceTag : Control, IHarnessValueControl
         var font = GetThemeDefaultFont();
         if (font is not null && squash > 0.6f)
         {
-            DrawString(font, new Vector2(x + 5f, Size.Y - 10f), $"{_value}g", HorizontalAlignment.Left, w - 8f, GetThemeDefaultFontSize(), Ink);
+            DrawString(font, new Vector2(x + 4f, Size.Y - 11f), $"{_value}g", HorizontalAlignment.Center, w - 8f, GameTheme.HudValueFontSize, Ink);
         }
 
         if (HasFocus())

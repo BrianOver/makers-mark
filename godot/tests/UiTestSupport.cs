@@ -293,6 +293,22 @@ public static class UiTestSupport
         button.EmitSignal(BaseButton.SignalName.Pressed);
     }
 
+    /// <summary>Opens an item's card in the Shop by clicking its shelf slot, or its tile when it is
+    /// still in hand. Only the picked item's buttons exist.</summary>
+    public static void PickInShop(MainUi ui, int itemId)
+    {
+        var onShelf = ui.Shop.FindChild($"ShelfCard_{itemId}", recursive: true, owned: false) is not null;
+        ClickBox(ui.Shop, onShelf ? $"ShelfCard_{itemId}" : $"UnshelvedCard_{itemId}");
+    }
+
+    /// <summary>A plain left click on a named box: the press and the release its own handler sees.</summary>
+    public static void ClickBox(Node root, string name)
+    {
+        var box = Find<Control>(root, name);
+        box._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
+        box._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false });
+    }
+
     /// <summary>
     /// What a player does right after the Evening bell: read the night's ledger (it opens the moment
     /// the Evening ends, <c>LedgerBeforeNextDayTests</c>) and the raid forecast it chains to, then

@@ -39,7 +39,7 @@ public class ShopPanelTests
         {
             var itemId = CraftDagger(ui);
 
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
             PressEnabled(ui.Shop, $"Stock_{itemId.Value}");
             ui.Adapter.AdvancePhase(); // lands the stock
 
@@ -50,10 +50,7 @@ public class ShopPanelTests
             AssertThat(shopText).Contains(item.Quality.ToString());
             AssertThat(shopText).Contains($"{StockPrice}g");
 
-            // Reprice/Unstock controls survive the rethink under their pinned Names. U5: Price_
-            // is now a PriceTag (design doc §B6, "a reprice IS a tag flip") — StockPrice_ stays a
-            // SpinBox (MainUiTests still drives it as one).
-            Find<Button>(ui.Shop, $"Reprice_{itemId.Value}");
+            // The shelved item is the picked one (nothing is left in hand), so its card is open.
             Find<Button>(ui.Shop, $"Unstock_{itemId.Value}");
             Find<PriceTag>(ui.Shop, $"Price_{itemId.Value}");
         }
@@ -65,10 +62,9 @@ public class ShopPanelTests
 
     /// <summary>
     /// U49 ("a player can set a price, and a test proves it"): every other scenario in this file sets
-    /// <c>StockPrice_{id}</c>'s <see cref="SpinBox.Value"/> straight from C#, so the shelf price had
+    /// <c>StockPrice_{id}</c>'s value straight from C#, so the shelf price had
     /// never once been driven the way a player actually sets one. This scenario drives it through
-    /// <see cref="HumanPlayer.EnterNumber"/> — a real click into the SpinBox's editable field, real
-    /// digit keys, a real Enter — and reads the proof off <c>state.Player.Shelf</c>, never off the
+    /// <see cref="HumanPlayer.EnterNumber"/> — a real click on the tag, real digit keys — and reads the proof off <c>state.Player.Shelf</c>, never off the
     /// widget: the widget echoing "777" would only prove Godot can display text.
     /// </summary>
     [TestCase]
@@ -87,7 +83,7 @@ public class ShopPanelTests
 
             // The unshelved craft's card sits below the fold on a fresh open (RealDragOntoShelfTests
             // hit the same thing) — a player scrolls to it before touching anything in it.
-            var priceField = Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}");
+            var priceField = Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}");
             AssertThat(await player.ScrollIntoView(priceField))
                 .OverrideFailureMessage(
                     "Could not scroll the price field into view at all — a player cannot type a price " +
@@ -107,7 +103,7 @@ public class ShopPanelTests
             AssertThat(shelved.Price)
                 .OverrideFailureMessage(
                     "The typed stock price never reached the sim -- the shelved item's own price is " +
-                    "the proof, not the SpinBox's displayed Value.")
+                    "the proof, not the tag's displayed value.")
                 .IsEqual(typedPrice);
         }
         finally
@@ -131,7 +127,7 @@ public class ShopPanelTests
         try
         {
             var itemId = CraftDagger(ui);
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
             PressEnabled(ui.Shop, $"Stock_{itemId.Value}");
             ui.Adapter.AdvancePhase(); // lands the stock
 
@@ -177,7 +173,7 @@ public class ShopPanelTests
         {
             var itemId = CraftDagger(ui);
 
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
             PressEnabled(ui.Shop, $"Stock_{itemId.Value}");
 
             var pending = ui.Adapter.AppliedThisPhase.OfType<StockAction>().ToList();
@@ -201,7 +197,7 @@ public class ShopPanelTests
         try
         {
             var itemId = CraftDagger(ui);
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
             PressEnabled(ui.Shop, $"Stock_{itemId.Value}");
             ui.Adapter.AdvancePhase(); // lands the stock, renders the shelf card
 
@@ -239,7 +235,7 @@ public class ShopPanelTests
     {
         // Owner playtest note, verbatim: "The store pricing should be auto tbh - focus less on
         // this for now." The player must be able to sell without ever touching a price control —
-        // this drives Stock exactly as-is, with no SpinBox edit, and proves the landed price is
+        // this drives Stock exactly as-is, with no price edit, and proves the landed price is
         // the Advisor's own SuggestedPrice, shown on screen with its provenance.
         var ui = MountMainUi();
         try
@@ -247,8 +243,8 @@ public class ShopPanelTests
             var itemId = CraftDagger(ui);
 
             var suggested = SuggestedPrice.For(ui.Adapter.CurrentState.Items[itemId.Value]);
-            var spin = Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}");
-            AssertThat((int)spin.Value).IsEqual(suggested); // pre-filled — zero interaction needed
+            var spin = Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}");
+            AssertThat(spin.Value).IsEqual(suggested); // pre-filled — zero interaction needed
 
             // No blocking price prompt anywhere under the panel: a real modal would be an
             // AcceptDialog (ConfirmationDialog derives from it too), and none exists.
@@ -278,7 +274,7 @@ public class ShopPanelTests
     public void OverridingTheSuggestedPrice_BeforeStocking_LandsTheCustomPrice_LabeledCustom()
     {
         // The suggestion must stay a default, not a floor or a lock — an override is still one
-        // SpinBox edit away, and once it lands the UI must stop calling it "suggested".
+        // price change away, and once it lands the UI must stop calling it "suggested".
         var ui = MountMainUi();
         try
         {
@@ -286,7 +282,7 @@ public class ShopPanelTests
             var suggested = SuggestedPrice.For(ui.Adapter.CurrentState.Items[itemId.Value]);
             var overridden = suggested + 37;
 
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = overridden;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = overridden;
             PressEnabled(ui.Shop, $"Stock_{itemId.Value}");
             ui.Adapter.AdvancePhase(); // lands the stock
 
@@ -317,6 +313,7 @@ public class ShopPanelTests
 
             var placeholders = ui.Shop.FindChildren("ArtRectFallback", "PanelContainer", recursive: true, owned: false);
             AssertThat(placeholders.Count > 0).IsTrue();
+            AssertThat(RenderedText(placeholders[0])).Contains("Mystery Blade"); // never the raw art key
         }
         finally
         {
@@ -431,10 +428,10 @@ public class ShopPanelTests
         {
             var itemId = CraftDagger(ui);
             const int price = 77;
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = price;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = price;
 
             // Pick up the unshelved craft's card exactly as a real drag would: _GetDragData reads
-            // the SAME live SpinBox the Stock button reads.
+            // the SAME price the card shows and its button sells at.
             var dragSource = Find<Control>(ui.Shop, $"UnshelvedCard_{itemId.Value}");
             var payload = dragSource._GetDragData(Vector2.Zero);
 
@@ -453,31 +450,24 @@ public class ShopPanelTests
         }
     }
 
-    /// <summary>A slot labelled "+ shelve here" reads as a button. Found 2027-01-01 by clicking for
-    /// real: the click did nothing (drag target only) while the Stock button the tutorial names
-    /// was below the bottom of the 648px window.</summary>
+    /// <summary>#1011 Wave 5: click an empty slot, pick an item, set the price. The click opens the
+    /// card on the newest craft in hand and sells nothing by itself.</summary>
     [TestCase]
-    public void ClickingAnEmptyShelfSlot_QueuesTheIdenticalStockAction_TheStockButtonWouldProduce()
+    public void ClickingAnEmptyShelfSlot_OpensTheCardOnTheNewestCraft_AndShelvesNothing()
     {
-        var ui = MountMainUi();
+        var ui = MountMainUi(new SimAdapter(ShelfAndHandState(shelved: 1, inHand: 2)));
         try
         {
-            var itemId = CraftDagger(ui);
-            const int price = 77;
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = price;
+            ui.OpenPanel("Shop");
+            PickInShop(ui, FirstShelvedId);
+            AssertThat(ui.Shop.FindChild($"Price_{FirstShelvedId}", recursive: true, owned: false)).IsNotNull();
 
-            var slot = Find<Control>(ui.Shop, "EmptyShelfSlot_0");
-            slot._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
-            slot._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false });
+            ClickBox(ui.Shop, "EmptyShelfSlot_0");
 
-            var pending = ui.Adapter.AppliedThisPhase.OfType<StockAction>().ToList();
-            AssertThat(pending.Count)
-                .OverrideFailureMessage(
-                    "Clicking an empty '+ shelve here' slot with a finished craft waiting did not stock it. "
-                    + "The slot looks like a button; a click on it must shelve the next unshelved craft.")
-                .IsEqual(1);
-            AssertThat(pending[0].Item).IsEqual(itemId);
-            AssertThat(pending[0].Price).IsEqual(price);
+            AssertThat(ui.Shop.FindChild($"Stock_{FirstInHandId + 1}", recursive: true, owned: false))
+                .OverrideFailureMessage("The card did not turn to the newest craft in hand.")
+                .IsNotNull();
+            AssertThat(ui.Adapter.AppliedThisPhase.OfType<StockAction>().Count()).IsEqual(0);
         }
         finally
         {
@@ -485,25 +475,252 @@ public class ShopPanelTests
         }
     }
 
-    /// <summary>From review: press inside a slot, drag off it, release — that is a cancelled click
-    /// and must not stock anything.</summary>
     [TestCase]
-    public void PressingAnEmptyShelfSlot_ThenReleasingOutsideIt_StocksNothing()
+    public void TheShelf_IsFiveSlots_AndAFullRowOpensAnother()
+    {
+        foreach (var (shelved, empties) in new[] { (0, 5), (1, 4), (4, 1), (5, 5), (7, 3) })
+        {
+            var ui = MountMainUi(new SimAdapter(ShelfAndHandState(shelved, inHand: 0)));
+            try
+            {
+                ui.OpenPanel("Shop");
+                AssertThat(CountSlots(ui, "ShelfCard_")).IsEqual(shelved);
+                AssertThat(CountSlots(ui, "EmptyShelfSlot_"))
+                    .OverrideFailureMessage($"{shelved} item(s) shelved should leave {empties} empty slots.")
+                    .IsEqual(empties);
+            }
+            finally
+            {
+                Unmount(ui);
+            }
+        }
+    }
+
+    [TestCase]
+    public void PickingATile_ThenPlus_ThenPutOnTheShelf_ShelvesThatItemOnceAtThatPrice()
+    {
+        var ui = MountMainUi(new SimAdapter(ShelfAndHandState(shelved: 0, inHand: 2)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            PickInShop(ui, FirstInHandId); // the older one, not the default
+            var suggested = SuggestedPrice.For(ui.Adapter.CurrentState.Items[FirstInHandId]);
+            PressEnabled(ui.Shop, "PriceUp");
+            PressEnabled(ui.Shop, "PriceUp");
+            PressEnabled(ui.Shop, "PriceDown");
+            PressEnabled(ui.Shop, $"Stock_{FirstInHandId}");
+
+            var entry = ui.Adapter.CurrentState.Player.Shelf.Single();
+            AssertThat(entry.Item.Value).IsEqual(FirstInHandId);
+            AssertThat(entry.Price).IsEqual(suggested + 1);
+
+            // The card moves on to the craft still in hand.
+            AssertThat(ui.Shop.FindChild($"Stock_{FirstInHandId + 1}", recursive: true, owned: false)).IsNotNull();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>A typed price belongs to the craft it was typed for: it survives a rebuild and never
+    /// leaks onto the next item.</summary>
+    [TestCase]
+    public void APriceSetInHand_SurvivesARefresh_AndStaysWithItsItem()
+    {
+        var ui = MountMainUi(new SimAdapter(ShelfAndHandState(shelved: 0, inHand: 2)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            Find<PriceTag>(ui.Shop, $"StockPrice_{FirstInHandId + 1}").Value = 77;
+            ui.Shop.Refresh();
+            AssertThat(Find<PriceTag>(ui.Shop, $"StockPrice_{FirstInHandId + 1}").Value).IsEqual(77);
+
+            PickInShop(ui, FirstInHandId);
+            AssertThat(Find<PriceTag>(ui.Shop, $"StockPrice_{FirstInHandId}").Value)
+                .IsEqual(SuggestedPrice.For(ui.Adapter.CurrentState.Items[FirstInHandId]));
+
+            // Pricing the second craft leaves the first one's price alone, and a drag sells at it.
+            Find<PriceTag>(ui.Shop, $"StockPrice_{FirstInHandId}").Value = 31;
+            var payload = Find<Control>(ui.Shop, $"UnshelvedCard_{FirstInHandId + 1}")._GetDragData(Vector2.Zero);
+            Find<Control>(ui.Shop, "EmptyShelfSlot_0")._DropData(Vector2.Zero, payload);
+            AssertThat(ui.Adapter.CurrentState.Player.Shelf.Single().Price).IsEqual(77);
+            AssertThat(Find<PriceTag>(ui.Shop, $"StockPrice_{FirstInHandId}").Value).IsEqual(31);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>Repricing rebuilds the panel after every digit. The tag used to lose the keyboard
+    /// with it, so a typed "25" landed as 2.</summary>
+    [TestCase]
+    public async Task HumanPlayer_TypesATwoDigitReprice_AndBothDigitsLand()
+    {
+        var ui = MountMainUi(new SimAdapter(ShelfAndHandState(shelved: 1, inHand: 0)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            var player = new HumanPlayer(ui);
+            await player.WaitForLayout(ui.Shop);
+            AssertThat(await player.ScrollIntoView(Find<PriceTag>(ui.Shop, $"Price_{FirstShelvedId}"))).IsTrue();
+            await player.EnterNumber($"Price_{FirstShelvedId}", 25);
+
+            AssertThat(ui.Adapter.CurrentState.Player.Shelf.Single().Price).IsEqual(25);
+
+            // A second price starts over instead of appending (it used to read 2530).
+            await player.EnterNumber($"Price_{FirstShelvedId}", 30);
+            AssertThat(ui.Adapter.CurrentState.Player.Shelf.Single().Price).IsEqual(30);
+
+            player.Tap(Key.Backspace);
+            player.Tap(Key.Key7);
+            await SettleLayout(ui);
+            AssertThat(ui.Adapter.CurrentState.Player.Shelf.Single().Price).IsEqual(37);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>A consumable that already sold cannot be shelved again, by the button or by a drag.</summary>
+    [TestCase]
+    public void ASoldConsumable_CanBeNeitherPressedNorDraggedOntoTheShelf()
+    {
+        var world = UnshelvedConsumableState();
+        var sold = new ItemSold(ConsumableTestItemId, new HeroId(1), 5, FromPlayerShop: true);
+        var ui = MountMainUi(new SimAdapter(world with { EventLog = world.EventLog.Add(sold) }));
+        try
+        {
+            ui.OpenPanel("Shop");
+            AssertThat(Find<Button>(ui.Shop, $"Stock_{ConsumableTestItemId.Value}").Disabled).IsTrue();
+            var payload = Find<Control>(ui.Shop, $"UnshelvedCard_{ConsumableTestItemId.Value}")._GetDragData(Vector2.Zero);
+            AssertThat(Find<Control>(ui.Shop, "EmptyShelfSlot_0")._CanDropData(Vector2.Zero, payload)).IsFalse();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>One card serves every item, so a keyboard player must be able to change which.</summary>
+    [TestCase]
+    public async Task AKeyboardPlayer_PicksATile_WithFocusAndEnter()
+    {
+        var ui = MountMainUi(new SimAdapter(ShelfAndHandState(shelved: 0, inHand: 2)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            var player = new HumanPlayer(ui);
+            await player.WaitForLayout(ui.Shop);
+            Find<Control>(ui.Shop, $"UnshelvedCard_{FirstInHandId}").GrabFocus();
+            player.Tap(Key.Enter);
+            await SettleLayout(ui);
+
+            AssertThat(ui.Shop.FindChild($"Stock_{FirstInHandId}", recursive: true, owned: false)).IsNotNull();
+            AssertThat(Find<Control>(ui.Shop, $"UnshelvedCard_{FirstInHandId}").HasFocus())
+                .OverrideFailureMessage("The rebuild dropped keyboard focus, so the player loses their place.")
+                .IsTrue();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>The craft result card opens the shop on the piece just made.</summary>
+    [TestCase]
+    public void FocusUnshelved_PicksThatCraft_AndIgnoresAnItemThatIsNotInHand()
+    {
+        var ui = MountMainUi(new SimAdapter(ShelfAndHandState(shelved: 1, inHand: 2)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            ui.Shop.FocusUnshelved(FirstInHandId);
+            AssertThat(ui.Shop.FindChild($"Stock_{FirstInHandId}", recursive: true, owned: false)).IsNotNull();
+
+            ui.Shop.FocusUnshelved(FirstShelvedId);
+            AssertThat(ui.Shop.FindChild($"Stock_{FirstInHandId}", recursive: true, owned: false))
+                .OverrideFailureMessage("An id that is not in hand must leave the picked craft alone.")
+                .IsNotNull();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>#1019: id, mark and history ride through shelving, repricing and taking back.</summary>
+    [TestCase]
+    public void AnItem_KeepsItsIdMarkAndHistory_ThroughStockRepriceAndTakingBack()
+    {
+        var ui = MountMainUi(new SimAdapter(ShelfAndHandState(shelved: 0, inHand: 1)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            var before = ui.Adapter.CurrentState.Items[FirstInHandId];
+
+            PressEnabled(ui.Shop, $"Stock_{FirstInHandId}");
+            PressEnabled(ui.Shop, "PriceUp");
+            PressEnabled(ui.Shop, $"Unstock_{FirstInHandId}");
+
+            var after = ui.Adapter.CurrentState.Items[FirstInHandId];
+            AssertThat(after.Id).IsEqual(before.Id);
+            AssertThat(after.Mark).IsEqual(before.Mark);
+            AssertThat(after.History.SequenceEqual(before.History)).IsTrue();
+            AssertThat(ui.Shop.FindChild($"Stock_{FirstInHandId}", recursive: true, owned: false)).IsNotNull();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    private const int FirstShelvedId = 9900;
+    private const int FirstInHandId = 9950;
+
+    private static GameState ShelfAndHandState(int shelved, int inHand)
+    {
+        var baseState = GameFactory.NewGame(9900);
+        Item Make(int id) => new(
+            new ItemId(id), "test-recipe", $"Test Blade {id}", ItemSlot.Weapon, QualityGrade.Common,
+            new ItemStats(Attack: 5, Defense: 0, Weight: 2), new MakersMark("You", 1),
+            ImmutableList<ItemHistoryEntry>.Empty);
+        var onShelf = Enumerable.Range(FirstShelvedId, shelved).Select(Make).ToList();
+        var items = onShelf.Concat(Enumerable.Range(FirstInHandId, inHand).Select(Make))
+            .ToImmutableSortedDictionary(i => i.Id.Value, i => i);
+        return baseState with
+        {
+            Items = items,
+            Player = baseState.Player with { Shelf = onShelf.Select(i => new ShelfEntry(i.Id, 10)).ToImmutableList() },
+        };
+    }
+
+    private static int CountSlots(MainUi ui, string prefix) =>
+        ui.Shop.FindChildren($"{prefix}*", "PanelContainer", recursive: true, owned: false).Count;
+
+    /// <summary>From review: press inside a slot, drag off it, release — that is a cancelled click
+    /// and must not open anything.</summary>
+    [TestCase]
+    public void PressingAShelfSlot_ThenReleasingOutsideIt_PicksNothing()
     {
         var ui = MountMainUi();
         try
         {
-            CraftDagger(ui);
-            var slot = Find<Control>(ui.Shop, "EmptyShelfSlot_0");
+            var itemId = CraftDagger(ui);
+            PressEnabled(ui.Shop, $"Stock_{itemId.Value}");
+            var slot = Find<Control>(ui.Shop, $"ShelfCard_{itemId.Value}");
+            var card = Find<Control>(ui.Shop, "PickedItemCard");
             slot._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
             slot._GuiInput(new InputEventMouseButton
             {
                 ButtonIndex = MouseButton.Left, Pressed = false, Position = new Vector2(-40f, -40f),
             });
 
-            AssertThat(ui.Adapter.AppliedThisPhase.OfType<StockAction>().Count())
-                .OverrideFailureMessage("Releasing the mouse outside the shelf slot still stocked a craft.")
-                .IsEqual(0);
+            AssertThat(Find<Control>(ui.Shop, "PickedItemCard") == card)
+                .OverrideFailureMessage("Releasing the mouse outside the slot still rebuilt the card, so it counted as a click.")
+                .IsTrue();
         }
         finally
         {
@@ -518,7 +735,7 @@ public class ShopPanelTests
         try
         {
             var itemId = CraftDagger(ui);
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
             PressEnabled(ui.Shop, $"Stock_{itemId.Value}");
             ui.Adapter.AdvancePhase(); // lands the stock
 
@@ -549,7 +766,7 @@ public class ShopPanelTests
         try
         {
             var itemId = CraftDagger(ui);
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
             PressEnabled(ui.Shop, $"Stock_{itemId.Value}");
             ui.Adapter.AdvancePhase(); // lands the stock
 
@@ -573,7 +790,7 @@ public class ShopPanelTests
         try
         {
             var itemId = CraftDagger(ui);
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
             PressEnabled(ui.Shop, $"Stock_{itemId.Value}");
             ui.Adapter.AdvancePhase(); // lands the stock
 
@@ -599,7 +816,7 @@ public class ShopPanelTests
         try
         {
             var itemId = CraftDagger(ui);
-            Find<SpinBox>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
+            Find<PriceTag>(ui.Shop, $"StockPrice_{itemId.Value}").Value = StockPrice;
             PressEnabled(ui.Shop, $"Stock_{itemId.Value}");
             ui.Adapter.AdvancePhase(); // lands the stock
 
@@ -996,7 +1213,7 @@ public class ShopPanelTests
 
             foreach (var name in new[]
                      {
-                         $"Unstock_{CondensedShelfItemId.Value}", $"Reprice_{CondensedShelfItemId.Value}",
+                         $"Unstock_{CondensedShelfItemId.Value}", "PriceDown", "PriceUp",
                          $"Provenance_{CondensedShelfItemId.Value}", $"Present_{CondensedShelfItemId.Value}",
                          $"Suggest_{CondensedShelfItemId.Value}", "Accept", "HoldFirm", "Counter", "CloseCounter",
                      })
@@ -1080,7 +1297,7 @@ public class ShopPanelTests
         var ui = MountMainUi(new SimAdapter(UnshelvedConsumableState()));
         try
         {
-            var card = Find<Control>(ui.Shop, $"UnshelvedCard_{ConsumableTestItemId.Value}");
+            var card = Find<Control>(ui.Shop, "PickedItemCard");
             var cardText = RenderedText(card);
             AssertThat(cardText).Contains("Heals");
             AssertThat(cardText).Contains(ConsumableTestMagnitude.ToString());
@@ -1102,7 +1319,7 @@ public class ShopPanelTests
         {
             var itemId = CraftDagger(ui);
             AssertThat(ui.Adapter.CurrentState.Items[itemId.Value].Effect).IsNull(); // fixture assumption
-            var card = Find<Control>(ui.Shop, $"UnshelvedCard_{itemId.Value}");
+            var card = Find<Control>(ui.Shop, "PickedItemCard");
             AssertThat(RenderedText(card)).NotContains("Heals");
         }
         finally

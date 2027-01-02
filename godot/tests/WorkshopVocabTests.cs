@@ -146,6 +146,30 @@ public class WorkshopVocabTests
                     .OverrideFailureMessage($"Union of '{a}' + '{b}' has a duplicate station id.")
                     .IsEqual(ids.Length);
 
+                // Plan rule 7 (issue #1011): things stand on the floor. Rows 8 and up are floor in
+                // the painted workshop; rows above are the back wall.
+                foreach (var station in room.Stations)
+                {
+                    AssertThat(station.Tile.Y)
+                        .OverrideFailureMessage(
+                            $"Union of '{a}' + '{b}': station '{station.Id}' is on row {station.Tile.Y}, which the "
+                            + "painted workshop draws as the back wall. Stations stand on row 8 or lower.")
+                        .IsGreaterEqual(8);
+                }
+
+                // The first profession keeps the back row; the second stands on the front row and
+                // leaves the walk in from the door open.
+                foreach (var station in WorkshopVocab.StationsFor(b))
+                {
+                    var placed = room.Stations.Single(s => s.Id == station.Id);
+                    AssertThat(placed.Tile.Y)
+                        .OverrideFailureMessage($"Union of '{a}' + '{b}': second-profession station '{station.Id}' is not on the front row.")
+                        .IsEqual(InteriorLayout2D.WorkshopFrontRow);
+                    AssertThat(placed.Tile.X is >= 11 and <= 14)
+                        .OverrideFailureMessage($"Union of '{a}' + '{b}': '{station.Id}' stands in the walk in from the door (column {placed.Tile.X}).")
+                        .IsFalse();
+                }
+
                 var tiles = room.Stations.Select(s => s.Tile).ToArray();
                 AssertThat(tiles.Distinct().Count())
                     .OverrideFailureMessage(

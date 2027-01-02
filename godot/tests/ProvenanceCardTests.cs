@@ -33,6 +33,7 @@ public class ProvenanceCardTests
         var ui = MountMainUi(new SimAdapter(ShelfWorld()));
         try
         {
+            PickInShop(ui, HistoryItemId.Value);
             PressEnabled(ui.Shop, $"Provenance_{HistoryItemId.Value}");
 
             var card = Find<ProvenanceCard>(ui.Shop, "ProvenanceCard");
@@ -62,6 +63,7 @@ public class ProvenanceCardTests
         var ui = MountMainUi(new SimAdapter(ShelfWorld()));
         try
         {
+            PickInShop(ui, FreshItemId.Value);
             PressEnabled(ui.Shop, $"Provenance_{FreshItemId.Value}");
 
             var card = Find<ProvenanceCard>(ui.Shop, "ProvenanceCard");
@@ -89,6 +91,7 @@ public class ProvenanceCardTests
         var ui = MountMainUi(new SimAdapter(ShelfWorldWithSaleEvents()));
         try
         {
+            PickInShop(ui, HistoryItemId.Value);
             PressEnabled(ui.Shop, $"Provenance_{HistoryItemId.Value}");
 
             var text = RenderedText(Find<ProvenanceCard>(ui.Shop, "ProvenanceCard"));
@@ -114,6 +117,7 @@ public class ProvenanceCardTests
         var ui = MountMainUi(new SimAdapter(ShelfWorldWithSaleEvents()));
         try
         {
+            PickInShop(ui, FreshItemId.Value);
             PressEnabled(ui.Shop, $"Provenance_{FreshItemId.Value}");
 
             var text = RenderedText(Find<ProvenanceCard>(ui.Shop, "ProvenanceCard"));
@@ -135,6 +139,7 @@ public class ProvenanceCardTests
         var ui = MountMainUi(new SimAdapter(ShelfWorldWithSaleEvents()));
         try
         {
+            PickInShop(ui, ScoredItemId.Value);
             PressEnabled(ui.Shop, $"Provenance_{ScoredItemId.Value}");
 
             var text = RenderedText(Find<ProvenanceCard>(ui.Shop, "ProvenanceCard"));
@@ -152,6 +157,7 @@ public class ProvenanceCardTests
         var ui = MountMainUi(new SimAdapter(ShelfWorld()));
         try
         {
+            PickInShop(ui, ScoredItemId.Value);
             PressEnabled(ui.Shop, $"Provenance_{ScoredItemId.Value}");
 
             var text = RenderedText(Find<ProvenanceCard>(ui.Shop, "ProvenanceCard"));
@@ -175,6 +181,7 @@ public class ProvenanceCardTests
         var ui = MountMainUi(new SimAdapter(ShelfWorld()));
         try
         {
+            PickInShop(ui, SignedItemId.Value);
             PressEnabled(ui.Shop, $"Provenance_{SignedItemId.Value}");
 
             var card = Find<ProvenanceCard>(ui.Shop, "ProvenanceCard");
@@ -194,6 +201,7 @@ public class ProvenanceCardTests
         var ui = MountMainUi(new SimAdapter(ShelfWorld()));
         try
         {
+            PickInShop(ui, FreshItemId.Value);
             PressEnabled(ui.Shop, $"Provenance_{FreshItemId.Value}");
 
             var text = RenderedText(Find<ProvenanceCard>(ui.Shop, "ProvenanceCard"));
@@ -212,6 +220,7 @@ public class ProvenanceCardTests
         try
         {
             // Open the history item first...
+            PickInShop(ui, HistoryItemId.Value);
             PressEnabled(ui.Shop, $"Provenance_{HistoryItemId.Value}");
             var card = Find<ProvenanceCard>(ui.Shop, "ProvenanceCard");
             AssertThat(card.ShownItemId).IsEqual(HistoryItemId);
@@ -219,6 +228,7 @@ public class ProvenanceCardTests
 
             // ...then a DIFFERENT shelf item — the same reused card instance must resolve to
             // the newly clicked item, not keep showing (or blend in) the previous one's data.
+            PickInShop(ui, ScoredItemId.Value);
             PressEnabled(ui.Shop, $"Provenance_{ScoredItemId.Value}");
             AssertThat(card.ShownItemId).IsEqual(ScoredItemId);
             var scoredText = RenderedText(card);

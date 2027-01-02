@@ -18,7 +18,7 @@ namespace GodotClient.Tests;
 /// what <see cref="TutorialAnchorKind.PanelControl"/> could not reach. The remaining T9 course beats
 /// need to point at buttons that carry an entity id (<c>Stock_{item.Id}</c>,
 /// <c>CommissionAccept_{hero}</c>, <c>Honor_{hero}</c>), and no static registry row can ever spell
-/// an id that does not exist yet — but the CONTAINER those buttons live in (the Unshelved Crafts
+/// an id that does not exist yet — but the CONTAINER those buttons live in (the shop's shelf
 /// section, the commission-card list, the fallen-hero list) is present whether it holds zero rows,
 /// one, or many, so a step can safely anchor to the container itself. No <see
 /// cref="TutorialStepDef"/> row uses this kind yet — this unit ships the mechanism, the same
@@ -26,7 +26,7 @@ namespace GodotClient.Tests;
 /// and <see cref="ConditionalAnchorTests"/> set for <see cref="TutorialFlow.ResolveExistence"/>.
 ///
 /// <para>Exercises all three containers this unit touched or proved stable:
-/// <see cref="Panels.ShopPanel"/>'s "Unshelved Crafts" (newly named by <see
+/// <see cref="Panels.ShopPanel"/>'s "Your Shelf" (newly named by <see
 /// cref="UiKit.SectionName"/>), <see cref="Panels.CommissionBoard"/>'s "CommissionBody" (already
 /// stable, no production change needed), and <see cref="Panels.LegendsWall"/>'s new "FallenSection"
 /// (previously no container existed there at all — P2-MEMORY-10 later renamed it
@@ -36,7 +36,7 @@ namespace GodotClient.Tests;
 [RequireGodotRuntime]
 public class PanelSectionAnchorTests
 {
-    private const string UnshelvedCraftsSectionName = "UnshelvedCraftsSection";
+    private const string ShelfSectionName = "YourShelfSection";
     private const string CommissionCardsSectionName = "CommissionBody";
     private const string ActorIndexSectionName = "ActorIndexSection";
 
@@ -45,26 +45,25 @@ public class PanelSectionAnchorTests
     [TestCase]
     public void SectionName_DerivesATitleCasedIdentifier_WithSectionSuffix()
     {
-        // Pins the SAME four titles ShopPanel.cs actually builds (Refresh's own BuildXSection
+        // Pins the SAME three titles ShopPanel.cs actually builds (Refresh's own BuildXSection
         // calls) — if any one of those titles is edited without this test being touched too, the
         // mismatch is a live resolution failure the next test proves, never a silent rename.
-        AssertThat(UiKit.SectionName("Unshelved Crafts")).IsEqual(UnshelvedCraftsSectionName);
+        AssertThat(UiKit.SectionName("Your Shelf")).IsEqual(ShelfSectionName);
         AssertThat(UiKit.SectionName("Who Would Buy This")).IsEqual("WhoWouldBuyThisSection");
-        AssertThat(UiKit.SectionName("Your Shelf")).IsEqual("YourShelfSection");
         AssertThat(UiKit.SectionName("Rival Shelf")).IsEqual("RivalShelfSection");
     }
 
     [TestCase]
     public void Section_RootName_IsLiveTheSectionNameConvention_NotTheOldSharedLiteral()
     {
-        var section = UiKit.Section("Unshelved Crafts");
+        var section = UiKit.Section("Your Shelf");
         try
         {
             AssertThat(section.Root.Name.ToString())
                 .OverrideFailureMessage(
                     "UiKit.Section's root no longer derives its Name from the title — every section " +
                     "would again answer to the same literal \"Section\", the exact ambiguity this unit fixed.")
-                .IsEqual(UnshelvedCraftsSectionName);
+                .IsEqual(ShelfSectionName);
         }
         finally
         {
@@ -84,7 +83,7 @@ public class PanelSectionAnchorTests
     public void ARenamedSection_NoLongerMatchesThePinnedConvention()
     {
         var renamed = UiKit.SectionName("Not Yet Shelved"); // stands in for a hypothetical retitle
-        AssertThat(renamed).IsNotEqual(UnshelvedCraftsSectionName);
+        AssertThat(renamed).IsNotEqual(ShelfSectionName);
     }
 
     [TestCase]
@@ -109,14 +108,14 @@ public class PanelSectionAnchorTests
     [TestCase]
     public void ForPanelSection_Factory_SetsKindKeyAndControlName()
     {
-        var anchor = TutorialAnchor.ForPanelSection("Shop", UnshelvedCraftsSectionName);
+        var anchor = TutorialAnchor.ForPanelSection("Shop", ShelfSectionName);
 
         AssertThat(anchor.Kind).IsEqual(TutorialAnchorKind.PanelSection);
         AssertThat(anchor.Key).IsEqual("Shop");
-        AssertThat(anchor.ControlName).IsEqual(UnshelvedCraftsSectionName);
+        AssertThat(anchor.ControlName).IsEqual(ShelfSectionName);
     }
 
-    // ── ShopPanel's "Unshelved Crafts" — the example named explicitly in this unit's own task ──
+    // ── ShopPanel's "Your Shelf" — the example named explicitly in this unit's own task ──
 
     private static GameState ShopStateWithUnshelvedItems(int count)
     {
@@ -128,7 +127,7 @@ public class PanelSectionAnchorTests
     }
 
     [TestCase]
-    public void UnshelvedCraftsSection_ResolvesWithZeroOneAndManyRows()
+    public void ShelfSection_ResolvesWithZeroOneAndManyRows()
     {
         foreach (var count in new[] { 0, 1, 5 })
         {
@@ -137,11 +136,11 @@ public class PanelSectionAnchorTests
             {
                 ui.OpenPanel("Shop");
                 ui.Overlay.RefreshAnchor(
-                    TutorialAnchor.ForPanelSection("Shop", UnshelvedCraftsSectionName), ui.Town, ui.Drawer, ui);
+                    TutorialAnchor.ForPanelSection("Shop", ShelfSectionName), ui.Town, ui.Drawer, ui);
 
                 AssertThat(ui.Overlay.PulsingHudControlName)
-                    .OverrideFailureMessage($"The Unshelved Crafts section anchor did not resolve with {count} unshelved item(s) in it.")
-                    .IsEqual(UnshelvedCraftsSectionName);
+                    .OverrideFailureMessage($"The Your Shelf section anchor did not resolve with {count} unshelved item(s) in it.")
+                    .IsEqual(ShelfSectionName);
             }
             finally
             {
@@ -151,7 +150,7 @@ public class PanelSectionAnchorTests
     }
 
     [TestCase]
-    public void StockButton_RemainsReachable_ThroughTheUnshelvedCraftsSectionContainer()
+    public void StockButton_RemainsReachable_ThroughTheShelfSectionContainer()
     {
         var ui = MountMainUi(new SimAdapter(ShopStateWithUnshelvedItems(1)));
         try
@@ -288,7 +287,7 @@ public class PanelSectionAnchorTests
     // ── composes with U7: a section anchor is just another TutorialAnchor to ResolveExistence ──
 
     /// <summary>
-    /// U7 (§11.14.14) composition: a step could anchor to the Unshelved Crafts SECTION but still
+    /// U7 (§11.14.14) composition: a step could anchor to the Your Shelf SECTION but still
     /// declare that section pointless to highlight until the player has actually crafted something
     /// player-made — <see cref="TutorialFlow.ResolveExistence"/> does not care which <see
     /// cref="TutorialAnchorKind"/> the target or fallback carry, so this proves the two mechanisms
@@ -299,7 +298,7 @@ public class PanelSectionAnchorTests
     [TestCase]
     public void SectionAnchor_ComposesWithResolveExistence_FallsBackWhenTheDeclaredEntityIsAbsent()
     {
-        var sectionTarget = TutorialAnchor.ForPanelSection("Shop", UnshelvedCraftsSectionName);
+        var sectionTarget = TutorialAnchor.ForPanelSection("Shop", ShelfSectionName);
         var fallback = TutorialAnchor.ForBuilding("forge");
         var row = new TutorialStepDef(
             Step: TutorialStep.Craft, DisplayIndex: 99, Act: TutorialAct.Mark,

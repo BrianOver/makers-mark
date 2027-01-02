@@ -284,30 +284,6 @@ public class AgentPlaytestValueControlsTests
         }
     }
 
-    [TestCase]
-    public async Task PressReprice_WithoutEverSettingThePriceTag_IsGuarded()
-    {
-        var ui = MountMainUi(new SimAdapter(ShopWorldWithShelvedItem(ShelvedItemOpeningPrice)));
-        try
-        {
-            ui.OpenPanel("Shop");
-            var bridge = new AgentPlaytestBridge(ui);
-            bridge.BuildDigest(ui, 1, "(start)");
-
-            var outcome = await bridge.Apply(ui, new AgentCommand("press", $"Reprice_{ShelvedItemId.Value}"));
-
-            AssertThat(outcome)
-                .OverrideFailureMessage($"Expected a GUARD marker in the outcome, got: '{outcome}'.")
-                .Contains("GUARD");
-            AssertThat(outcome)
-                .Contains($"Price_{ShelvedItemId.Value} still at its opening default ({ShelvedItemOpeningPrice})");
-        }
-        finally
-        {
-            Unmount(ui);
-        }
-    }
-
     // ── regression: the four PRE-EXISTING observable node types are untouched ────────────────────
 
     [TestCase]

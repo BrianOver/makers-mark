@@ -1356,12 +1356,12 @@ public sealed partial class TutorialFlow : PanelContainer
                     : $"Buy material at the vendor, then craft at the {_workshopStationNoun}."),
             // P2-SCREEN-31: trimmed to fit the tracker's real 3-line budget — "Find it" and the
             // drag-to-shelve alternate path are dropped (neither is pinned by any suite; MustName
-            // only requires "Unshelved Crafts"/"Stock", both still named).
+            // only requires "Put on the shelf").
             TutorialStep.Shelve =>
                 $"{StepPrefix(def)}: " +
                 (suggestions.FirstOrDefault(s => s.Action is StockAction)?.Reason
                     ?? "Heroes buy only what is shelved.") + // W1-3: shorter, so the longer button name still fits three lines
-                " **Shop** → **Unshelved Crafts** → **Put on the shelf**.",
+                " **Shop** → **Put on the shelf**.",
             // P2-SCREEN-31: trimmed — "set the reward on the coins" and the full stake clause
             // collapse to a shorter warning that still names the irreversible spend (MustName only
             // requires "POST BOUNTY"/"Post").

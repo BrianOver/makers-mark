@@ -679,8 +679,9 @@ public sealed class HumanPlayer
     }
 
     /// <summary>
-    /// Types <paramref name="value"/> into the <see cref="SpinBox"/> named <paramref name="spinBoxName"/>
-    /// the way a player does: click into its editable <see cref="LineEdit"/> child to focus it, clear
+    /// Types <paramref name="value"/> into the <see cref="GodotClient.Ui.PriceTag"/> or
+    /// <see cref="SpinBox"/> named <paramref name="spinBoxName"/> the way a player does. A tag: click
+    /// it, then type, and the first digit replaces the old price. A SpinBox: click into its editable <see cref="LineEdit"/> child to focus it, clear
     /// whatever is already there (<c>End</c> then <c>Backspace</c> through every existing character),
     /// tap each digit key in turn, and commit with <c>Enter</c>.
     ///
@@ -702,6 +703,19 @@ public sealed class HumanPlayer
         {
             throw new ArgumentOutOfRangeException(nameof(value), value,
                 "EnterNumber only types non-negative integers -- no minus key is wired.");
+        }
+
+        if (Descendants(_viewport).OfType<GodotClient.Ui.PriceTag>().FirstOrDefault(t => t.Name == spinBoxName) is { } tag)
+        {
+            await ClickControl(tag, $"PriceTag '{spinBoxName}'");
+            foreach (var digit in value.ToString())
+            {
+                PushDigit(digit);
+            }
+
+            await Frames(2);
+            Log($"typed {value} into PriceTag '{spinBoxName}'");
+            return;
         }
 
         var spin = Descendants(_viewport).OfType<SpinBox>().FirstOrDefault(s => s.Name == spinBoxName)

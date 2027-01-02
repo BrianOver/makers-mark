@@ -68,7 +68,7 @@ public class DilemmaLessonsTests
     /// <summary>Pricing is one of the two dilemmas the census named as wholly untaught before
     /// Wave C. U1 (§11.14.14 defect) moved the firing point onto the initial Stock press — the
     /// actual first price a player ever sets — and this drives that real button (never touching
-    /// the StockPrice_ SpinBox first), exactly the "stocks at the suggested price and never
+    /// the StockPrice_ tag first), exactly the "stocks at the suggested price and never
     /// reprices" case the unit exists to cover.</summary>
     [TestCase]
     public void StockingAShelfItemForTheFirstTimeEver_TeachesThePricingDilemma()
@@ -124,10 +124,10 @@ public class DilemmaLessonsTests
         try
         {
             ui.OpenPanel("Shop");
-            PressEnabled(ui.Shop, $"Stock_{UnshelvedItemId.Value}");
+            PressEnabled(ui.Shop, $"Stock_{SecondUnshelvedItemId.Value}"); // the newest craft is picked first
             ui.Mentor.Dismiss();
 
-            PressEnabled(ui.Shop, $"Stock_{SecondUnshelvedItemId.Value}");
+            PressEnabled(ui.Shop, $"Stock_{UnshelvedItemId.Value}"); // then the card moves on to this one
 
             AssertThat(ui.Mentor.Visible)
                 .OverrideFailureMessage("The pricing dilemma fired a SECOND time — the anti-nag pin failed.")
@@ -158,14 +158,14 @@ public class DilemmaLessonsTests
             ui.Mentor.Dismiss();
             // StockAction resolves immediately (ActionTiming.ResolvesImmediately) — CurrentState
             // already has the item on the shelf; re-opening the panel just refreshes the rows so
-            // Reprice_ exists to press (no AdvancePhase, which would let HeroShoppingSystem run
+            // its price buttons exist to press (no AdvancePhase, which would let HeroShoppingSystem run
             // and could buy the item back off the shelf before this test gets to it).
             ui.OpenPanel("Shop");
 
-            PressEnabled(ui.Shop, $"Reprice_{UnshelvedItemId.Value}");
+            PressEnabled(ui.Shop, "PriceUp");
 
             AssertThat(ui.Adapter.AppliedThisPhase.OfType<SetPriceAction>().Any(a => a.Item == UnshelvedItemId))
-                .OverrideFailureMessage("Setup check: the Reprice press did not queue a SetPriceAction.")
+                .OverrideFailureMessage("Setup check: the price change did not queue a SetPriceAction.")
                 .IsTrue();
             AssertThat(ui.Mentor.Visible)
                 .OverrideFailureMessage("Reprice re-fired the pricing dilemma — it should be retired from that surface entirely.")
@@ -211,8 +211,8 @@ public class DilemmaLessonsTests
             // U23 (§11.14.14, "the shelf is a public place"): one fact makes three others
             // derivable -- taught here, once, by naming the verb that performs it.
             AssertThat(text)
-                .OverrideFailureMessage($"The hold-or-sell lesson never names the Unstock control. Copy: \"{text}\"")
-                .Contains("Unstock");
+                .OverrideFailureMessage($"The hold-or-sell lesson never names the button that takes an item back. Copy: \"{text}\"")
+                .Contains("Take it back");
 
             // The lesson having already fired must not stop the real press from queuing normally.
             PressEnabled(ui.Commissions, "CommissionAccept_1");
