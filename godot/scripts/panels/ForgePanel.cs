@@ -2825,7 +2825,7 @@ public partial class ForgePanel : SimPanel
     {
         _mentorBanner = new PanelContainer { Name = "ForgeMentorBanner", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
         _mentorBanner.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _mentorBanner.AddThemeStyleboxOverride("panel", GameTheme.PanelStyleWood());
+        _mentorBanner.AddThemeStyleboxOverride("panel", MentorScrim());
         AddChild(_mentorBanner);
 
         var center = new CenterContainer { Name = "ForgeMentorCenter", MouseFilter = MouseFilterEnum.Ignore };
@@ -2965,6 +2965,12 @@ public partial class ForgePanel : SimPanel
         }
     }
 
+    /// <summary>What the lesson lays over the panel while it is up: a dim, see-through sheet.
+    /// It used to be the opaque wood frame, so a lesson that fired with no minigame open (seen in
+    /// the running game, 2027-01-02, after cancelling a craft) left the whole Forge panel blank —
+    /// no tabs, no recipes — with one sentence in the middle of it. The card carries its own frame.</summary>
+    private static StyleBoxFlat MentorScrim() => new() { BgColor = new Color(0f, 0f, 0f, 0.5f) };
+
     private void PlaceMentorBanner()
     {
         if (_mentorBanner is null)
@@ -2985,7 +2991,7 @@ public partial class ForgePanel : SimPanel
         {
             _mentorBanner.TopLevel = false;
             _mentorBanner.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            _mentorBanner.AddThemeStyleboxOverride("panel", GameTheme.PanelStyleWood());
+            _mentorBanner.AddThemeStyleboxOverride("panel", MentorScrim());
             return;
         }
 
