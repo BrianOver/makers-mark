@@ -497,12 +497,12 @@ public sealed class AgentPlaytestBridge
     /// short description of the control the pointer was over after the motion event.</summary>
     private async Task<string> PushRealClick(Viewport viewport, Vector2 at)
     {
-        viewport.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        viewport.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at }, inLocalCoords: true);
         await Settle(2);
         var hovered = DescribeControl(viewport.GuiGetHoveredControl());
-        viewport.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at });
+        viewport.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at }, inLocalCoords: true);
         await Settle(1);
-        viewport.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = at, GlobalPosition = at });
+        viewport.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = at, GlobalPosition = at }, inLocalCoords: true);
         await Settle(6);
         return hovered;
     }
@@ -568,7 +568,7 @@ public sealed class AgentPlaytestBridge
 
             var centre = onScreen.GetCenter();
 
-            viewport.PushInput(new InputEventMouseMotion { Position = centre, GlobalPosition = centre });
+            viewport.PushInput(new InputEventMouseMotion { Position = centre, GlobalPosition = centre }, inLocalCoords: true);
             await Settle(2);
             if (!GodotObject.IsInstanceValid(button))
             {
@@ -805,15 +805,15 @@ public sealed class AgentPlaytestBridge
         var notches = Math.Clamp(command.Frames is { } f && f != 0 ? f : 3, -300, 300);
         var at = new Vector2(x, y);
         var viewport = ui.GetViewport();
-        viewport.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        viewport.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at }, inLocalCoords: true);
         await Settle(2);
         var hoveredNow = viewport.GuiGetHoveredControl();
         var overName = hoveredNow is null ? "nothing" : hoveredNow.Name.ToString(); // read now: it may be freed by the scroll
         var wheel = notches > 0 ? MouseButton.WheelDown : MouseButton.WheelUp;
         for (var i = 0; i < System.Math.Abs(notches); i++)
         {
-            viewport.PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = wheel, Pressed = true, Factor = 1f });
-            viewport.PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = wheel, Pressed = false, Factor = 1f });
+            viewport.PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = wheel, Pressed = true, Factor = 1f }, inLocalCoords: true);
+            viewport.PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = wheel, Pressed = false, Factor = 1f }, inLocalCoords: true);
             await Settle(2);
         }
 

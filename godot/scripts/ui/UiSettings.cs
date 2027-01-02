@@ -216,10 +216,64 @@ public static class UiSettings
     /// live <see cref="SceneTree"/>'s root Window from a non-Node static class.</summary>
     private static void ApplyUiScaleToWindow(float scale)
     {
+        _userUiScale = scale;
         if (Engine.GetMainLoop() is SceneTree tree && tree.Root is { } root)
         {
-            root.ContentScaleFactor = scale;
+            root.ContentScaleFactor = scale * AutoFitFactor(root.Size);
         }
+    }
+
+    /// <summary>The player's own slider value, remembered so a window resize can re-apply it
+    /// without reading the settings file again.</summary>
+    private static float _userUiScale = DefaultUiScale;
+
+    private static bool _fitHooked;
+
+    /// <summary>The smallest logical window height the layouts are tuned for.</summary>
+    private const float DesignHeight = 648f;
+
+    /// <summary>
+    /// How much the whole UI is enlarged so text stays readable on a large window. The owner's
+    /// playtest note was "the bottom text is too small/hard to read": every size in the theme is a
+    /// fixed pixel count tuned at 1152x648, so at 1920x1080 and above the same text was drawn at
+    /// the same pixel size in a window three times the area.
+    ///
+    /// <para>The factor is tied to the town's pixel-art scale on purpose. The town draws one world
+    /// pixel as a whole number of screen pixels (see <c>Town2D.ShrinkFor</c>); a free-floating UI
+    /// factor would multiply that into a fraction and the pixel art would shimmer. So: take the
+    /// whole number of screen pixels per world pixel the window calls for, and use a third of it.
+    /// That leaves a logical width of about 1440, where the town lands on shrink 3, and three
+    /// times the factor is again that whole number. Below that size the factor is 1, as before.</para>
+    ///
+    /// <para>Pure, so a test can check the ladder without a window.</para>
+    /// </summary>
+    public static float AutoFitFactor(Vector2I windowSize)
+    {
+        var pixelsPerWorldPixel = Math.Max(2, (int)MathF.Round(windowSize.X / (float)GodotClient.Town2d.Town2D.TargetVisibleWorldWidth));
+        var factor = Math.Max(1f, pixelsPerWorldPixel / 3f);
+
+        // A short, wide window: never enlarge so far that the layouts lose their design height.
+        while (factor > 1f && windowSize.Y / factor < DesignHeight)
+        {
+            pixelsPerWorldPixel--;
+            factor = Math.Max(1f, pixelsPerWorldPixel / 3f);
+        }
+
+        return factor;
+    }
+
+    /// <summary>Apply the saved UI scale now and again on every window resize. Safe to call from
+    /// every scene's <c>_Ready</c>; it hooks the root window once.</summary>
+    public static void FitToWindow()
+    {
+        ApplyUiScaleToWindow(LoadUiScale());
+        if (_fitHooked || Engine.GetMainLoop() is not SceneTree tree || tree.Root is not { } root)
+        {
+            return;
+        }
+
+        _fitHooked = true;
+        root.SizeChanged += () => ApplyUiScaleToWindow(_userUiScale);
     }
 
     // ---- key bindings (C3, 2026-08-09 shell-and-audio-menu plan) -------------------------------

@@ -259,6 +259,9 @@ public partial class NewGameSelect : Control
 
     public override void _Ready()
     {
+        // Keep text readable on a large window (see UiSettings.AutoFitFactor).
+        GodotClient.Ui.UiSettings.FitToWindow();
+
         // P007-style cascade (mirrors MainUi._Ready): assign the shared Theme BEFORE building
         // any child Control so hover/pressed button states, fonts, and colors all come from the
         // one theme rather than per-node overrides sprinkled through this screen.
