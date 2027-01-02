@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cfacyhk2vrdt4"
-path="res://.godot/imported/forge_backdrop.png-da69d607ba9cd511dcc86d62a239e784.ctex"
+uid="uid://c01roroofneee"
+path="res://.godot/imported/forge_trough.png-3e44639922484ab79406d1aeb6c06438.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/minigames/forge_backdrop.png"
-dest_files=["res://.godot/imported/forge_backdrop.png-da69d607ba9cd511dcc86d62a239e784.ctex"]
+source_file="res://assets/minigames/forge_trough.png"
+dest_files=["res://.godot/imported/forge_trough.png-3e44639922484ab79406d1aeb6c06438.ctex"]
 
 [params]
 
