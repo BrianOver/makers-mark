@@ -675,15 +675,33 @@ public class CampPanelTests
                 .OverrideFailureMessage("'Bring them home' is not in the same anchored action row as 'Send them deeper'.")
                 .IsTrue();
 
-            var stillOut = ui.Adapter.CurrentState.InFlight.Count(party => !party.Recalled);
-            bringHome.EmitSignal(BaseButton.SignalName.Pressed);
-
-            AssertThat(ui.Adapter.AppliedThisPhase.OfType<RecallPartyAction>().Count() >= 1
-                    || ui.Adapter.CurrentState.InFlight.All(party => party.Recalled)
-                    || ui.Adapter.CurrentState.InFlight.IsEmpty)
-                .OverrideFailureMessage(
-                    $"'Bring them home' was pressed with {stillOut} party(ies) still out, and no recall was queued or applied.")
+            // Inside the window and enabled: the original defect was a Recall that existed but
+            // could not be seen.
+            var window = ui.GetViewportRect();
+            AssertThat(window.Encloses(bringHome.GetGlobalRect()))
+                .OverrideFailureMessage($"'Bring them home' at {bringHome.GetGlobalRect()} is not fully inside the window {window}.")
                 .IsTrue();
+            AssertThat(bringHome.Disabled).IsFalse();
+
+            var outBefore = ui.Adapter.CurrentState.InFlight
+                .Where(party => !party.Recalled).Select(party => party.Party[0].Value).ToList();
+            AssertThat(outBefore.Count > 0)
+                .OverrideFailureMessage("Setup check: no party is out at this camp, so there is nothing to bring home.")
+                .IsTrue();
+
+            Press(ui.Camp, "CampRecallAll");
+
+            // The same press ends the stop, so the phase has moved on and AppliedThisPhase is empty
+            // again; the campaign's own event log is the durable record of who was rung home.
+            var recalledHeroes = ui.Adapter.CurrentState.EventLog.OfType<PartyRecalled>()
+                .SelectMany(recalled => recalled.Party.Select(hero => hero.Value)).ToList();
+            foreach (var lead in outBefore)
+            {
+                AssertThat(recalledHeroes.Contains(lead))
+                    .OverrideFailureMessage(
+                        $"'Bring them home' did not recall the party led by hero {lead}; heroes recalled: [{string.Join(", ", recalledHeroes)}].")
+                    .IsTrue();
+            }
         }
         finally
         {

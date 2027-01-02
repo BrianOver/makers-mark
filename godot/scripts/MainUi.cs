@@ -2197,7 +2197,8 @@ public partial class MainUi : Control
         // real bottom-edge Y coordinate.
         var headerBottom = _hudHeader.GetCombinedMinimumSize().Y + ObjectiveDockMargin;
         // A live toast sits in the row straight under the header, which is where this card docks.
-        // The card used to cover the toast's left third ("...angs taut. It just raises the gate"),
+        // The card used to cover part of the toast: its start when the card docks left during the
+        // tutorial ("...angs taut. It just raises the gate"), its end when it docks right,
         // so while a toast is up the card docks one row lower and returns when the toast clears.
         // Only when the whole card still fits lower down: a card pushed off the bottom of the
         // window hides its own buttons, which is worse than a clipped toast.

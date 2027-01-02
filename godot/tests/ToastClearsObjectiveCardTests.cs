@@ -10,7 +10,8 @@ namespace GodotClient.Tests;
 /// <summary>
 /// Real-mouse playtest, 2027-01-01: a toast ("The winch's chain hangs taut. It just raises the
 /// gate...") showed as "...angs taut. It just raises the gate", because the objective card docks
-/// in the same row under the header and covered the toast's left third.
+/// in the same row under the header and covered part of it (the start when the card docks left,
+/// as it does during the tutorial; the end when it docks right, as it does in this test).
 /// </summary>
 [TestSuite]
 [RequireGodotRuntime]
