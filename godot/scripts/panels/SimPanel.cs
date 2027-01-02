@@ -430,6 +430,31 @@ public abstract partial class SimPanel : Control
     /// Add a small themed icon (U16) next to text. Decoration only — clicks pass
     /// through, and a null texture yields a blank spacer so callers need no guard.
     /// </summary>
+    private static readonly Vector2 PriceTagSize = new(96f, 40f);
+    private static readonly Vector2 StepButtonSize = new(44f, 40f);
+
+    /// <summary>Minus, a price tag, plus: the one way a panel asks for a price. The tag also takes
+    /// typed digits, the wheel and the arrow keys. The step buttons are named
+    /// <paramref name="stepPrefix"/> + "Down" / "Up".</summary>
+    protected static PriceTag AddPriceControls(Control row, string tagName, string stepPrefix, int price, int step, int max)
+    {
+        var tag = new PriceTag
+        {
+            Name = tagName, MinValue = 1, MaxValue = max, Value = price, CustomMinimumSize = PriceTagSize,
+        };
+        StepButton(row, $"{stepPrefix}Down", "−", () => tag.Nudge(-step));
+        row.AddChild(tag);
+        StepButton(row, $"{stepPrefix}Up", "+", () => tag.Nudge(step));
+        return tag;
+    }
+
+    private static void StepButton(Control row, string name, string text, Action pressed)
+    {
+        var button = AddButton(row, name, text, Verdict.Ok, pressed);
+        button.CustomMinimumSize = StepButtonSize;
+        button.AddThemeFontSizeOverride("font_size", GameTheme.HeaderFontSize);
+    }
+
     protected static TextureRect AddIcon(Node parent, Texture2D? texture, int size = 22)
     {
         var rect = new TextureRect

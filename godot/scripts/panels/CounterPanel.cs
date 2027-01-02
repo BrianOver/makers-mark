@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GameSim.Classes;
 using GameSim.Contracts;
+using GameSim.Counter;
 using GameSim.Drama;
 using GameSim.Heroes;
 using Godot;
@@ -12,34 +13,17 @@ using GodotClient.Ui;
 namespace GodotClient.Panels;
 
 /// <summary>
-/// PA7 (plan 2026-07-21-002, PKD6/PKD8): the stepped Morning counter service played through real
-/// UI — a pure render of <see cref="GameState.Counter"/> (PA3/PA4's sim state): meter chips are
-/// the sim's own integers with NO local arithmetic, buttons queue the PA1 counter actions
-/// VERBATIM, and the kernel stays the only real gate (this panel's <see cref="GateButton"/> calls
-/// only MIRROR the sim's own legality checks — <see cref="GameSim.Counter.CounterHandlers"/>).
-/// Embedded inside <see cref="ShopPanel"/> (whose own shelf list carries Present/Suggest — U8,
-/// see this class's own remarks below) rather than its own MainUi drawer entry — working the
-/// counter is part of running the shop, not a separate destination.
+/// The morning counter as one card (#1011 Wave 5): the customer and their words, the item, their
+/// offer, and the three answers together. A pure render of <see cref="GameState.Counter"/>; every
+/// button queues the sim's own counter action and the kernel stays the only gate
+/// (<see cref="GameSim.Counter.CounterHandlers"/>).
 ///
-/// <para>Renders one of two shapes: no live session (<c>Counter is null</c> or already
-/// <see cref="CounterState.Closed"/>) shows the "Open Counter" entry (Morning-only, mirroring
-/// <see cref="OpenCounterAction"/>'s own CanHandle gate); a live session renders the active
-/// customer card (class + a presentational mood-hint bucket over <see cref="Hero.MoodPermille"/>
-/// — text only, no new action params), the Interest/Patience/Goodwill/Round meter chips, the
-/// presented item and standing offer, the Accept/HoldFirm/Counter(+price)/CloseCounter controls,
-/// and today's <see cref="CustomerWalked"/> reasons (R8 prose half). "No active customer" (queue
-/// empty, player only arranging) is a valid, legibly-rendered state — async prep (the sibling
-/// shelf sections) stays live throughout.</para>
+/// <para>No live session shows the way to open one (Morning only). A live session shows the card:
+/// before an offer, the shelved items this customer would buy; once one stands, the terms and the
+/// answers. Today's walk-aways stay readable under it in either state (R8).</para>
 ///
-/// <para>U8 (§11.12 plan, "shop counters identical and redundant — condense"): Present/Suggest
-/// used to render HERE too, in <c>BuildShelfActions</c> — a second full iteration of <see
-/// cref="GameSim.Contracts.PlayerState.Shelf"/> stacked directly above <see
-/// cref="ShopPanel"/>'s own "Your Shelf" list, same item/icon/name/price, different buttons. That
-/// method is gone; <see cref="QueuePresent"/> and <see cref="QueueSuggest"/> are now `public` so
-/// <see cref="ShopPanel"/>'s single shelf list can call them directly, adding Present/Suggest onto
-/// its OWN per-item row only while <see cref="CounterState.Active"/> is non-null (mirrors
-/// <c>CounterHandlers.RequireActiveSession</c>) instead of building a second list to hold them.
-/// </para>
+/// <para>Embedded in <see cref="ShopPanel"/>, whose picked-item card calls <see cref="QueuePresent"/>
+/// and <see cref="QueueSuggest"/> too, so an item this card leaves out can still be offered.</para>
 /// </summary>
 public partial class CounterPanel : SimPanel
 {
@@ -90,10 +74,11 @@ public partial class CounterPanel : SimPanel
         // "CounterHeader" label, ahead of the shelf sections — a line describing THIS card,
         // sitting outside it, flush to the drawer edge between two real cards. Moved inside the
         // card it describes; see BuildCounterHeaderLine's own doc for the projection it mirrors.
-        BuildCounterHeaderLine(state);
-
         if (state.Counter is not { Closed: false } counter)
         {
+            // Only while closed: once someone is being served, the card names them, and this line
+            // went on naming the morning's first customer.
+            BuildCounterHeaderLine(state);
             BuildClosedState(state);
         }
         else
@@ -228,167 +213,191 @@ public partial class CounterPanel : SimPanel
     {
         var hero = counter.Active is { } activeId && state.Heroes.TryGetValue(activeId.Value, out var h) ? h : null;
 
-        BuildActiveCustomerCard(state, hero);
+        var card = Card("ActiveCustomerCard");
+        _body!.AddChild(card);
+        var body = new VBoxContainer();
+        card.AddChild(body);
 
-        // Real-click playtest, 2027-01-01: after Present, the customer's offer and the Accept / Hold
-        // Firm / Counter row sat at the bottom of the counter, past the meters and the desk — Accept
-        // at y=1012 in a 648px window, so closing a sale meant a long scroll. Once an offer stands,
-        // the offer, the customer's reply and the answer row come straight under the customer card.
-        // Decision 2027-01-01 (reversible). Same controls, same names, only their order changes.
-        var offerStands = counter.Active is not null && counter.StandingOfferGold is not null && counter.Presented is not null;
-        if (offerStands)
+        if (hero is null)
         {
-            BuildHaggleControls(counter, hero); // the answer first: it must fit the first screen
-            BuildPresentedAndOffer(state, counter);
-            BuildPresentReplyBubble(counter);
+            // Active is null only once the queue is empty too, so closing is the one move left.
+            AddLabel(body, "Nobody is waiting. Arrange your shelf, or close the counter.");
+        }
+        else
+        {
+            var offerStands = counter.Round > 0 && counter.StandingOfferGold is not null && counter.Presented is not null;
+            BuildCustomer(body, state, counter, hero, offerStands);
+            if (offerStands)
+            {
+                BuildAnswer(body, state, counter, hero);
+            }
+            else
+            {
+                BuildOffers(body, state, hero);
+            }
+
+            BuildMeters(body, state, counter, hero);
         }
 
-        BuildNextStep(counter, hero);
-        BuildMeters(state, counter, hero);
-        BuildDesk(state, counter, hero);
-        if (!offerStands)
-        {
-            BuildPresentedAndOffer(state, counter);
-            BuildPresentReplyBubble(counter);
-            // U8: Present/Suggest no longer render a second shelf list HERE — see QueuePresent/
-            // QueueSuggest's own doc. ShopPanel's single shelf list calls them directly.
-            BuildHaggleControls(counter, hero);
-        }
-
-        // CounterHandlers.ApplyClose only ever rejects when Counter is null — never true in this
-        // branch — so CloseCounter is unconditionally legal here; no GateButton mirror needed.
-        AddButton(_body!, "CloseCounter", "Close Counter", Verdict.Ok, () =>
+        // CounterHandlers.ApplyClose only ever rejects when Counter is null, never true here.
+        var close = AddButton(body, "CloseCounter", "Close Counter", Verdict.Ok, () =>
         {
             var action = new CloseCounterAction();
             Adapter!.Queue(action);
             SetCounterFeedback(Confirm(action, "Closed the counter"));
         });
+        close.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
     }
 
-    /// <summary>How many shelved items the customer card offers to present directly.</summary>
+    /// <summary>How many shelved items the customer card offers directly; the shelf has the rest.</summary>
     private const int MaxCardPresents = 3;
 
-    private void BuildActiveCustomerCard(GameState state, Hero? hero)
+    private static readonly Vector2 CustomerSize = new(72f, 96f);
+    private static readonly Vector2 OfferedItemSize = new(48f, 48f);
+
+    /// <summary>Who is at the counter and what they say: their want, or their reply and their price
+    /// once an item has been offered. One speech bubble, never two.</summary>
+    private void BuildCustomer(Control body, GameState state, CounterState counter, Hero hero, bool offerStands)
     {
-        var card = Card("ActiveCustomerCard");
-        _body!.AddChild(card);
-        var cardBody = new VBoxContainer();
-        card.AddChild(cardBody);
+        var row = AddRow(body);
 
-        if (hero is null)
+        // U4: the same per-hero art the plaza uses, so this is provably the figure that walked in.
+        var figure = new TextureRect
         {
-            AddLabel(cardBody, "No active customer — arranging stock between visits.");
-            return;
-        }
+            Name = "CustomerIcon",
+            Texture = TownAssets2D.ForHero(hero.ClassId, hero.Id.Value),
+            CustomMinimumSize = CustomerSize,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        row.AddChild(figure);
 
-        var headerRow = AddRow(cardBody);
-        // U4 (owner playtest 2026-08-15, "the hero buying at the counter didn't match the heroes
-        // outside"): IconRegistry.Sprite(classId) resolves the retired class-only SVG contract
-        // (superseded 2026-08-04, see gen_town_sprites.py:19-27) — every hero of a class rendered
-        // identically here, and differently from the SAME hero's own body in the plaza. Route
-        // through the same per-hero ladder Town2D.ReconcileHeroes uses so the counter customer is
-        // provably the same figure the player saw walk in.
-        var customerIcon = AddIcon(headerRow, TownAssets2D.ForHero(hero.ClassId, hero.Id.Value));
-        customerIcon.Name = "CustomerIcon"; // test seam — the per-hero identity check (U4)
-        var infoCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        headerRow.AddChild(infoCol);
-        AddLabel(infoCol, $"{hero.Name} — {ClassRegistry.Require(hero.ClassId).DisplayName}");
+        var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        row.AddChild(column);
+        var name = AddLabel(
+            column, $"{hero.Name}, {ClassRegistry.Require(hero.ClassId).DisplayName}, {MoodHint(hero.MoodPermille)}");
+        name.AddThemeColorOverride("font_color", GameTheme.HeaderColor);
 
-        var moodRow = AddRow(infoCol);
-        moodRow.AddChild(StatChip("Mood", MoodHint(hero.MoodPermille), MoodTone(hero.MoodPermille)));
-
-        // P2-PEOPLE-25 ("the customer thanks you before they ask"): a hero wearing a marked item
-        // that PROVABLY changed last night's outcome (CustomerVoice.ThanksLine — LethalSave/
-        // BreakpointClear only, read off the sim's own AttributionBeatEvent log) opens with that,
-        // before the stated want below. Null is the common, honest case: no bubble, not a filler
-        // "thanks for the goods."
-        if (CustomerVoice.ThanksLine(hero, state) is { } thanks)
+        string speech;
+        if (offerStands)
         {
-            cardBody.AddChild(BuildSpeechBubble($"{hero.Name}: \"{thanks}\""));
-        }
-
-        // U2 (owner playtest, "unsure WHAt to do after"): the customer opens with a stated want,
-        // derived read-only from the sim's own gear-gap query / EvaluateItem preview
-        // (CustomerVoice.WantLine) — never a second rule set, so Present can never contradict what
-        // is spoken here.
-        cardBody.AddChild(BuildSpeechBubble($"{hero.Name}: \"{CustomerVoice.WantLine(hero, state)}\""));
-
-        // Real-click playtest, 2027-01-01: the customer stated a want here, and the only Present
-        // buttons were on the shelf rows further down the drawer — twenty wheel notches away. The
-        // verb now sits right under the want, one button per shelved item (the first three; the
-        // shelf rows keep the full list). Same QueuePresent seam as the shelf rows and the desk.
-        var presentRow = new HFlowContainer { Name = "CardPresentRow" };
-        foreach (var entry in state.Player.Shelf.Take(MaxCardPresents))
-        {
-            if (!state.Items.TryGetValue(entry.Item.Value, out var shelved))
-            {
-                continue;
-            }
-
-            var id = entry.Item;
-            AddButton(presentRow, $"CardPresent_{id.Value}", $"Offer the {shelved.Name}", Verdict.Ok, () => QueuePresent(id));
-        }
-
-        if (presentRow.GetChildCount() > 0)
-        {
-            cardBody.AddChild(presentRow);
+            var reply = CustomerVoice.PresentReply(
+                ShoppingVerdictKind.Buy, ItemName(counter.Presented!.Value), passReason: string.Empty);
+            speech = $"{reply} I'd give {counter.StandingOfferGold}g.";
         }
         else
         {
-            presentRow.QueueFree();
+            // P2-PEOPLE-25: a hero whose marked gear provably changed last night says so first.
+            var want = CustomerVoice.WantLine(hero, state);
+            speech = CustomerVoice.ThanksLine(hero, state) is { } thanks ? $"{thanks} {want}" : want;
         }
 
-        // P2-PEOPLE-21: the frame that named this gap (runs/shots-2026-09-13/Counter.png) showed a
-        // customer stating a want over an empty shelf with nowhere to send the player — "present an
-        // item from the shelf" when there is nothing to present. ShelfCanServe is the real fact
-        // (not merely "the shelf is empty": a shelf stocked with the wrong slot, or priced past this
-        // hero's own afford/upgrade gate, reads exactly the same dead end), checked both directions
-        // — the button is gone the instant something on the shelf would actually land as a Buy.
-        if (!ShelfCanServe(state, hero))
-        {
-            AddButton(cardBody, "CounterForgeIt", "Forge something for them", Verdict.Ok,
-                () => OpenForgeRequested?.Invoke());
-        }
+        column.AddChild(SpeechBubble(speech));
     }
 
-    /// <summary>P2-PEOPLE-21: is there anything on <see cref="PlayerState.Shelf"/> RIGHT NOW that
-    /// would land as a genuine Buy if presented to this hero? Mirrors <see
-    /// cref="GameSim.Drama.CounterForecast.Wants"/>'s own shelf-scan branch — the SAME
-    /// <see cref="ShoppingAi.EvaluateItem"/> gate, never a second guess at fit — but answers a
-    /// different question: <c>Wants</c> reports an EMPTY gear slot first even when nothing on the
-    /// shelf could fill it, so it can't tell "the shelf is empty" from "the shelf is full and
-    /// wrong." This can, which is exactly what deciding whether to send the player to the forge
-    /// needs.</summary>
-    private static bool ShelfCanServe(GameState state, Hero hero)
+    /// <summary>The item, their offer against the player's tag, and the three answers, each with the
+    /// one line that says what it does. Replaces a paragraph that explained all three.</summary>
+    private void BuildAnswer(Control body, GameState state, CounterState counter, Hero hero)
     {
-        var heroClass = ClassRegistry.Require(hero.ClassId);
-        foreach (var entry in state.Player.Shelf)
+        var presented = counter.Presented!.Value;
+        var offer = counter.StandingOfferGold!.Value;
+
+        var itemRow = AddRow(body);
+        if (state.Items.TryGetValue(presented.Value, out var item))
         {
-            if (state.Items.TryGetValue(entry.Item.Value, out var item)
-                && ShoppingAi.EvaluateItem(hero, heroClass, item, entry.Price, state.Items).Kind == ShoppingVerdictKind.Buy)
-            {
-                return true;
-            }
+            itemRow.AddChild(ArtRect(
+                IconRegistry.ItemArtId(item.RecipeId, item.Slot, item.Id.Value), OfferedItemSize,
+                IconRegistry.Slot(item.Slot)));
         }
 
-        return false;
+        var tag = state.Player.Shelf.FirstOrDefault(e => e.Item == presented)?.Price;
+        var terms = AddLabel(itemRow, $"{ItemName(presented)}: {OfferAgainstTag(offer, tag)}");
+        terms.Name = "CounterTerms";
+        terms.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        terms.VerticalAlignment = VerticalAlignment.Center;
+        terms.AddThemeFontSizeOverride("font_size", GameTheme.HudValueFontSize);
+
+        // U2's press cue sits on all three; the coin belongs to MarketLife2D, which sees the sale land.
+        var answers = AddRow(body);
+        AddAnswer(answers, "Accept", "Take the offer", $"sell at {offer}g", QueueAccept);
+        AddAnswer(answers, "HoldFirm", "Ask for more", AskForMoreLine(counter.PatienceRounds), QueueHoldFirm);
+
+        var priceRow = AddRow(body);
+        var label = AddLabel(priceRow, "Your price");
+        label.CustomMinimumSize = new Vector2(PriceLabelWidth, 0);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var price = AddPriceControls(priceRow, "CounterPrice", "CounterPrice", offer, step: 1, max: Math.Max(1, hero.Gold));
+        AddAnswer(answers, "Counter", "Name a price", "ends it; too high and they remember", () => QueueCounter(price.Value));
     }
 
-    /// <summary>The customer's spoken reply once a round is actually open — a pure function of
-    /// <see cref="CounterState.Round"/>/<see cref="CounterState.Presented"/>, which the sim only ever
-    /// sets on a realized Buy verdict (a Pass never opens a round — <see cref="GameSim.Counter.CounterQueueSystem"/>).
-    /// The Pass reply already renders via <see cref="BuildWalkedToday"/>'s own bubble, so this is
-    /// Buy-only by construction and renders nothing before anything has been presented.</summary>
-    private void BuildPresentReplyBubble(CounterState counter)
+    private const float PriceLabelWidth = 112f;
+
+    private static string OfferAgainstTag(int offer, int? tag) => tag switch
     {
-        if (counter.Round <= 0 || counter.Presented is not { } presentedId || counter.Active is not { } activeId)
+        null => $"they offer {offer}g",
+        { } t when offer < t => $"they offer {offer}g, {t - offer}g under your tag",
+        { } t when offer == t => $"they offer {offer}g, your full tag",
+        { } t => $"they offer {offer}g, {offer - t}g over your tag",
+    };
+
+    private static string AskForMoreLine(int patience) => patience <= 1
+        ? "they will walk out"
+        : $"{patience} patience left";
+
+    private void AddAnswer(Control row, string name, string verb, string consequence, Action pressed)
+    {
+        var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        row.AddChild(column);
+        var button = AddButton(column, name, verb, Verdict.Ok, () =>
         {
+            GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.Click);
+            pressed();
+        });
+        button.CustomMinimumSize = new Vector2(0, AnswerButtonHeight);
+        var line = AddLabel(column, consequence);
+        line.Name = $"{name}Line";
+        line.HorizontalAlignment = HorizontalAlignment.Center;
+        line.AddThemeColorOverride("font_color", GameTheme.TextDim);
+    }
+
+    private const float AnswerButtonHeight = 40f;
+
+    /// <summary>The shelved items this customer would buy, by the sim's own shopping answer, or the
+    /// way to the forge when there are none. Anything else can still be offered from the shelf.</summary>
+    private void BuildOffers(Control body, GameState state, Hero hero)
+    {
+        var fitting = state.Player.Shelf.Where(e => WouldBuy(state, hero, e)).Take(MaxCardPresents).ToList();
+        if (fitting.Count == 0)
+        {
+            AddLabel(body, $"Nothing on your shelf suits {hero.Name}.");
+            AddButton(body, "CounterForgeIt", "Forge something for them", Verdict.Ok, () => OpenForgeRequested?.Invoke());
             return;
         }
 
-        var reply = CustomerVoice.PresentReply(ShoppingVerdictKind.Buy, ItemName(presentedId), passReason: string.Empty);
-        _body!.AddChild(BuildSpeechBubble($"{HeroName(activeId)}: \"{reply}\""));
+        foreach (var entry in fitting)
+        {
+            var id = entry.Item;
+            var item = state.Items[id.Value];
+            var row = AddRow(body);
+            row.AddChild(ArtRect(
+                IconRegistry.ItemArtId(item.RecipeId, item.Slot, item.Id.Value), OfferedItemSize, IconRegistry.Slot(item.Slot)));
+            var offer = AddButton(row, $"CardPresent_{id.Value}", $"Offer the {item.Name}", Verdict.Ok, () => QueuePresent(id));
+            offer.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            AddButton(row, $"CardSuggest_{id.Value}", "Suggest", Verdict.Ok, () => QueueSuggest(id, item.Name));
+        }
+
+        var hint = AddLabel(body, "Offer asks their price. Suggest only raises their interest first.");
+        hint.AddThemeColorOverride("font_color", GameTheme.TextDim);
     }
+
+    /// <summary>Would this shelved item land as a genuine Buy if offered to this hero right now? The
+    /// SAME <see cref="ShoppingAi.EvaluateItem"/> gate the sim applies, never a second guess at fit.</summary>
+    private static bool WouldBuy(GameState state, Hero hero, ShelfEntry entry) =>
+        state.Items.TryGetValue(entry.Item.Value, out var item)
+        && ShoppingAi.EvaluateItem(hero, ClassRegistry.Require(hero.ClassId), item, entry.Price, state.Items).Kind
+            == ShoppingVerdictKind.Buy;
 
     /// <summary>A presentational bucket over the sim's signed <see cref="Hero.MoodPermille"/> —
     /// branches on sign only (no derived arithmetic), invents no new action params.</summary>
@@ -399,117 +408,62 @@ public partial class CounterPanel : SimPanel
         _ => "neutral toward you",
     };
 
-    private static UiKit.ChipTone MoodTone(int moodPermille) => moodPermille switch
+    /// <summary>Interest in five steps with a word, patience as pips, and the standing the sim really
+    /// acts on. No raw permille and no round number (#1011 rule 4: a number only if the player can
+    /// act on it).</summary>
+    private static void BuildMeters(Control body, GameState state, CounterState counter, Hero hero)
     {
-        > 0 => UiKit.ChipTone.Positive,
-        < 0 => UiKit.ChipTone.Negative,
-        _ => UiKit.ChipTone.Neutral,
-    };
-
-    /// <summary>
-    /// Owner playtest ("person buying but really unsure WHAt to do after?"): states, in player
-    /// words, what actually closes THIS sale — read BEFORE the player presses anything, every
-    /// Refresh. There is no hidden interest threshold that closes a sale (Interest only ever
-    /// widens the band a FUTURE round or presentment computes, per <c>HaggleResolver</c>/
-    /// <c>WillingnessModel</c>); the sale closes only when the player presses Accept (takes the
-    /// standing offer) or Counter (always closes, at the named price — <c>ResolveCounter</c>
-    /// never rejects on price alone once it clears the afford/positive checks the button already
-    /// gates on). Hold Firm is the one path that can end the sale WITHOUT a purchase: it burns a
-    /// Patience round and the customer walks once that hits zero — the real "remaining gap" this
-    /// panel can honestly report, so it is named here rather than an invented number.
-    /// </summary>
-    private void BuildNextStep(CounterState counter, Hero? hero)
-    {
-        string text;
-        if (hero is null)
-        {
-            // PromoteActive only ever leaves Active null when the Queue is also empty (ApplyOpen/
-            // Advance both derive Active from the queue head) — Close Counter is the only move left.
-            text = "No customers waiting this morning — Close Counter when you're done arranging stock.";
-        }
-        else if (counter.StandingOfferGold is { } offer && counter.Presented is { } presentedId)
-        {
-            var word = counter.PatienceRounds == 1 ? "round" : "rounds";
-            text = $"Next step: {hero.Name}'s standing offer is {offer}g for {ItemName(presentedId)}. " +
-                   "Take the offer to close the sale now, Name a price of your own (always closes the deal — " +
-                   $"for better or worse), or Ask for more — {counter.PatienceRounds} " +
-                   $"patience {word} left before {hero.Name} walks away with nothing bought.";
-        }
-        else
-        {
-            text = $"Next step: offer {hero.Name} an item from the shelf to open the negotiation " +
-                   "(Suggest a fitting item first to raise their interest for a stronger opening offer).";
-        }
-
-        var label = AddLabel(_body!, text);
-        label.Name = "CounterNextStep";
+        var row = new HFlowContainer { Name = "CounterMeters" };
+        body.AddChild(row);
+        var steps = InterestSteps(counter.InterestPermille);
+        row.AddChild(PipChip("Interest", steps, InterestWords.Length - 1, InterestWords[steps]));
+        row.AddChild(PipChip("Patience", counter.PatienceRounds, WillingnessModel.InitialPatienceRounds, word: null));
+        row.AddChild(HeroChips.StandingChip(hero.Id, state, hero.MoodPermille));
     }
 
-    /// <summary>Interest/Patience/Standing/Round — the sim's own integers rendered 1:1, no
-    /// UI-side arithmetic (CounterPanelTests pins this). Standing replaces the raw
-    /// <see cref="CounterState.GoodwillPermille"/> reading this used to print (P2-ONBOARD-09):
-    /// Goodwill is a per-session fleece-memory number nothing else reads for player-facing
-    /// purposes, while the value that actually pays off — <see cref="RelationshipBands.For"/>,
-    /// fed by <see cref="Hero.MoodPermille"/> and shelf purchases — is what
-    /// <see cref="GameSim.Heroes.CommissionSystem"/>'s premium bonus and Bryn's own redemption
-    /// beat (<c>TutorialFlow.RuleRevisedFactLanded</c>) both key on. Decision 2 ("price for the
-    /// sale, or price for the relationship") only reads as a real choice if the counter names the
-    /// fact the sim actually acts on, not an internal counter the player can't act on. Reuses
-    /// <see cref="HeroChips.StandingChip"/> — the same chip HeroPanel/CampPanel already render for
-    /// this hero, so the band is never toned or worded two different ways.</summary>
-    private void BuildMeters(GameState state, CounterState counter, Hero? hero)
-    {
-        var row = AddRow(_body!);
-        row.AddChild(StatChip("Interest", $"{counter.InterestPermille}",
-            counter.InterestPermille > 0 ? UiKit.ChipTone.Positive : UiKit.ChipTone.Neutral));
-        row.AddChild(StatChip("Patience", $"{counter.PatienceRounds}",
-            counter.PatienceRounds <= 1 ? UiKit.ChipTone.Negative : UiKit.ChipTone.Neutral));
-        if (hero is not null)
-        {
-            row.AddChild(HeroChips.StandingChip(hero.Id, state, hero.MoodPermille));
-        }
+    private static readonly string[] InterestWords =
+        ["none yet", "curious", "interested", "keen", "very keen", "set on it"];
 
-        row.AddChild(StatChip("Round", $"{counter.Round}", UiKit.ChipTone.Accent));
+    /// <summary>The sim's 0 to <see cref="WillingnessModel.MaxInterestPermille"/> in five steps,
+    /// rounded up so that any interest at all shows.</summary>
+    private static int InterestSteps(int permille)
+    {
+        var top = InterestWords.Length - 1;
+        var max = WillingnessModel.MaxInterestPermille;
+        return Math.Clamp(((Math.Max(0, permille) * top) + max - 1) / max, 0, top);
     }
 
-    /// <summary>
-    /// U2 (plan 2026-07-28-002, design doc §B): the physical desk — drag an item from the shelf
-    /// strip onto the counter mat to present it, click the customer's extended hand to accept,
-    /// and read their posture/expression (mood bucket) plus a tapping foot (patience) instead of a
-    /// chip row. Every gesture here routes into the SAME <see cref="QueuePresent"/>/
-    /// <see cref="QueueAccept"/> seams the existing buttons call (KTD-A) — this is presentation
-    /// ONLY, no new action, no changed seam signature.
-    /// </summary>
-    private void BuildDesk(GameState state, CounterState counter, Hero? hero)
+    /// <summary>A chip whose value is a row of pips: lit ones first, then empty ones.</summary>
+    private static Control PipChip(string label, int lit, int total, string? word)
     {
-        var desk = new CounterDesk { Name = "CounterDesk" };
-        _body!.AddChild(desk);
-
-        // Mirrors CounterHandlers.RequireActiveSession (present) and ApplyHaggle's own rejection
-        // (accept) verbatim — the SAME predicates BuildShelfActions/BuildHaggleControls gate their
-        // buttons on, so the desk can never do something a real click could not.
-        var canPresent = counter.Active is not null;
-        var canAccept = counter.Active is not null && counter.Round > 0
-            && counter.StandingOfferGold is not null && counter.Presented is not null;
-
-        var shelf = new List<CounterDesk.ShelfIcon>();
-        foreach (var entry in state.Player.Shelf)
+        var chip = new PanelContainer { Name = $"StatChip{label}", MouseFilter = MouseFilterEnum.Ignore };
+        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        chip.AddChild(row);
+        row.AddChild(new Label { Text = label });
+        for (var i = 0; i < total; i++)
         {
-            if (state.Items.TryGetValue(entry.Item.Value, out var item))
+            row.AddChild(new ColorRect
             {
-                shelf.Add(new CounterDesk.ShelfIcon(entry.Item.Value, item.Name, IconRegistry.Slot(item.Slot)));
-            }
+                Name = i < lit ? $"PipLit{i}" : $"PipEmpty{i}",
+                Color = i < lit ? GameTheme.GoldColor : new Color(GameTheme.TextDim, 0.25f),
+                CustomMinimumSize = PipSize,
+                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                MouseFilter = MouseFilterEnum.Ignore,
+            });
         }
 
-        desk.SetShelf(shelf);
-        desk.SetLegal(canPresent, canAccept);
-        desk.SetCustomer(hero?.ClassId ?? string.Empty, hero?.Id.Value ?? 0, hero?.MoodPermille ?? 0, counter.PatienceRounds);
-        desk.PresentRequested += itemId => QueuePresent(new ItemId(itemId));
-        desk.AcceptRequested += QueueAccept;
+        if (word is not null)
+        {
+            row.AddChild(new Label { Text = word });
+        }
+
+        return chip;
     }
+
+    private static readonly Vector2 PipSize = new(10f, 14f);
 
     /// <summary>The ONE seam the Present button (now on <see cref="ShopPanel"/>'s own shelf row —
-    /// U8) AND the desk's drag-drop recogniser call (KTD-A) — queues the identical
+    /// U8) AND this card's Offer button call (KTD-A) — queues the identical
     /// <see cref="PresentItemAction"/> either way, then reports what actually happened. Present is
     /// an <see cref="ActionTiming"/> immediate verb, so <see cref="CounterQueueSystem"/>'s resolve
     /// pass (internal — not cref-able from here) has ALREADY run (opened a round or walked the
@@ -526,8 +480,7 @@ public partial class CounterPanel : SimPanel
         // alike — see its remarks). Cue.Click is the "ordinary button press" cue its own doc
         // comment describes and had zero call sites anywhere until this unit. Unconditional,
         // queue-then-play, mirroring BountyPanel.OnPostPressed/LegendsWall's Honor button — this is
-        // the ONE seam both the Present button and the desk's drag-drop recogniser call (KTD-A), so
-        // wiring it here covers both entry points at once.
+        // the ONE seam every Offer button calls (KTD-A), so wiring it here covers them all.
         GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.Click);
 
         var beforeCount = Adapter!.CurrentState.EventLog.Count;
@@ -535,13 +488,14 @@ public partial class CounterPanel : SimPanel
         Adapter!.Queue(action);
         var newEvents = Adapter!.CurrentState.EventLog.Skip(beforeCount).ToList();
 
-        string consequence;
-        if (newEvents.OfType<CustomerCountered>().LastOrDefault() is { } countered)
+        if (newEvents.OfType<CustomerCountered>().Any())
         {
-            consequence = $"they're interested — standing offer {countered.OfferGold}g. Take the offer, " +
-                          "Name a price, or Ask for more";
+            SetCounterFeedback(string.Empty); // the card now says what they think and what they offer
+            return;
         }
-        else if (newEvents.OfType<CustomerWalked>().LastOrDefault() is { } walked)
+
+        string consequence;
+        if (newEvents.OfType<CustomerWalked>().LastOrDefault() is { } walked)
         {
             // M2b: the same WalkReply seam the speech bubble uses (see BuildWalkedToday), read
             // against the settled post-action state — a walk moves the queue but never touches the
@@ -563,19 +517,10 @@ public partial class CounterPanel : SimPanel
         SetCounterFeedback(Confirm(action, $"Offered the {ItemName(itemId)} — {consequence}"));
     }
 
-    /// <summary>The ONE seam both the Accept button and the desk's handshake click call (KTD-A) —
-    /// queues the identical Accept <see cref="HaggleResponseAction"/> either way, then names the
-    /// sale it just closed (item, hero, price) and what the counter looks like next — Accept
-    /// never rejects once <see cref="BuildHaggleControls"/>'s <c>legal</c> gate allows the press
-    /// (the sim's Accept branch — internal, not cref-able from here — is unconditional once a
-    /// standing offer exists).</summary>
+    /// <summary>Takes the standing offer, then names the sale it closed and who is next. Accept never
+    /// rejects once an offer stands, and the button exists only then.</summary>
     private void QueueAccept()
     {
-        // U2: same press-feedback cue as QueuePresent (see its remarks) — the ONE seam both the
-        // Accept button and the desk's handshake click call. Never Coin: the sale landing is
-        // MarketLife2D.EndJudging's job, and playing it again here would double it on every sale.
-        GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.Click);
-
         var before = Adapter!.CurrentState.Counter;
         var itemName = before?.Presented is { } presentedId ? ItemName(presentedId) : "the item";
         var heroName = before?.Active is { } activeId ? HeroName(activeId) : "the customer";
@@ -608,23 +553,6 @@ public partial class CounterPanel : SimPanel
             : "no one else is waiting — arranging stock only";
     }
 
-    private void BuildPresentedAndOffer(GameState state, CounterState counter)
-    {
-        var row = AddRow(_body!);
-        if (counter.Presented is { } presentedId && state.Items.TryGetValue(presentedId.Value, out var item))
-        {
-            row.AddChild(StatChip("Offered", item.Name));
-        }
-        else
-        {
-            AddLabel(row, "Nothing offered yet.");
-        }
-
-        row.AddChild(StatChip(
-            "Standing Offer", counter.StandingOfferGold is { } offer ? $"{offer}g" : "—",
-            counter.StandingOfferGold is not null ? UiKit.ChipTone.Accent : UiKit.ChipTone.Neutral));
-    }
-
     /// <summary>The ONE seam the Suggest button (now on <see cref="ShopPanel"/>'s own shelf row —
     /// U8) calls — queues the identical <see cref="SuggestItemAction"/>, then names the interest
     /// swing (owner playtest: "hit suggest and interest went up but nothing happened lol" —
@@ -635,8 +563,6 @@ public partial class CounterPanel : SimPanel
     /// to be reachable only through this panel's own now-deleted shelf list.</summary>
     public void QueueSuggest(ItemId itemId, string itemName)
     {
-        // Read the before-value off the LIVE state at press time (the caller no longer hands in
-        // a closed-over CounterState snapshot — ShopPanel's row only knows the itemId/name).
         var before = Adapter!.CurrentState.Counter?.InterestPermille ?? 0;
         var heroName = Adapter!.CurrentState.Counter?.Active is { } activeId ? HeroName(activeId) : "the customer";
 
@@ -645,10 +571,10 @@ public partial class CounterPanel : SimPanel
         var after = Adapter!.CurrentState.Counter?.InterestPermille ?? before;
         var interestRose = after > before;
 
+        // Suggest never moves the offer on the table, only the next one. Say so, in words.
         var consequence = interestRose
-            ? $"interest rose {before} to {after} — a stronger offer on the next round or " +
-              "item, not this one"
-            : $"interest held at {before} — {itemName} isn't what {heroName} needs right now";
+            ? $"{heroName} is more interested. That lifts their next offer, not this one"
+            : $"no change, {itemName} isn't what {heroName} needs right now";
 
         // Owner playtest ("interest went up but nothing happened lol"): give the meter movement a
         // voice. Derived from the SAME before/after delta above (the sim's own ApplySuggestBonus
@@ -656,127 +582,84 @@ public partial class CounterPanel : SimPanel
         // never contradict the Interest chip in the same refresh.
         var reply = CustomerVoice.SuggestReply(itemName, interestRose);
 
-        SetCounterFeedback(Confirm(action, $"Suggested {itemName} — {consequence} — {heroName}: \"{reply}\""));
+        SetCounterFeedback(Confirm(action, $"{heroName}: \"{reply}\" Suggested {itemName}: {consequence}"));
     }
 
-    private void BuildHaggleControls(CounterState counter, Hero? hero)
+    private void QueueHoldFirm()
     {
-        var section = Section("Haggle");
-        _body!.AddChild(section.Root);
+        var offerBefore = Adapter!.CurrentState.Counter?.StandingOfferGold ?? 0;
+        var beforeCount = Adapter!.CurrentState.EventLog.Count;
+        var action = new HaggleResponseAction(HaggleResponseKind.HoldFirm);
+        Adapter!.Queue(action);
+        var newEvents = Adapter!.CurrentState.EventLog.Skip(beforeCount).ToList();
 
-        // Mirrors CounterHandlers.ApplyHaggle's own rejection verbatim ("No standing offer to
-        // respond to — present an item first.") — a round must be open with a live offer.
-        var legal = counter.Active is not null && counter.Round > 0
-            && counter.StandingOfferGold is not null && counter.Presented is not null;
-
-        var row = AddRow(section.Body);
-        const string noStandingOfferReason = "No standing offer to respond to — offer an item first.";
-        AddButton(row, "Accept", "Take the offer", new Verdict(legal, noStandingOfferReason), QueueAccept);
-
-        AddButton(row, "HoldFirm", "Ask for more", new Verdict(legal, noStandingOfferReason), () =>
+        string consequence;
+        if (newEvents.OfType<CustomerWalked>().LastOrDefault() is { } walked)
         {
-            // U2: same press-feedback cue as Present/Accept — Hold Firm has no closing outcome of
-            // its own to acknowledge (a walk plays no cue either; CustomerWalked's own reveal stays
-            // silent, same as before this unit), just the press itself.
-            GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.Click);
-
-            var beforeCount = Adapter!.CurrentState.EventLog.Count;
-            var action = new HaggleResponseAction(HaggleResponseKind.HoldFirm);
-            Adapter!.Queue(action);
-            var newEvents = Adapter!.CurrentState.EventLog.Skip(beforeCount).ToList();
-
-            string consequence;
-            if (newEvents.OfType<CustomerWalked>().LastOrDefault() is { } walked)
-            {
-                consequence = $"{HeroName(walked.Hero)}'s patience ran out and they walked away with " +
-                              $"nothing bought — {DescribeNextCustomer()}";
-            }
-            else if (Adapter!.CurrentState.Counter is { StandingOfferGold: { } newOffer } after)
-            {
-                var word = after.PatienceRounds == 1 ? "round" : "rounds";
-                consequence = $"they reconsider — new standing offer {newOffer}g " +
-                              $"({after.PatienceRounds} patience {word} left)";
-            }
-            else
-            {
-                consequence = "no reaction yet — try again";
-            }
-
-            SetCounterFeedback(Confirm(action, $"Asked for more — {consequence}"));
-        });
-
-        // U2 (design doc §B5): a coin stack you count out, not a SpinBox you type into — the SAME
-        // seam either way (Counter reads priceStack.Value). Node name kept as "CounterPrice" so
-        // nothing that looked it up by name needs to change, only its type.
-        var maxPrice = hero?.Gold ?? 99999;
-        var priceStack = new CoinStack
+            consequence = $"{HeroName(walked.Hero)}'s patience ran out and they walked away with " +
+                          $"nothing bought — {DescribeNextCustomer()}";
+        }
+        else if (Adapter!.CurrentState.Counter is { StandingOfferGold: { } newOffer })
         {
-            Name = "CounterPrice",
-            MinValue = 1,
-            MaxValue = Math.Max(1, maxPrice),
-            Value = counter.StandingOfferGold ?? 1,
-        };
-        row.AddChild(priceStack);
-        AddButton(row, "Counter", "Name a price", new Verdict(legal, noStandingOfferReason), () =>
+            consequence = newOffer > offerBefore
+                ? $"they went from {offerBefore}g to {newOffer}g"
+                : $"they stay at {newOffer}g";
+        }
+        else
         {
-            // U2 (loud-failures-and-quiet-channels plan): same press-feedback cue as Present/
-            // Accept/Hold Firm — never Coin here either, for the same double-play reason QueueAccept
-            // documents (MarketLife2D.EndJudging's own remarks: its Coin already covers a stepped
-            // counter sale, same as a shelf sale).
-            GodotClient.Audio.AudioDirector.For(this)?.Play(GodotClient.Audio.Cue.Click);
+            consequence = "no reaction yet — try again";
+        }
 
-            // Counter always closes the sale once it clears the afford/positive checks GateButton
-            // already mirrors (ResolveCounter's three outcomes — fleece, pin, plain — all call
-            // CloseSale) — so unlike Hold Firm there is no "nothing happened" branch to report here.
-            var before = Adapter!.CurrentState.Counter;
-            var itemName = before?.Presented is { } presentedId ? ItemName(presentedId) : "the item";
-            var heroName = before?.Active is { } activeId ? HeroName(activeId) : "the customer";
-            var goodwillBefore = before?.GoodwillPermille ?? 0;
-            var beforeCount = Adapter!.CurrentState.EventLog.Count;
-            var price = priceStack.Value;
-
-            var action = new HaggleResponseAction(HaggleResponseKind.Counter, price);
-            Adapter!.Queue(action);
-
-            var newEvents = Adapter!.CurrentState.EventLog.Skip(beforeCount).ToList();
-            string consequence;
-            if (newEvents.OfType<CounterSaleClosed>().LastOrDefault() is { } closed)
-            {
-                // Pinned is explicit on the event; a fleece isn't, so read it off the ONE field a
-                // fleece actually moves (Goodwill drops — WillingnessModel.FleeceGoodwillPenaltyPermille,
-                // internal, not cref-able from here) rather than re-deriving the ceiling ourselves.
-                var goodwillAfter = Adapter!.CurrentState.Counter?.GoodwillPermille ?? goodwillBefore;
-                var fleeced = !closed.Pinned && goodwillAfter < goodwillBefore;
-                var flavor = closed.Pinned
-                    ? "you read them exactly right — they're delighted"
-                    : fleeced
-                        ? "but that price felt like a fleece — their goodwill dropped"
-                        : "sale closed";
-                consequence = $"sold {itemName} to {heroName} for {closed.Price}g ({flavor}) — " +
-                              DescribeNextCustomer();
-
-                // U25 (§11.14.14, KTD2): the counter's own dormant act — see
-                // TutorialFlow.ConsumeFirstFleeceBeat's own doc. Fires once ever, after the sale
-                // itself already closed, never a scold.
-                if (fleeced && Tutorial?.ConsumeFirstFleeceBeat() is { } fleeceBeat)
-                {
-                    Mentor?.Show(MentorVoice.Speak(fleeceBeat));
-                }
-            }
-            else
-            {
-                consequence = "no reaction yet — try again";
-            }
-
-            SetCounterFeedback(Confirm(action, $"Named a price of {price}g — {consequence}"));
-        });
+        SetCounterFeedback(Confirm(action, $"Asked for more: {consequence}"));
     }
 
-    /// <summary>Today's <see cref="CustomerWalked"/> reasons (R8 prose half) — mirrors
-    /// <see cref="ShopPanel"/>'s own <c>HeroPassedOnItem</c> rendering for the atomic path.
-    /// U2: the reason is now the customer's own parting LINE, spoken in a speech bubble, rather
-    /// than a plain log row — still a real <see cref="Label"/> underneath (RenderedText still
-    /// finds the hero name and reason prose), just framed to read as speech.</summary>
+    /// <summary>Names the player's own price. It always closes the sale (ResolveCounter's three
+    /// outcomes all do); what differs is how the customer remembers it.</summary>
+    private void QueueCounter(int price)
+    {
+        var before = Adapter!.CurrentState.Counter;
+        var itemName = before?.Presented is { } presentedId ? ItemName(presentedId) : "the item";
+        var heroName = before?.Active is { } activeId ? HeroName(activeId) : "the customer";
+        var goodwillBefore = before?.GoodwillPermille ?? 0;
+        var beforeCount = Adapter!.CurrentState.EventLog.Count;
+
+        var action = new HaggleResponseAction(HaggleResponseKind.Counter, price);
+        Adapter!.Queue(action);
+
+        var newEvents = Adapter!.CurrentState.EventLog.Skip(beforeCount).ToList();
+        string consequence;
+        if (newEvents.OfType<CounterSaleClosed>().LastOrDefault() is { } closed)
+        {
+            // Pinned is explicit on the event; a fleece isn't, so read it off the ONE field a fleece
+            // actually moves (Goodwill drops) rather than re-deriving the ceiling ourselves.
+            var goodwillAfter = Adapter!.CurrentState.Counter?.GoodwillPermille ?? goodwillBefore;
+            var fleeced = !closed.Pinned && goodwillAfter < goodwillBefore;
+            var flavor = closed.Pinned
+                ? "you read them exactly right — they're delighted"
+                : fleeced
+                    ? "but that price felt like a fleece — their goodwill dropped"
+                    : "sale closed";
+            consequence = $"sold {itemName} to {heroName} for {closed.Price}g ({flavor}) — " +
+                          DescribeNextCustomer();
+
+            // U25 (§11.14.14, KTD2): the counter's own dormant act — see
+            // TutorialFlow.ConsumeFirstFleeceBeat's own doc. Fires once ever, after the sale
+            // itself already closed, never a scold.
+            if (fleeced && Tutorial?.ConsumeFirstFleeceBeat() is { } fleeceBeat)
+            {
+                Mentor?.Show(MentorVoice.Speak(fleeceBeat));
+            }
+        }
+        else
+        {
+            consequence = "no reaction yet — try again";
+        }
+
+        SetCounterFeedback(Confirm(action, $"Named a price of {price}g — {consequence}"));
+    }
+
+    /// <summary>Today's <see cref="CustomerWalked"/> reasons (R8 prose half), in the customer's own
+    /// words, kept under the card for the rest of the day.</summary>
     private void BuildWalkedToday(GameState state)
     {
         var walkedToday = state.EventLog.OfType<CustomerWalked>().Where(e => e.Day == state.Day).ToList();
@@ -788,22 +671,22 @@ public partial class CounterPanel : SimPanel
             // storied-gear gate: a hero refusing to part with a piece of the player's old work says
             // so in their own words, because that refusal IS the item's promotion being felt.
             var reply = CustomerVoice.WalkReply(state, walked.Hero, walked.Item, walked.Reason);
-            _body!.AddChild(BuildSpeechBubble($"{HeroName(walked.Hero)}: \"{reply}\""));
+            var line = AddLabel(_body!, $"{HeroName(walked.Hero)} left: \"{reply}\"");
+            line.AddThemeColorOverride("font_color", GameTheme.RejectionColor);
         }
     }
 
-    /// <summary>A small speech-bubble-framed line — <see cref="GameTheme.PanelStyle"/>'s own
-    /// duplicate-and-tweak idiom (see <c>UiKit.CompactChipStyle</c>), just re-bordered in
-    /// <see cref="GameTheme.RejectionColor"/> so a walk-away reads as spoken rather than logged.</summary>
-    private static Control BuildSpeechBubble(string line)
+    /// <summary>The customer's words: dark ink on paper, the only light surface on the card.</summary>
+    private static Control SpeechBubble(string line)
     {
-        var bubble = new PanelContainer { Name = "WalkAwaySpeechBubble" };
+        var bubble = new PanelContainer { Name = "CustomerSpeech", MouseFilter = MouseFilterEnum.Ignore };
         var style = (StyleBoxFlat)GameTheme.PanelStyle().Duplicate();
-        style.BorderColor = GameTheme.RejectionColor;
+        style.BgColor = PriceTag.Paper;
         bubble.AddThemeStyleboxOverride("panel", style);
 
         var label = AddLabel(bubble, line);
-        label.AddThemeColorOverride("font_color", GameTheme.RejectionColor);
+        label.AddThemeColorOverride("font_color", PriceTag.Ink);
+        label.AddThemeFontSizeOverride("font_size", GameTheme.HudValueFontSize);
         return bubble;
     }
 
@@ -840,383 +723,23 @@ public partial class CounterPanel : SimPanel
         var root = new VBoxContainer { Name = "CounterRoot" };
         margin.AddChild(root);
 
-        _feedback = AddLabel(root, string.Empty);
-        _feedback.Name = "CounterFeedback";
-        // 481px re-lay (owner ruling 2026-09-14): an empty confirmation line still reserved a full
-        // text row, and this body sits ABOVE the shop's shelf sections in a 425px drawer — 27px
-        // that pushed the empty shelf slot (drag-to-shelve's drop target) past the fold by 8px.
-        // Same Visible toggle ForgePanel's ForgeFeedback already uses (register #149); the line is
-        // byte-identical the moment there is anything to confirm.
-        _feedback.Visible = false;
-
         AddHeader(root, "COUNTER SERVICE");
         _body = new VBoxContainer { Name = "CounterBody" };
         root.AddChild(_body);
+
+        // Under the card, so a line that appears never moves the buttons being clicked. Hidden while
+        // empty: a blank label still reserves a row.
+        _feedback = AddLabel(root, string.Empty);
+        _feedback.Name = "CounterFeedback";
+        _feedback.Visible = false;
     }
 
     /// <summary>The one place this body's confirmation line changes — and the one place it is made
-    /// visible. See <see cref="Build"/>'s note on why it starts hidden.</summary>
+    /// visible.</summary>
     private void SetCounterFeedback(string text)
     {
         _feedback!.Text = text;
         _feedback.Visible = !string.IsNullOrEmpty(text);
-    }
-
-    /// <summary>
-    /// U2 (plan 2026-07-28-002, design doc §B5): the counter desk canvas — a shelf strip you can
-    /// drag an item off of, a mat you drop it onto, the customer's extended hand you shake to
-    /// accept, and the customer themselves (posture leaning/slumping by mood bucket, a foot
-    /// tapping faster as patience drains). Every gesture is recognised entirely in here via the
-    /// <c>GuiInput</c> C# EVENT (subscribed, not a <c>_GuiInput</c> override — the same idiom
-    /// <c>AlchemyBrewPuzzle</c>'s BrewCanvas and <c>DrawerHost</c>'s dim veil use, so
-    /// a headless test can drive the whole recogniser with
-    /// <c>EmitSignal(Control.SignalName.GuiInput, ...)</c>) and every branch terminates in exactly
-    /// one of the two public events below (KTD-A) — nothing here builds an action or touches the
-    /// sim; the owning <see cref="CounterPanel"/> wires both events straight to the SAME
-    /// <see cref="QueuePresent"/>/<see cref="QueueAccept"/> methods the existing buttons call.
-    /// <see cref="Size"/> is seeded in the constructor (mirrors <c>BrewCanvas</c>) so the hit-tests
-    /// have sane geometry even before a real container layout pass has run.
-    /// </summary>
-    private sealed partial class CounterDesk : Control
-    {
-        /// <summary>One shelf slot's identity + art, precomputed by the owner (the desk stays
-        /// GameSim-shape-agnostic beyond the bare id — mirrors <c>BrewCanvas</c> taking plain
-        /// reagent ints, not a domain enum).</summary>
-        public readonly record struct ShelfIcon(int ItemId, string Name, Texture2D Icon);
-
-        private const float ShelfIconSize = 28f;
-        private const float ShelfStep = 34f;
-
-        private static readonly Color MatIdle = new(0.18f, 0.16f, 0.20f, 0.55f);
-        private static readonly Color MatHover = new(0.30f, 0.50f, 0.28f, 0.55f);
-        private static readonly Color MatEdgeIdle = new(0.5f, 0.45f, 0.35f, 0.8f);
-        private static readonly Color MatEdgeHover = new(0.55f, 0.9f, 0.5f);
-        private static readonly Color HandLegal = new(0.85f, 0.7f, 0.35f);
-        private static readonly Color HandIllegal = new(0.4f, 0.38f, 0.34f, 0.6f);
-        private static readonly Color ShelfBg = new(0.20f, 0.18f, 0.24f, 0.85f);
-        private static readonly Color ShelfEdge = new(0.6f, 0.55f, 0.4f, 0.8f);
-        private static readonly Color FootColor = new(0.25f, 0.22f, 0.20f);
-
-        /// <summary>Fires with the shelf item's id when a drag release lands on the mat — the
-        /// recogniser's ONE present seam (KTD-A); the owner wires this to <c>QueuePresent</c>.</summary>
-        public event Action<int>? PresentRequested;
-
-        /// <summary>Fires on one decisive click of the handshake affordance — the recogniser's ONE
-        /// accept seam (KTD-A); the owner wires this to <c>QueueAccept</c>.</summary>
-        public event Action? AcceptRequested;
-
-        private IReadOnlyList<ShelfIcon> _shelf = Array.Empty<ShelfIcon>();
-        private bool _canPresent;
-        private bool _canAccept;
-        private string _classId = string.Empty;
-        private int _heroId;
-        private int _moodPermille;
-        private int _patienceRounds = 3;
-
-        private bool _dragging;
-        private int _dragItemId = -1;
-        private Vector2 _dragPos;
-
-        private float _anim;
-        private Texture2D? _customerTex;
-        private string _customerTexFor = string.Empty;
-
-        public CounterDesk()
-        {
-            Name = "CounterDesk";
-            CustomMinimumSize = new Vector2(0, 150);
-            Size = new Vector2(560, 150); // seeded real footprint — see type remarks
-            SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            MouseFilter = MouseFilterEnum.Stop;
-            // Subscribed (not a `_GuiInput` override) so a headless test can drive the whole
-            // drag-to-present + handshake recogniser via EmitSignal(Control.SignalName.GuiInput, ...).
-            GuiInput += OnGuiInput;
-        }
-
-        /// <summary>Bind this refresh's shelf contents (presentation only — never mutates the
-        /// sim's actual shelf).</summary>
-        public void SetShelf(IReadOnlyList<ShelfIcon> shelf)
-        {
-            _shelf = shelf;
-            if (_dragging && _shelf.All(s => s.ItemId != _dragItemId))
-            {
-                // The shelf changed under an in-flight drag (e.g. a stale carried item sold out
-                // from under it on reopen) — clear it so a stale release cannot fire a present.
-                _dragging = false;
-                _dragItemId = -1;
-            }
-
-            QueueRedraw();
-        }
-
-        /// <summary>Mirror the SAME legality predicates <see cref="ShopPanel"/>'s Present/Suggest
-        /// row (U8) and <see cref="CounterPanel.BuildHaggleControls"/> gate their buttons on, so
-        /// the desk can never fire something a disabled/absent button could not.</summary>
-        public void SetLegal(bool canPresent, bool canAccept)
-        {
-            _canPresent = canPresent;
-            _canAccept = canAccept;
-            QueueRedraw();
-        }
-
-        /// <summary>Drive posture/expression from the sim's own <paramref name="moodPermille"/>
-        /// bucket and a tapping foot from <paramref name="patienceRounds"/> — presentation only,
-        /// read nowhere near <see cref="PresentRequested"/>/<see cref="AcceptRequested"/>.
-        /// <paramref name="heroId"/> (U4) is the per-hero identity <see cref="CustomerTexture"/>
-        /// resolves through — without it every hero of a class drew identically here.</summary>
-        public void SetCustomer(string classId, int heroId, int moodPermille, int patienceRounds)
-        {
-            _classId = classId;
-            _heroId = heroId;
-            _moodPermille = moodPermille;
-            _patienceRounds = patienceRounds;
-            QueueRedraw();
-        }
-
-        // ── pure hit-tests (public: a headless test drives the recogniser's decision without a
-        // mouse, exactly like CoinStack.DenominationAt/AlchemyBrewPuzzle.IsOverCauldron) ─────────
-
-        private static Rect2 ShelfIconRect(int index) => new(6f + index * ShelfStep, 6f, ShelfIconSize, ShelfIconSize);
-
-        /// <summary>Which shelf item (if any) sits at this LOCAL point.</summary>
-        public int? ShelfItemIdAt(Vector2 localPos)
-        {
-            for (var i = 0; i < _shelf.Count; i++)
-            {
-                if (ShelfIconRect(i).HasPoint(localPos))
-                {
-                    return _shelf[i].ItemId;
-                }
-            }
-
-            return null;
-        }
-
-        /// <summary>The counter mat rect — the SAME rect <c>_Draw</c> paints, so a drop lands
-        /// exactly where the drawing says it will.</summary>
-        private static Rect2 MatRect(Vector2 size) => new(size.X * 0.32f, size.Y - 92f, 130f, 78f);
-
-        /// <summary>Pure hit-test: is this LOCAL point over the counter mat?</summary>
-        public bool IsOverMat(Vector2 localPos) => Size.X > 0f && Size.Y > 0f && MatRect(Size).HasPoint(localPos);
-
-        private static Rect2 HandshakeRect(Vector2 size) => new(size.X - 66f, size.Y - 66f, 50f, 50f);
-
-        /// <summary>Pure hit-test for the customer's extended hand (the accept affordance).</summary>
-        public bool IsOverHandshake(Vector2 localPos) => Size.X > 0f && Size.Y > 0f && HandshakeRect(Size).HasPoint(localPos);
-
-        // ── the whole recogniser: every branch ends in PresentRequested or AcceptRequested ──────
-
-        private void OnGuiInput(InputEvent @event)
-        {
-            switch (@event)
-            {
-                case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } down:
-                {
-                    if (_canPresent && ShelfItemIdAt(down.Position) is { } itemId)
-                    {
-                        _dragging = true;
-                        _dragItemId = itemId;
-                        _dragPos = down.Position;
-                        QueueRedraw();
-                    }
-                    else if (_canAccept && IsOverHandshake(down.Position))
-                    {
-                        AcceptRequested?.Invoke(); // one decisive click — no drag needed
-                    }
-
-                    break;
-                }
-
-                case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } up when _dragging:
-                {
-                    var itemId = _dragItemId;
-                    var overMat = IsOverMat(up.Position);
-                    _dragging = false;
-                    _dragItemId = -1;
-                    QueueRedraw();
-                    if (overMat)
-                    {
-                        PresentRequested?.Invoke(itemId); // KTD-A: same seam the Present button calls
-                    }
-                    // else: dropped off-mat — shelved harmlessly, no action, no error state.
-
-                    break;
-                }
-
-                case InputEventMouseMotion motion when _dragging:
-                    _dragPos = motion.Position;
-                    QueueRedraw();
-                    break;
-            }
-        }
-
-        /// <summary>Accumulated-delta-only animation clock (no wall-clock, no RNG) for the tapping
-        /// foot — purely cosmetic, never read by <see cref="OnGuiInput"/>.</summary>
-        public override void _Process(double delta)
-        {
-            _anim += (float)delta;
-            QueueRedraw();
-        }
-
-        // ── drawing (primitives + the existing hero-sprite art — no new art, no SubViewport) ────
-
-        public override void _Draw()
-        {
-            var size = Size;
-            if (size.X <= 0f || size.Y <= 0f)
-            {
-                return;
-            }
-
-            DrawShelf(size);
-            DrawMat(size);
-            DrawHandshake(size);
-            DrawCustomer(size);
-            DrawCarriedItem();
-        }
-
-        private void DrawShelf(Vector2 size)
-        {
-            for (var i = 0; i < _shelf.Count; i++)
-            {
-                var rect = ShelfIconRect(i);
-                DrawRect(rect, ShelfBg);
-                DrawRect(rect, ShelfEdge, filled: false, width: 1f);
-
-                if (_dragging && _shelf[i].ItemId == _dragItemId)
-                {
-                    continue; // carried — drawn following the cursor instead, see DrawCarriedItem
-                }
-
-                var icon = _shelf[i].Icon;
-                if (icon is not null)
-                {
-                    var tint = _canPresent ? Colors.White : new Color(1f, 1f, 1f, 0.5f);
-                    DrawTextureRect(icon, rect.Grow(-3f), false, tint);
-                }
-            }
-        }
-
-        private void DrawMat(Vector2 size)
-        {
-            var rect = MatRect(size);
-            var hovered = _dragging && rect.HasPoint(_dragPos);
-            DrawRect(rect, hovered ? MatHover : MatIdle);
-            DrawRect(rect, hovered ? MatEdgeHover : MatEdgeIdle, filled: false, width: hovered ? 2.5f : 1.5f);
-
-            var font = GetThemeDefaultFont();
-            if (font is not null)
-            {
-                DrawString(
-                    font, new Vector2(rect.Position.X + 6f, rect.Position.Y + rect.Size.Y / 2f), "offer here",
-                    HorizontalAlignment.Left, rect.Size.X - 12f, GetThemeDefaultFontSize());
-            }
-        }
-
-        private void DrawHandshake(Vector2 size)
-        {
-            var rect = HandshakeRect(size);
-            var color = _canAccept ? HandLegal : HandIllegal;
-            DrawRect(rect, new Color(color, 0.25f));
-            DrawRect(rect, color, filled: false, width: 2f);
-
-            // A plain palm + three fingers — a primitive glyph, not generated art.
-            var palm = rect.Grow(-10f);
-            DrawRect(palm, color);
-            for (var f = 0; f < 3; f++)
-            {
-                var fx = palm.Position.X + palm.Size.X * (0.2f + f * 0.3f);
-                DrawLine(new Vector2(fx, palm.Position.Y), new Vector2(fx, palm.Position.Y - 8f), color, 3f);
-            }
-        }
-
-        /// <summary>The customer figure: the same per-hero town body art (<see cref="TownAssets2D.ForHero"/>,
-        /// never new art), leaned by mood bucket, over a foot that taps faster the lower
-        /// <see cref="_patienceRounds"/> gets — plain dot-eyes + a mouth line bent by the same mood
-        /// bucket for expression. Nothing here is read by <see cref="OnGuiInput"/>.</summary>
-        private void DrawCustomer(Vector2 size)
-        {
-            if (string.IsNullOrEmpty(_classId))
-            {
-                return; // no active customer — the desk still shows shelf/mat, just no figure
-            }
-
-            var cx = size.X * 0.14f;
-            var baseY = size.Y - 10f;
-
-            var lean = _moodPermille switch
-            {
-                > 50 => -8f,  // leaning in, interested
-                < -50 => 10f, // slumping away
-                _ => 0f,
-            };
-
-            // Tapping foot: faster and wider the fewer patience rounds remain.
-            var urgency = _patienceRounds switch { <= 1 => 1f, 2 => 0.5f, _ => 0.15f };
-            var tapFreq = 2f + urgency * 6f;
-            var tapSwing = 3f + urgency * 7f;
-            var footX = cx + Mathf.Sin(_anim * tapFreq) * tapSwing;
-            DrawRect(new Rect2(footX - 7f, baseY - 4f, 14f, 6f), FootColor);
-
-            var tex = CustomerTexture();
-            const float h = 64f;
-            const float w = 40f;
-            if (tex is not null)
-            {
-                DrawSetTransform(new Vector2(cx, baseY - h * 0.5f), Mathf.DegToRad(lean), Vector2.One);
-                DrawTextureRect(tex, new Rect2(new Vector2(-w / 2f, -h / 2f), new Vector2(w, h)), false);
-                DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
-            }
-            else
-            {
-                DrawCircle(new Vector2(cx, baseY - h * 0.5f), w * 0.45f, new Color(0.5f, 0.45f, 0.55f));
-            }
-
-            // Expression: dot eyes + a mouth line bent by the same mood bucket.
-            var faceY = baseY - h + 6f;
-            DrawCircle(new Vector2(cx - 6f, faceY), 1.6f, Colors.Black);
-            DrawCircle(new Vector2(cx + 6f, faceY), 1.6f, Colors.Black);
-            var curve = _moodPermille switch { > 50 => 3f, < -50 => -3f, _ => 0f };
-            DrawLine(new Vector2(cx - 5f, faceY + 7f - curve), new Vector2(cx, faceY + 8f + curve * 0.4f), Colors.Black, 1.4f);
-            DrawLine(new Vector2(cx, faceY + 8f + curve * 0.4f), new Vector2(cx + 5f, faceY + 7f - curve), Colors.Black, 1.4f);
-        }
-
-        private void DrawCarriedItem()
-        {
-            if (!_dragging)
-            {
-                return;
-            }
-
-            var icon = _shelf.FirstOrDefault(s => s.ItemId == _dragItemId).Icon;
-            if (icon is null)
-            {
-                return;
-            }
-
-            DrawTextureRect(icon, new Rect2(_dragPos - new Vector2(15f, 15f), new Vector2(30f, 30f)), false);
-        }
-
-        /// <summary>The customer figure: <see cref="TownAssets2D.ForHero"/>, the SAME per-hero
-        /// ladder <c>Town2D.ReconcileHeroes</c> resolves the plaza body from — U4 (owner playtest,
-        /// "the hero buying at the counter didn't match the heroes outside") replaced the old
-        /// <see cref="IconRegistry.Sprite"/> class-only call, which drew every hero of a class
-        /// identically. Cached on the (classId, heroId) pair so a redraw never re-resolves.</summary>
-        private Texture2D? CustomerTexture()
-        {
-            if (string.IsNullOrEmpty(_classId))
-            {
-                return null;
-            }
-
-            var cacheKey = $"{_classId}:{_heroId}";
-            if (_customerTexFor != cacheKey)
-            {
-                _customerTexFor = cacheKey;
-                _customerTex = TownAssets2D.ForHero(_classId, _heroId);
-            }
-
-            return _customerTex;
-        }
+        UpdateMinimumSize(); // see Refresh: a nested panel must tell its parent when it grows
     }
 }

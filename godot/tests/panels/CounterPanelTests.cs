@@ -200,7 +200,7 @@ public class CounterPanelTests
             // haggle control on the SAME customer without exhausting patience to force a walk.
             PickInShop(ui, itemC.Value);
             PressEnabled(ui.Shop, $"Present_{itemC.Value}");
-            Find<CoinStack>(ui.Shop, "CounterPrice").SetValue(37);
+            Find<PriceTag>(ui.Shop, "CounterPrice").SetValue(37);
             PressEnabled(ui.Shop, "Counter"); // closes hero 2's sale, promotes hero 3 (queue not empty yet)
 
             // Hero 3 is now active and the session is still open — CloseCounter here exercises a real
@@ -278,77 +278,31 @@ public class CounterPanelTests
             .IsEqual(directState.EventLog.OfType<CounterSaleClosed>().Single().Price);
     }
 
-    // ── U2 desk physicality (plan 2026-07-28-002, design doc §B5) ───────────────────────────────
-    // CounterDesk is a private nested Control (mirrors AlchemyBrewPuzzle's BrewCanvas), so every
-    // test below finds it as a plain Control by name and drives it ONLY through the GuiInput
-    // signal (EmitSignal) — the same seam UiTestSupport.Click and AlchemyBrewPuzzleTests already
-    // rely on, since CounterDesk subscribes via `GuiInput +=`, never a `_GuiInput` override.
+    // ── One card (#1011 Wave 5): the words, the item and the three answers together ──────────────
 
     [TestCase]
-    public void DragDropPresent_OverTheMat_QueuesTheIdenticalPresentActionAsTheButton()
-    {
-        // Path A: the real drag-drop gesture through CounterDesk's GuiInput event.
-        ItemId dragResult;
-        var uiDrag = MountMainUi(new SimAdapter(
-            CounterFixture(round: 1, interest: 100, patience: 3, goodwill: 0, standingOffer: null, presented: null)));
-        try
-        {
-            uiDrag.OpenPanel("Shop");
-            var desk = Find<Control>(uiDrag.Shop, "CounterDesk");
-
-            var shelfPos = new Vector2(20f, 20f); // the only shelved item's icon (shelf slot 0)
-            var matPos = new Vector2(244f, 97f);  // inside the counter mat
-
-            desk.EmitSignal(Control.SignalName.GuiInput,
-                new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = shelfPos });
-            desk.EmitSignal(Control.SignalName.GuiInput,
-                new InputEventMouseMotion { Position = matPos });
-            desk.EmitSignal(Control.SignalName.GuiInput,
-                new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = matPos });
-
-            dragResult = uiDrag.Adapter.AppliedThisPhase.OfType<PresentItemAction>().Single().Item;
-        }
-        finally
-        {
-            Unmount(uiDrag);
-        }
-
-        // Path B: the existing Present button, on an identically-seeded fresh session.
-        ItemId buttonResult;
-        var uiButton = MountMainUi(new SimAdapter(
-            CounterFixture(round: 1, interest: 100, patience: 3, goodwill: 0, standingOffer: null, presented: null)));
-        try
-        {
-            uiButton.OpenPanel("Shop");
-            PressEnabled(uiButton.Shop, $"Present_{ShopItemId.Value}");
-            buttonResult = uiButton.Adapter.AppliedThisPhase.OfType<PresentItemAction>().Single().Item;
-        }
-        finally
-        {
-            Unmount(uiButton);
-        }
-
-        AssertThat(dragResult).IsEqual(buttonResult);
-        AssertThat(dragResult).IsEqual(ShopItemId);
-    }
-
-    [TestCase]
-    public void DragDropPresent_ReleasedOffTheMat_ShelvesHarmlessly_QueuesNoAction()
+    public async System.Threading.Tasks.Task AnOffer_ShowsWordsItemAndThreeAnswers_InOneCard_WithoutScrolling()
     {
         var ui = MountMainUi(new SimAdapter(
-            CounterFixture(round: 1, interest: 100, patience: 3, goodwill: 0, standingOffer: null, presented: null)));
+            CounterFixture(round: 1, interest: 100, patience: 3, goodwill: 0, standingOffer: 5, presented: ShopItemId)));
         try
         {
+            ui.Town.WorldViewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
             ui.OpenPanel("Shop");
-            var desk = Find<Control>(ui.Shop, "CounterDesk");
+            await SettleLayout(ui);
 
-            var shelfPos = new Vector2(20f, 20f);
-            desk.EmitSignal(Control.SignalName.GuiInput,
-                new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = shelfPos });
-            desk.EmitSignal(Control.SignalName.GuiInput,
-                new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = Vector2.Zero }); // off the mat
+            var card = Find<Control>(ui.Shop, "ActiveCustomerCard");
+            AssertThat(RenderedText(Find<Control>(card, "CustomerSpeech"))).Contains("Test Blade? I could use that. I'd give 5g.");
+            AssertThat(Find<Label>(card, "CounterTerms").Text).IsEqual("Test Blade: they offer 5g, 3g under your tag");
 
-            AssertThat(ui.Adapter.AppliedThisPhase.OfType<PresentItemAction>().Count()).IsEqual(0);
+            var window = ui.GetViewport().GetVisibleRect();
+            foreach (var name in new[] { "CustomerSpeech", "CounterTerms", "Accept", "HoldFirm", "Counter", "CounterPrice" })
+            {
+                var rect = Find<Control>(card, name).GetGlobalRect();
+                AssertThat(window.Encloses(rect))
+                    .OverrideFailureMessage($"{name} is at {rect}, outside the {window.Size} window.")
+                    .IsTrue();
+            }
         }
         finally
         {
@@ -356,107 +310,28 @@ public class CounterPanelTests
         }
     }
 
+    /// <summary>#1020: each answer carries its own consequence, and no line on the card is a paragraph.</summary>
     [TestCase]
-    public void CoinComposedCounterOffer_QueuesHaggleResponseCounter_WithExactlyTheComposedTotal()
+    public void EachAnswer_SaysWhatItDoes_InAtMostTwelveWords()
     {
-        var state = CounterFixture(round: 1, interest: 100, patience: 3, goodwill: 0, standingOffer: 10, presented: ShopItemId);
-        var ui = MountMainUi(new SimAdapter(state));
-        try
+        foreach (var (patience, askLine) in new[] { (3, "3 patience left"), (1, "they will walk out") })
         {
-            ui.OpenPanel("Shop");
-            var coinStack = Find<CoinStack>(ui.Shop, "CounterPrice");
-
-            // Compose 133g by stacking coins from the floor (MinValue = 1): one 100, three 10s,
-            // two 1s on top of that starting 1 — the SAME AddCoins seam a click on each
-            // denomination stack calls (CoinStack's own KTD-A contract).
-            coinStack.SetValue(1);
-            coinStack.AddCoins(100);
-            coinStack.AddCoins(10);
-            coinStack.AddCoins(10);
-            coinStack.AddCoins(10);
-            coinStack.AddCoins(1);
-            coinStack.AddCoins(1);
-
-            PressEnabled(ui.Shop, "Counter");
-
-            var counterAction = ui.Adapter.AppliedThisPhase.OfType<HaggleResponseAction>()
-                .Single(a => a.Kind == HaggleResponseKind.Counter);
-            AssertThat(counterAction.Price!.Value).IsEqual(133);
-        }
-        finally
-        {
-            Unmount(ui);
-        }
-    }
-
-    [TestCase]
-    public void Handshake_OneClick_QueuesTheIdenticalAcceptActionAsTheButton()
-    {
-        // Path A: the real handshake click through CounterDesk's GuiInput event.
-        int handshakeAccepts;
-        var uiHandshake = MountMainUi(new SimAdapter(
-            CounterFixture(round: 1, interest: 100, patience: 3, goodwill: 0, standingOffer: 10, presented: ShopItemId)));
-        try
-        {
-            uiHandshake.OpenPanel("Shop");
-            var desk = Find<Control>(uiHandshake.Shop, "CounterDesk");
-            var handshakePos = new Vector2(519f, 109f); // inside the handshake affordance
-
-            desk.EmitSignal(Control.SignalName.GuiInput,
-                new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = handshakePos });
-
-            handshakeAccepts = uiHandshake.Adapter.AppliedThisPhase.OfType<HaggleResponseAction>()
-                .Count(a => a.Kind == HaggleResponseKind.Accept);
-        }
-        finally
-        {
-            Unmount(uiHandshake);
-        }
-
-        // Path B: the existing Accept button, on an identically-seeded fresh session.
-        int buttonAccepts;
-        var uiButton = MountMainUi(new SimAdapter(
-            CounterFixture(round: 1, interest: 100, patience: 3, goodwill: 0, standingOffer: 10, presented: ShopItemId)));
-        try
-        {
-            uiButton.OpenPanel("Shop");
-            PressEnabled(uiButton.Shop, "Accept");
-            buttonAccepts = uiButton.Adapter.AppliedThisPhase.OfType<HaggleResponseAction>()
-                .Count(a => a.Kind == HaggleResponseKind.Accept);
-        }
-        finally
-        {
-            Unmount(uiButton);
-        }
-
-        AssertThat(handshakeAccepts).IsEqual(1);
-        AssertThat(buttonAccepts).IsEqual(1);
-    }
-
-    [TestCase]
-    public void DeskPosture_AcrossMoodAndPatienceBuckets_NeverQueuesAnAction()
-    {
-        var happy = CounterFixture(round: 1, interest: 900, patience: 3, goodwill: 900, standingOffer: 10, presented: ShopItemId);
-        var wary = CounterFixture(round: 1, interest: 900, patience: 1, goodwill: -900, standingOffer: 10, presented: ShopItemId);
-
-        foreach (var fixture in new[] { happy, wary })
-        {
-            var ui = MountMainUi(new SimAdapter(fixture));
+            var ui = MountMainUi(new SimAdapter(
+                CounterFixture(round: 1, interest: 0, patience: patience, goodwill: 0, standingOffer: 10, presented: ShopItemId)));
             try
             {
                 ui.OpenPanel("Shop");
-                AssertThat(ui.Adapter.PendingActions.Count).IsEqual(0);
+                AssertThat(Find<Label>(ui.Shop, "AcceptLine").Text).IsEqual("sell at 10g");
+                AssertThat(Find<Label>(ui.Shop, "HoldFirmLine").Text).IsEqual(askLine);
+                AssertThat(Find<Label>(ui.Shop, "CounterLine").Text).IsEqual("ends it; too high and they remember");
 
-                // Idle hover (no press) over the desk — exercises the posture/tapping-foot
-                // presentation path repeatedly; must never touch the action queue.
-                var desk = Find<Control>(ui.Shop, "CounterDesk");
-                for (var i = 0; i < 4; i++)
+                var counter = Find<Control>(ui.Shop, "CounterPanel");
+                foreach (var label in counter.FindChildren("*", nameof(Label), recursive: true, owned: false).OfType<Label>())
                 {
-                    desk.EmitSignal(Control.SignalName.GuiInput,
-                        new InputEventMouseMotion { Position = new Vector2(2 + i, 2 + i) });
+                    AssertThat(label.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length)
+                        .OverrideFailureMessage($"A counter line runs past twelve words: \"{label.Text}\"")
+                        .IsLessEqual(12);
                 }
-
-                AssertThat(ui.Adapter.PendingActions.Count).IsEqual(0);
             }
             finally
             {
@@ -465,8 +340,116 @@ public class CounterPanelTests
         }
     }
 
+    /// <summary>The card offers what this customer would buy, by the sim's own answer, and nothing
+    /// else; an item they would refuse stays reachable on the shelf.</summary>
     [TestCase]
-    public void SpeechBubbleAndDeskRender_DuringARealWalkAway_QueueNoExtraActions()
+    public void TheCard_OffersOnlyWhatTheyWouldBuy()
+    {
+        var tooDear = new ItemId(777);
+        var world = CounterFixture(round: 0, interest: 0, patience: 3, goodwill: 0, standingOffer: null, presented: null);
+        world = world with
+        {
+            Items = world.Items.Add(tooDear.Value, TestBlade() with { Id = tooDear, Name = "Dear Blade" }),
+            Player = world.Player with { Shelf = world.Player.Shelf.Add(new ShelfEntry(tooDear, 99999)) },
+        };
+        var ui = MountMainUi(new SimAdapter(world));
+        try
+        {
+            ui.OpenPanel("Shop");
+            AssertThat(ui.Shop.FindChild($"CardPresent_{ShopItemId.Value}", recursive: true, owned: false)).IsNotNull();
+            AssertThat(ui.Shop.FindChild($"CardPresent_{tooDear.Value}", recursive: true, owned: false)).IsNull();
+
+            PickInShop(ui, tooDear.Value);
+            AssertThat(ui.Shop.FindChild($"Present_{tooDear.Value}", recursive: true, owned: false)).IsNotNull();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>Interest reads as five steps with a word, across everything the sim can hold.</summary>
+    [TestCase]
+    public void Interest_ReadsAsFiveStepsAndAWord_NeverARawNumber()
+    {
+        foreach (var (permille, lit, word) in new[]
+                 {
+                     (0, 0, "none yet"), (1, 1, "curious"), (80, 2, "interested"),
+                     (150, 3, "keen"), (230, 4, "very keen"), (300, 5, "set on it"),
+                 })
+        {
+            var ui = MountMainUi(new SimAdapter(
+                CounterFixture(round: 1, interest: permille, patience: 2, goodwill: 0, standingOffer: 10, presented: ShopItemId)));
+            try
+            {
+                ui.OpenPanel("Shop");
+                var chip = Find<Control>(ui.Shop, "StatChipInterest");
+                AssertThat(chip.FindChildren("PipLit*", "ColorRect", recursive: true, owned: false).Count).IsEqual(lit);
+                AssertThat(RenderedText(chip)).Contains(word);
+                if (permille > 0)
+                {
+                    AssertThat(RenderedText(chip)).NotContains($"{permille}");
+                }
+
+                var patience = Find<Control>(ui.Shop, "StatChipPatience");
+                AssertThat(patience.FindChildren("PipLit*", "ColorRect", recursive: true, owned: false).Count).IsEqual(2);
+                AssertThat(ui.Shop.FindChild("StatChipRound", recursive: true, owned: false)).IsNull();
+            }
+            finally
+            {
+                Unmount(ui);
+            }
+        }
+    }
+
+    /// <summary>With someone at the counter, only the card says who: the "first at the counter" line
+    /// used to go on naming the morning's first customer after they had left.</summary>
+    [TestCase]
+    public void WhileServing_TheFirstInLineAndOldShelfConfirmations_AreGone()
+    {
+        var ui = MountMainUi(new SimAdapter(SingleHeroGuaranteedBuyState()));
+        try
+        {
+            ui.OpenPanel("Shop");
+            AssertThat(ui.Shop.FindChild("CounterHeader", recursive: true, owned: false)).IsNotNull();
+            PressEnabled(ui.Shop, "PriceUp");
+            AssertThat(Find<Label>(ui.Shop, "ShopFeedback").Text).Contains("Repriced");
+
+            PressEnabled(ui.Shop, "OpenCounter");
+
+            AssertThat(ui.Shop.FindChild("CounterHeader", recursive: true, owned: false)).IsNull();
+            AssertThat(Find<Label>(ui.Shop, "ShopFeedback").Visible).IsFalse();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    [TestCase]
+    public void NameAPrice_SendsExactlyThePriceOnTheTag()
+    {
+        var ui = MountMainUi(new SimAdapter(
+            CounterFixture(round: 1, interest: 100, patience: 3, goodwill: 0, standingOffer: 10, presented: ShopItemId)));
+        try
+        {
+            ui.OpenPanel("Shop");
+            PressEnabled(ui.Shop, "CounterPriceUp");
+            PressEnabled(ui.Shop, "CounterPriceUp");
+            PressEnabled(ui.Shop, "CounterPriceDown");
+            PressEnabled(ui.Shop, "Counter");
+
+            AssertThat(ui.Adapter.AppliedThisPhase.OfType<HaggleResponseAction>()
+                .Single(a => a.Kind == HaggleResponseKind.Counter).Price!.Value).IsEqual(11);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    [TestCase]
+    public void TheWalkAwayLine_DuringARealWalkAway_QueueNoExtraActions()
     {
         var ui = MountMainUi(new SimAdapter(SingleHeroGuaranteedBuyState()));
         try
@@ -486,7 +469,7 @@ public class CounterPanelTests
             AssertThat(ui.Adapter.CurrentState.EventLog.OfType<CustomerWalked>().Count()).IsEqual(1);
             AssertThat(ui.Adapter.PendingActions.Count).IsEqual(0); // every queued action already resolved
 
-            ui.OpenPanel("Shop"); // re-refresh: paints the walk-away speech bubble + a no-customer desk
+            ui.OpenPanel("Shop"); // re-refresh: paints the walk-away line
             AssertThat(RenderedText(ui.Shop)).Contains("patience ran out"); // still a real, readable Label
             AssertThat(ui.Adapter.PendingActions.Count).IsEqual(0); // presentation queued nothing
         }
@@ -563,7 +546,7 @@ public class CounterPanelTests
     /// permille, and must print that permille's own band instead. Dropping the assertion outright
     /// would have been the easy edit and the wrong one — it would leave nothing proving the chip
     /// says anything at all, and "the number is gone" is only half of what this unit promised.
-    /// Interest and the standing offer are unchanged and still pin the 1:1 rule they always did.</para>
+    /// The standing offer still pins the 1:1 rule; interest became five steps and a word.</para>
     /// </summary>
     [TestCase]
     public void Meters_RenderSimIntegers1To1_NoUiSideArithmetic()
@@ -576,7 +559,7 @@ public class CounterPanelTests
             ui.OpenPanel("Shop");
             var text = RenderedText(ui.Shop);
 
-            AssertThat(text).Contains("275");
+            AssertThat(text).NotContains("275"); // Wave 5: interest is pips and a word, below
             AssertThat(text).Contains("999g");
 
             AssertThat(text)
@@ -603,52 +586,6 @@ public class CounterPanelTests
     // on-screen text (CounterFeedback / the panel's rendered body), never internal state.
 
     [TestCase]
-    public void NextStep_RoundOpen_NamesTheClosingVerbsAndTheRealPatienceGap_BeforeAnyPress()
-    {
-        var state = CounterFixture(round: 1, interest: 0, patience: 3, goodwill: 0, standingOffer: 10, presented: ShopItemId);
-        var ui = MountMainUi(new SimAdapter(state));
-        try
-        {
-            ui.OpenPanel("Shop");
-            var text = RenderedText(ui.Shop);
-
-            // Stated BEFORE any button is pressed — the panel does not wait for a press to explain
-            // itself. No invented "interest needed" threshold: the real closing rule (Accept/Counter
-            // close it, Hold Firm risks the customer's patience) is named honestly instead.
-            AssertThat(text).Contains("Next step");
-            AssertThat(text).Contains("10g");
-            AssertThat(text).Contains("Test Blade");
-            AssertThat(text).Contains("Take the offer to close the sale now"); // W1-3 words (#1011)
-            AssertThat(text).Contains("Ask for more");
-            AssertThat(text).Contains("3 patience rounds left");
-            AssertThat(text).Contains("walks away with nothing bought");
-        }
-        finally
-        {
-            Unmount(ui);
-        }
-    }
-
-    [TestCase]
-    public void NextStep_NoRoundYetOpen_InstructsPresentingAnItem_BeforeAnyPress()
-    {
-        var state = CounterFixture(round: 0, interest: 0, patience: 3, goodwill: 0, standingOffer: null, presented: null);
-        var ui = MountMainUi(new SimAdapter(state));
-        try
-        {
-            ui.OpenPanel("Shop");
-            var text = RenderedText(ui.Shop);
-
-            AssertThat(text).Contains("Next step");
-            AssertThat(text).Contains("offer Buyer1 an item from the shelf"); // W1-3 words (#1011)
-        }
-        finally
-        {
-            Unmount(ui);
-        }
-    }
-
-    [TestCase]
     public void Suggest_ComplementaryEmptySlot_ReportsInterestRoseAndThatItDoesNotTouchThisRound()
     {
         // Buyer1's Gear is empty (MakeHero) and Test Blade is a Weapon — a genuine complementary
@@ -662,9 +599,9 @@ public class CounterPanelTests
 
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
             AssertThat(feedback).Contains("Suggested Test Blade");
-            // The owner-reported confusion, answered directly: the number moved AND why nothing
-            // else visibly changed (it affects a FUTURE round/presentment, not this one).
-            AssertThat(feedback).Contains("interest rose 0 to 80");
+            // The owner-reported confusion, answered directly: what moved AND why nothing else
+            // visibly changed (it affects a FUTURE round/presentment, not this one).
+            AssertThat(feedback).Contains("Buyer1 is more interested");
             AssertThat(feedback).Contains("not this one");
         }
         finally
@@ -687,7 +624,7 @@ public class CounterPanelTests
 
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
             AssertThat(feedback).Contains("Suggested Test Blade");
-            AssertThat(feedback).Contains("interest held at 0");
+            AssertThat(feedback).Contains("no change");
             AssertThat(feedback).Contains("isn't what Buyer1 needs right now");
         }
         finally
@@ -705,13 +642,14 @@ public class CounterPanelTests
             ui.OpenPanel("Shop");
             PressEnabled(ui.Shop, "OpenCounter");
             PressEnabled(ui.Shop, $"Present_{ShopItemId.Value}"); // round 1 opens (immediate)
+            var before = ui.Adapter.CurrentState.Counter!.StandingOfferGold!.Value;
             PressEnabled(ui.Shop, "HoldFirm"); // patience 3 -> 2; not exhausted
+            var after = ui.Adapter.CurrentState.Counter!.StandingOfferGold!.Value;
 
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
             AssertThat(feedback).Contains("Asked for more");
-            AssertThat(feedback).Contains("reconsider");
-            AssertThat(feedback).Contains("new standing offer");
-            AssertThat(feedback).Contains("2 patience rounds left");
+            AssertThat(feedback).Contains(after > before ? $"from {before}g to {after}g" : $"stay at {after}g");
+            AssertThat(Find<Label>(ui.Shop, "HoldFirmLine").Text).IsEqual("2 patience left");
         }
         finally
         {
@@ -808,7 +746,7 @@ public class CounterPanelTests
             PickInShop(ui, itemA.Value);
             PressEnabled(ui.Shop, $"Present_{itemA.Value}"); // round 1 opens for Buyer1
 
-            Find<CoinStack>(ui.Shop, "CounterPrice").SetValue(8); // the shelf list price itself
+            Find<PriceTag>(ui.Shop, "CounterPrice").SetValue(8); // the shelf list price itself
             PressEnabled(ui.Shop, "Counter");
 
             var feedback = Find<Label>(ui.Shop, "CounterFeedback").Text;
@@ -845,7 +783,7 @@ public class CounterPanelTests
             PickInShop(ui, itemA.Value);
             PressEnabled(ui.Shop, $"Present_{itemA.Value}");
 
-            Find<CoinStack>(ui.Shop, "CounterPrice").SetValue(8); // list price, above round-1 ceiling
+            Find<PriceTag>(ui.Shop, "CounterPrice").SetValue(8); // list price, above round-1 ceiling
             PressEnabled(ui.Shop, "Counter");
 
             AssertThat(ui.Mentor.Visible)
@@ -1086,9 +1024,8 @@ public class CounterPanelTests
 
             // The spoken reply (owner playtest: give the meter movement a voice)...
             AssertThat(feedback).Contains("Test Blade? ...I do lack one.");
-            // ...and the Interest chip itself moved, in the SAME refresh (no bare number with no
-            // comment, and no comment with no number either).
-            AssertThat(text).Contains("80");
+            // ...and the Interest chip itself moved, in the SAME refresh.
+            AssertThat(text).Contains("interested");
         }
         finally
         {

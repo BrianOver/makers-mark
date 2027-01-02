@@ -673,15 +673,15 @@ Covered in §3.11 and §3.7 respectively — both are this link's surfaces; ever
 | "The counter is quiet — open it to serve this morning's customers." | :96 | closed counter |
 | "Open Counter" / "Close Counter" (buttons) | :97,125 | session controls; gate whyNot "The counter only opens in the Morning." (:106) |
 | "Opened the counter" / "Closed the counter" (feedback via `Confirm`) | :101,129 | presses |
-| "No active customer — arranging stock between visits." | :142 | open session, empty queue |
-| "{Hero} — {classId}" | :157 | customer header — raw lowercase class id, see J6 |
-| speech bubble `{Hero}: "{want line}"` | :166 | customer opens (§4.3) |
-| "No customers waiting this morning — Close Counter when you're done arranging stock." | :220 | nobody queued |
-| "Next step: {Hero}'s standing offer is {N}g for {Item}. Accept to close the sale now, Counter with your own price (always closes the deal — for better or worse), or Hold Firm to push for more — {N} patience round(s) left before {Hero} walks away with nothing bought." | :225-228 | a standing offer exists |
-| "Next step: present an item from the shelf to {Hero} to open the negotiation (Suggest a fitting item first to raise their interest for a stronger opening offer)." | :232-233 | no offer yet |
-| chips "Interest" / "Patience" / "Goodwill" / "Round" (raw numbers) | :245-251 | session stats — see J7 |
-| "Nothing presented yet." / chip "Standing Offer" "{N}g" or "—" | :389,393 | the presented row |
-| "Presented {Item} — {consequence}" where consequence is "they're interested — standing offer {N}g. Accept it, Counter with your own price, or Hold Firm for more" / "{Hero} passed ({reason}) — {next customer}" / "no reaction yet — try again" | :320-332 | after Present |
+| "Nobody is waiting. Arrange your shelf, or close the counter." | `BuildOpenSession` | open session, empty queue |
+| "{Hero}, {Class}, {mood}" and the speech bubble: the want line (§4.3), or "{Item}? I could use that. I'd give {N}g." | `BuildCustomer` | customer at the counter |
+| "{Item}: they offer {N}g, {M}g under your tag" / "your full tag" / "{M}g over your tag" | `OfferAgainstTag` | an offer stands |
+| "Take the offer" + "sell at {N}g"; "Ask for more" + "{N} patience left" / "they will walk out"; "Name a price" + "ends it; too high and they remember"; "Your price" | `BuildAnswer` | an offer stands |
+| "Offer the {Item}" / "Suggest"; "Offer asks their price. Suggest only raises their interest first." | `BuildOffers` | no offer yet, something suits them |
+| "Nothing on your shelf suits {Hero}." / "Forge something for them" | `BuildOffers` | no offer yet, nothing suits them |
+| chips "Interest" (five steps and "none yet" to "set on it") / "Patience" (pips) / standing | `BuildMeters` | customer at the counter |
+| "Offered the {Item} — {Hero} passed …" | `QueuePresent` | an offer refused (an accepted one shows on the card) |
+| "Asked for more: they went from {N}g to {M}g" / "they stay at {N}g" / "{Hero}'s patience ran out …" | `QueueHoldFirm` | after Ask for more |
 | "Sold {Item} to {Hero} for {N}g — {next customer}" | :356 | after Accept |
 | next-customer phrases: "the counter is closed for the morning" / "{Hero} is up next" / "that was the last customer this morning" / "no one else is waiting — arranging stock only" | :367-377 | appended to closes |
 | "Suggested {Item} — {consequence} — {Hero}: \"{reply}\"" where consequence is "interest rose {a} to {b} — a stronger offer on the next round or item, not this one" / "interest held at {a} — {Item} isn't what {Hero} needs right now" | :418-428 | after Suggest |
