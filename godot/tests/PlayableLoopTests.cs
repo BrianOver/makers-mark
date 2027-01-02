@@ -287,18 +287,18 @@ public class PlayableLoopTests
         // Day-1 Morning: two vendor buys (dagger = 2x copper; BuyMat buys 1 per press),
         // then the real Morning bell lands them on the Morning tick.
         PressEnabled(ui.Forge, $"BuyMat_{ScriptedSession.CraftMaterial}");
-        PressEnabled(ui.Forge, $"BuyMat_{ScriptedSession.CraftMaterial}");
         PressEnabled(ui, "AdvancePhase"); // Send them off: Morning -> Expedition
         Step("Morning tick: vendor buys landed");
-        AssertThat(ui.Adapter.LastEvents.OfType<MaterialPurchased>().Count()).IsEqual(2);
+        AssertThat(ui.Adapter.LastEvents.OfType<MaterialPurchased>().Count()).IsEqual(1); // #1018: one press buys all the recipe is short
         // U21: RefreshAll is visibility-gated — open Forge for a fresh read/Disabled state.
         ui.OpenPanel("Forge");
         // U-T7-1 (register #149): a bare open lands on the craft section now. The two buys above go
         // through the craft section's own needs row (that is the point of it — the tutorial's day-1
         // instruction has to be answerable where the tutorial sends you), but the assertion below
         // wants the VENDOR row's owned column, whose "x2" is a running stock total; the needs row's
-        // own column deliberately reads "have/need" instead. So press the tab a player would.
-        PressEnabled(ui.Forge, "ForgeTab_materials");
+        // own column deliberately reads "have/need" instead. So open the shelf's own section, as
+        // walking up to it does (#1018: its tab waits until day 2).
+        ui.Forge.FocusSection("materials");
         // UI-5: the copper count now reads off the vendor ListRow's "owned" column
         // (BuyMat_copper's row), not a standalone "MATERIALS: copper x2" prose line.
         var copperRow = Find<Godot.Button>(ui.Forge, $"BuyMat_{ScriptedSession.CraftMaterial}");

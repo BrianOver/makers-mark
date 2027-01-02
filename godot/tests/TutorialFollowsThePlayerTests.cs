@@ -64,8 +64,13 @@ public class TutorialFollowsThePlayerTests
 
             AssertThat(drawerOpen)
                 .OverrideFailureMessage($"With the forge drawer open the line still read: \"{drawerOpen}\"")
-                .Contains("Buy 1");
+                .Contains("Buy 2");
             AssertThat(drawerOpen).IsNotEqual(inRoom);
+
+            // Walked up to the shelf instead: no recipe card is on screen, so no "Press Buy 2".
+            ui.Forge.FocusSection("materials");
+            ui.RefreshAll();
+            AssertThat(ui.Objective.Reason.Text).IsEqual("Buy 2 copper here.");
 
             ui.Drawer.Close();
 

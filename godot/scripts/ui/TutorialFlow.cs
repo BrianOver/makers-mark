@@ -1313,8 +1313,10 @@ public sealed partial class TutorialFlow : PanelContainer
     /// drawer is actually open (not merely standing in its room). The first two steps then name the
     /// button in front of the player instead of repeating the advisor's reason, so the line changes
     /// the moment the drawer it points at opens.</param>
-    public string? TopSlotText(GameState state, string? openPanelId = null, bool workshopDrawerOpen = false) =>
-        Active ? StepText(ByStep[Step], state, openPanelId, workshopDrawerOpen) : null;
+    /// <param name="atTheShelf">True while that drawer shows the materials section, where the recipe
+    /// cards and their buttons are not on screen and the line must not name them.</param>
+    public string? TopSlotText(GameState state, string? openPanelId = null, bool workshopDrawerOpen = false, bool atTheShelf = false) =>
+        Active ? StepText(ByStep[Step], state, openPanelId, workshopDrawerOpen, atTheShelf) : null;
 
     /// <summary>The copy ANY step would show against <paramref name="state"/> — the inspection
     /// surface the followability suite reads, so every one of the ten lines can be audited without
@@ -1327,21 +1329,24 @@ public sealed partial class TutorialFlow : PanelContainer
     /// <summary>W1-6 (#1011, Brian's note 5: "The intro text stays even after opening the forge"):
     /// once the workshop drawer is open, the first two steps name the exact button the player now
     /// sees. Null when the advisor has no concrete action for this step, which keeps the old line.
-    /// The button words match <c>ForgePanel</c>'s own labels ("Buy 1", "Work the forge", ...).</summary>
-    private string? DrawerButtonLine(TutorialStep step, IReadOnlyList<Suggestion> suggestions)
+    /// The button words match <c>ForgePanel</c>'s own labels ("Buy 2", "Forge it", ...).</summary>
+    private string? DrawerButtonLine(TutorialStep step, IReadOnlyList<Suggestion> suggestions, bool atTheShelf)
     {
         var action = suggestions.Count > 0 ? suggestions[0].Action : null;
         switch (step, action)
         {
             case (TutorialStep.BuyMaterial or TutorialStep.Craft, BuyMaterialAction buy):
-                return buy.Quantity > 1
-                    ? $"Press **Buy 1** beside {buy.MaterialKey}, {buy.Quantity} times."
-                    : $"Press **Buy 1** beside {buy.MaterialKey}.";
+                // The recipe card sells what is missing in one press; the shelf's rows sell one at a time.
+                return atTheShelf
+                    ? $"Buy {buy.Quantity} {buy.MaterialKey} here."
+                    : $"Press **Buy {buy.Quantity}** beside {buy.MaterialKey}.";
             case (TutorialStep.BuyMaterial or TutorialStep.Craft, CraftAction craft):
                 var name = GameSim.Professions.ProfessionRegistry.AllRecipes.TryGetValue(craft.RecipeId, out var recipe)
                     ? recipe.Name
                     : craft.RecipeId;
-                return $"Press **{HandCraftButtonLabel}** on {name}.";
+                return atTheShelf
+                    ? $"Open **Craft**, then press **{HandCraftButtonLabel}** on {name}."
+                    : $"Press **{HandCraftButtonLabel}** on {name}.";
             default:
                 return null;
         }
@@ -1351,10 +1356,10 @@ public sealed partial class TutorialFlow : PanelContainer
     /// station (see <see cref="SetWorkshopVocab"/>); mirrors <c>ForgePanel</c>'s own button text.</summary>
     private string HandCraftButtonLabel => _craftStationId switch
     {
-        "cauldron" => "Brew (puzzle)",
-        "bench" => "Assemble (bench)",
-        "scrape-frame" => "Scrape the hide",
-        "anvil" => "Work the forge",
+        "cauldron" => Panels.ForgePanel.BrewVerb,
+        "bench" => Panels.ForgePanel.AssembleVerb,
+        "scrape-frame" => Panels.ForgePanel.ScrapeVerb,
+        "anvil" => Panels.ForgePanel.ForgeVerb,
         _ => "Craft",
     };
 
@@ -1371,7 +1376,7 @@ public sealed partial class TutorialFlow : PanelContainer
     /// cref="TutorialStepDef.CanonicalAction"/>, not a restatement of its rules) reads false, this
     /// swaps in the deferred/"comes back" variant (<see cref="WaitText"/>) instead of the raw
     /// actionable copy.</summary>
-    private string StepText(TutorialStepDef def, GameState state, string? openPanelId, bool workshopDrawerOpen = false)
+    private string StepText(TutorialStepDef def, GameState state, string? openPanelId, bool workshopDrawerOpen = false, bool atTheShelf = false)
     {
         if (!StepActionAvailable(state, def))
         {
@@ -1379,7 +1384,7 @@ public sealed partial class TutorialFlow : PanelContainer
         }
 
         var suggestions = ObjectiveAdvisor.Suggest(state);
-        if (workshopDrawerOpen && DrawerButtonLine(def.Step, suggestions) is { } pressLine)
+        if (workshopDrawerOpen && DrawerButtonLine(def.Step, suggestions, atTheShelf) is { } pressLine)
         {
             return $"{StepPrefix(def)}: {pressLine}";
         }

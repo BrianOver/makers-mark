@@ -788,7 +788,7 @@ Town nametags (godot/scripts/town2d/TownLayout2D.cs:211-218): "Forge", "Shop", "
 
 ### 7.3 The forge panel
 
-`godot/scripts/panels/ForgePanel.cs` — tabs "Craft" / "Materials" / "Foundry" (:1959-1961); "Craft with:" (:2002); sections "What This Needs" (:2021), "Modifiers (Optional)" (:2032), "Morning Vendor" (:2047); docket button "Tomorrow at the Counter" with tooltip "Open the counter forecast without leaving the forge." (:2084-2086).
+`godot/scripts/panels/ForgePanel.cs` — tabs "Craft" / "Materials" / "Foundry" (:1959-1961); "Craft with:" (:2002); sections "Extras (optional)" (:2032), "Morning Vendor" (:2047); docket button "Tomorrow at the Counter" with tooltip "Open the counter forecast without leaving the forge." (:2084-2086).
 
 | Text | file:line | Fires when |
 |---|---|---|
@@ -801,9 +801,9 @@ Town nametags (godot/scripts/town2d/TownLayout2D.cs:211-218): "Forge", "Shop", "
 | supply gating: "The forge supplier sells in the Morning." / … | :747-750 | coal/flux rows |
 | "Locked" button + "{Recipe} (t{N} {Slot}) — requires {gateName}", whyNot "Requires '{gateName}' — unlock it in the Talents section below." | :811-819 | tier-locked recipes |
 | "{Recipe} (t{N} {Slot})" + chips "Atk"/"Def"/"Wt" | :860-864 | recipe rows |
-| "Auto-craft (competent)" / "Craft" | :888 | the no-minigame path (label depends on profession's ActiveCraft) |
+| "Quick craft" / "Craft" | :888 | the no-minigame path (label depends on profession's ActiveCraft) |
 | "Not enough {mat} — need {N}, have {N}." | :890 et al. | gated craft buttons |
-| "Brew (puzzle)" / "Assemble (bench)" / "Scrape the hide" / "Work the forge" / "Forge another like it" | :909-935 | the active-craft paths |
+| "Brew it" / "Assemble it" / "Scrape it" / "Forge it" / "Forge another like it" | :909-935 | the active-craft paths |
 | masterwork gating: "Requires Forge Tier {N} or higher (workshop is Tier {rom})." / "This recipe is tier {N} — unlock its talent first." / "Not enough {mat|coal|flux|gold} — need {N}, have {N}." / slots line | :974-985 | Masterwork button |
 | "Masterwork Attempt (guaranteed)" | :986 | — |
 | "All {N} legendary commissions for this era are already spoken for." | :1005 | legendary cap |

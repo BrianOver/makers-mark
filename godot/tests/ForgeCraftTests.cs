@@ -158,15 +158,15 @@ public class ForgeCraftTests
 
             AssertThat(RenderedText(card))
                 .OverrideFailureMessage(
-                    $"Expected the EFFECTIVE quantity ({reduced}x, have {reduced}) on the dagger's own " +
+                    $"Expected the EFFECTIVE quantity (have {reduced} of {reduced}) on the dagger's own " +
                     "card — the chip must read the same number the gate below it reads.")
-                .Contains($"{reduced}x (have {reduced})");
+                .Contains($"{reduced}/{reduced}");
             AssertThat(RenderedText(card))
                 .OverrideFailureMessage(
-                    $"The RAW recipe.MaterialQuantity ({ScriptedSession.CopperNeeded}x) rendered on the " +
+                    $"The RAW recipe.MaterialQuantity ({ScriptedSession.CopperNeeded}) rendered on the " +
                     "dagger's own card — the chip regressed back to the pre-fix number, which lies " +
                     "about a legal craft.")
-                .NotContains($"{ScriptedSession.CopperNeeded}x (have {reduced})");
+                .NotContains($"{reduced}/{ScriptedSession.CopperNeeded}");
 
             // The craft is legal on the REDUCED stock alone — proving the chip's number is not
             // merely cosmetic but the same one ActionLegality actually gates on.

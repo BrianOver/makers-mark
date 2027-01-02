@@ -1792,7 +1792,7 @@ public partial class MainUi : Control
 
         Objective.Refresh(
             state,
-            Tutorial.TopSlotText(state, locationId, workshopDrawerOpen: Drawer.CurrentPanelId == "Forge"), // U23: tutorial overrides the top slot only; W1-6: names the drawer button once it is open
+            Tutorial.TopSlotText(state, locationId, workshopDrawerOpen: Drawer.CurrentPanelId == "Forge", atTheShelf: !Forge.CraftNeedsRowShowing), // U23: tutorial overrides the top slot only; W1-6: names the drawer button once it is open
             Tutorial.Active ? Tutorial.CurrentActPositionLabel : null); // P2-SCREEN-06: title bar suffix
         // U10 (§11.14.14): used to be a hardcoded conditional chain here — "the forge spotlight,
         // else the current chain step, else the loss row" — that every new pointing feature had to
@@ -3476,7 +3476,7 @@ public partial class MainUi : Control
 
         var state = Adapter.CurrentState;
         var anchor = Tutorial.AnchorFor(state, CurrentOpenSurfaceId());
-        var line = Tutorial.TopSlotText(state, CurrentLocationPanelId(), workshopDrawerOpen: Drawer.CurrentPanelId == "Forge");
+        var line = Tutorial.TopSlotText(state, CurrentLocationPanelId(), workshopDrawerOpen: Drawer.CurrentPanelId == "Forge", atTheShelf: !Forge.CraftNeedsRowShowing);
         if (line is null)
         {
             return;
@@ -5536,6 +5536,7 @@ public partial class MainUi : Control
         if (station.Focus is { } focus && PanelFor(station.Action) is ForgePanel forge)
         {
             forge.FocusSection(focus);
+            RefreshObjectiveLine(); // the line names what this section shows, and OpenPanel wrote it for the default one
         }
 
         if (station is { Id: "counter", Action: "Shop" })
