@@ -69,6 +69,33 @@ public class StationAnchorHandoffTests
         finally { Unmount(ui); }
     }
 
+    /// <summary>Seen in the running game, 2027-01-02: a new game starts with copper for three
+    /// pieces, yet the pointer stood on the Material Shelf while the next-step line said to work
+    /// the forge. With material in hand the first step points at the craft station.</summary>
+    [TestCase]
+    public void WithAStarterKit_TheFirstStepPointsAtTheCraftStation_NotTheMaterialShelf()
+    {
+        var kit = GameSim.GameComposition.NewCampaign(ScriptedSession.Seed, GameSim.Professions.ProfessionRegistry.BlacksmithId);
+        var ui = MountMainUi(new GodotClient.SimAdapter(kit));
+        try
+        {
+            AssertThat(ui.Tutorial.Step).IsEqual(TutorialStep.BuyMaterial);
+            var inside = TutorialFlow.PanelIdForVenue("forge");
+
+            var aimed = ui.Tutorial.AnchorFor(ui.Adapter.CurrentState, inside);
+            AssertThat(aimed.Kind).IsEqual(TutorialAnchorKind.Station);
+            AssertThat(aimed.StationId)
+                .OverrideFailureMessage($"With copper in hand the pointer is on '{aimed.StationId}', not the craft station.")
+                .IsEqual(ui.Town.WorkshopCraftStationId);
+
+            var empty = kit with { Player = kit.Player with { Materials = System.Collections.Immutable.ImmutableSortedDictionary<string, int>.Empty } };
+            AssertThat(ui.Tutorial.AnchorFor(empty, inside).StationId)
+                .OverrideFailureMessage("With no material the first step must still point at the material station.")
+                .IsEqual(ui.Town.WorkshopMaterialsStationId);
+        }
+        finally { Unmount(ui); }
+    }
+
     [TestCase]
     public void OnceInside_TheAnchorHandsOffToTheStationItself()
     {
