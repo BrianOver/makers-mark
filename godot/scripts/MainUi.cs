@@ -4373,6 +4373,7 @@ public partial class MainUi : Control
         // Lessons reads above. Same ordering reason: Forge is built before Tutorial exists.
         Forge.Tutorial = Tutorial;
         Forge.MentorSpotlightChanged += RefreshObjectiveLine;
+        Forge.MentorSpotlightChanged += UpdateEngaged; // also raised when a minigame opens or closes: the next-step line steps aside for it
         // Dock at the FULL objective width via explicit offsets, NOT LayoutPresetMode.Minsize:
         // Minsize snapshots the collapsed build-time min width into the offset, pinning a sliver-
         // wide panel to the right edge — the same bug already fixed for the Objective chip above
@@ -6452,7 +6453,12 @@ public partial class MainUi : Control
         // Mirror carry their own copy and fill the middle, so there is nowhere to move the card to.
         // HudBoundsTests.LedgerOpen_ObjectiveChip_NeverCoversLedger pins that and still passes: an overlay
         // is excluded here, a room is not.
-        var keepTutorialReadable = Tutorial.Active && (Drawer.IsOpen || inRoom) && !AnOverlayOwnsTheScreen();
+        //
+        // Wave 4 (#1011): a live minigame is its own instruction. The line still said "Press Work the
+        // forge" over a forge already being worked, a second prompt competing with the one on the plaque.
+        var minigameOnScreen = Forge.MinigameOpen && Forge.IsVisibleInTree();
+        var keepTutorialReadable = Tutorial.Active && (Drawer.IsOpen || inRoom) && !AnOverlayOwnsTheScreen()
+            && !minigameOnScreen;
         Objective.Visible = !engaged || keepTutorialReadable;
         DockObjectiveHorizontally(toLeftEdge: keepTutorialReadable);
 

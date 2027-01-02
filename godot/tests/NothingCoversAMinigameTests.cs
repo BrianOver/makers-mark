@@ -65,6 +65,21 @@ public class NothingCoversAMinigameTests
                 .OverrideFailureMessage($"{professionId}: fixture guard — the first craft should raise its lesson, or this proves nothing.")
                 .IsTrue();
 
+            // A card that vanished or slid off screen covers nothing either, so first prove the
+            // player can read it and press its button.
+            var window = ui.GetViewportRect();
+            foreach (var name in new[] { "ForgeMentorCard", "ForgeMentorDismiss" })
+            {
+                var part = ui.FindChild(name, recursive: true, owned: false) as Control;
+                AssertThat(part is not null && part.IsVisibleInTree() && part.Size.X > 0 && window.Encloses(part.GetGlobalRect()))
+                    .OverrideFailureMessage($"{professionId}: {name} is not wholly on screen ({part?.GetGlobalRect()} in {window}).")
+                    .IsTrue();
+            }
+
+            AssertThat(ui.Objective.IsVisibleInTree())
+                .OverrideFailureMessage($"{professionId}: the next-step line is still up beside a live minigame, a second prompt.")
+                .IsFalse();
+
             var play = minigame!.GetGlobalRect();
             var covering = new List<string>();
             foreach (var name in CoverNames)

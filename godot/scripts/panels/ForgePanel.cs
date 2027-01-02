@@ -1490,8 +1490,8 @@ public partial class ForgePanel : SimPanel
 
     /// <summary>U39 (§11.14.14, R28): see <see cref="MaterialCeilingLessonText"/>'s own doc.</summary>
     internal const string ShapingHeatLessonText =
-        "Hold Shift to work the bellows; it adds heat and costs a little shape. Space "
-        + "swings the hammer, cleanest near the tempo line.";
+        "Work the bellows with Shift until the arrow is in the gold. Press Space as the "
+        + "hammer comes down.";
 
     /// <summary>
     /// U7: Act 1 -> Act 2 handoff. <see cref="ForgeMinigame.ShapingDone"/> fires exactly once, the
@@ -2973,8 +2973,13 @@ public partial class ForgePanel : SimPanel
 
         var panel = GetGlobalRect();
         var viewportHeight = GetViewportRect().Size.Y;
-        _mentorBanner.TopLevel = true;
-        _mentorBanner.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        if (!_mentorBanner.TopLevel)
+        {
+            // Only on the change: this runs every frame, and a theme override re-lays the card out.
+            _mentorBanner.TopLevel = true;
+            _mentorBanner.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        }
+
         _mentorBanner.GlobalPosition = new Vector2(0f, panel.Position.Y);
         _mentorBanner.Size = new Vector2(
             panel.Position.X,
