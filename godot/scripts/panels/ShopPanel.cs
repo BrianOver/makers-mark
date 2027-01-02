@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using GameSim.Advisor;
+using GameSim.Classes;
 using GameSim.Contracts;
+using GameSim.Counter;
 using GameSim.Drama;
 using GameSim.Heroes;
 using Godot;
@@ -432,17 +434,43 @@ public partial class ShopPanel : SimPanel
         // Two pieces can share a name and only one of them be unwanted; the price tells them apart.
         var shared = state.Player.Shelf.GroupBy(e => state.Items[e.Item.Value].Name)
             .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
-        var unwanted = unwantedEntries
-            .Select(e => (state.Items[e.Item.Value].Name, e.Price))
-            .Select(e => shared.Contains(e.Name) ? $"{e.Name} at {e.Price}g" : e.Name)
-            .Distinct()
-            .ToList();
-        if (unwanted.Count > 0)
+        string NameOf(ShelfEntry e)
         {
-            var line = AddLabel(parent, $"As the shelf stands, nobody would buy: {string.Join(", ", unwanted)}.");
-            line.Name = "NobodyWants";
-            line.AddThemeColorOverride("font_color", GameTheme.TextDim);
+            var name = state.Items[e.Item.Value].Name;
+            return shared.Contains(name) ? $"{name} at {e.Price}g" : name;
         }
+
+        // Passed over for something better on the rival's shelf is not unwanted: face to face there is no
+        // other shelf, and the same hero buys it.
+        var takers = unwantedEntries.Select(e => (Entry: e, Hero: CounterTaker(state, e))).ToList();
+        AddShelfNote(parent, "SellsAtTheCounter", "Would sell at the counter, not off the shelf",
+            takers.Where(t => t.Hero is not null).Select(t => $"{NameOf(t.Entry)} ({t.Hero!.Name})"));
+        AddShelfNote(parent, "NobodyWants", "As the shelf stands, nobody would buy",
+            takers.Where(t => t.Hero is null).Select(t => NameOf(t.Entry)));
+    }
+
+    /// <summary>The first customer who would say yes to this piece at the counter, by the gate the counter
+    /// itself applies (<see cref="ShoppingAi.EvaluateItem"/>): whoever is still in line while it is open,
+    /// else the line it would open with. A customer who has left cannot be offered anything.</summary>
+    private static Hero? CounterTaker(GameState state, ShelfEntry entry) =>
+        (state.Counter is { Closed: false } open ? open.Queue : CounterForecast.Queue(state).Select(a => a.Hero))
+            .Select(id => state.Heroes[id.Value])
+            .FirstOrDefault(h => h.Alive
+            && ShoppingAi.EvaluateItem(
+                h, ClassRegistry.Require(h.ClassId), state.Items[entry.Item.Value], entry.Price, state.Items).Kind
+                == ShoppingVerdictKind.Buy);
+
+    private static void AddShelfNote(Control parent, string name, string lead, IEnumerable<string> items)
+    {
+        var listed = items.Distinct().ToList();
+        if (listed.Count == 0)
+        {
+            return;
+        }
+
+        var line = AddLabel(parent, $"{lead}: {string.Join(", ", listed)}.");
+        line.Name = name;
+        line.AddThemeColorOverride("font_color", GameTheme.TextDim);
     }
 
     /// <summary>A click on an empty slot asks "what goes here?": the card turns to the newest craft in
@@ -849,7 +877,7 @@ public partial class ShopPanel : SimPanel
 
         if (state.RivalShelf.IsEmpty)
         {
-            AddLabel(section.Body, "The rival stall sits empty.");
+            AddLabel(section.Body, "The rival stall sits empty until the bell. It restocks before the heroes shop.");
             return;
         }
 

@@ -43,6 +43,14 @@ public sealed class RivalRestockSystem : IPhaseSystem
             return state;
         }
 
+        return Restocked(state);
+    }
+
+    /// <summary>The state with every missing rival line back on the rival's shelf: what the heroes find
+    /// when they shop, because this runs before they do. Public to the sim so a forecast can look at the
+    /// same two shelves they will (<see cref="Advisor.HeroForecast"/>).</summary>
+    internal static GameState Restocked(GameState state)
+    {
         // Recipe ids currently represented on the rival shelf. HashSet is membership
         // only — never iterated — so it cannot introduce order dependence.
         var stocked = new HashSet<string>(StringComparer.Ordinal);

@@ -441,13 +441,12 @@ public class CounterPanelTests
     [TestCase]
     public void Bell_OnAStandingOffer_LeavingEndsTheMorning()
     {
-        // This one really ends the phase, and the recruit it can bring needs a free hero id.
         var ui = MountMainUi(new SimAdapter(CounterFixture(
-            round: 1, interest: 0, patience: 3, goodwill: 0, standingOffer: 45, presented: ShopItemId)
-            with { NextHeroId = 2 }));
+            round: 1, interest: 0, patience: 3, goodwill: 0, standingOffer: 45, presented: ShopItemId)));
         try
         {
             PressEnabled(ui, "AdvancePhase");
+            AssertThat(RenderedText(ui.Shop)).Contains("If you leave, they buy the Test Blade off your shelf for 8g.");
             PressEnabled(ui.Shop, "LeaveCustomer");
 
             AssertThat(ui.Adapter.CurrentState.Phase).IsNotEqual(DayPhase.Morning);
@@ -456,6 +455,25 @@ public class CounterPanelTests
             // What the question promised: no sale at 45g, and they still bought off the shelf at its 8g.
             ui.OpenPanel("Shop");
             AssertThat(Find<Label>(ui.Shop, "SoldToday").Text).IsEqual("Sold today: Test Blade to Buyer1 for 8g.");
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    /// <summary>On day 1 the question promised a shelf sale and the customer went to the rival.</summary>
+    [TestCase]
+    public void Bell_OnAStandingOffer_SaysWhenTheRivalWouldGetTheSale()
+    {
+        var state = CounterFixture(
+            round: 1, interest: 0, patience: 3, goodwill: 0, standingOffer: 45, presented: ShopItemId) with { NextItemId = 9000 };
+        var plain = state.Items[ShopItemId.Value] with { Stats = new ItemStats(Attack: 1, Defense: 0, Weight: 2) };
+        var ui = MountMainUi(new SimAdapter(state with { Items = state.Items.SetItem(ShopItemId.Value, plain) }));
+        try
+        {
+            PressEnabled(ui, "AdvancePhase");
+            AssertThat(RenderedText(ui.Shop)).Contains("If you leave, they buy from the rival.");
         }
         finally
         {
@@ -1767,6 +1785,7 @@ public class CounterPanelTests
 
         return baseState with
         {
+            NextHeroId = 2, // the bell's question plays out a real Morning, and a recruit needs a free id
             Items = ImmutableSortedDictionary<int, Item>.Empty.Add(ShopItemId.Value, TestBlade()),
             Player = baseState.Player with { Shelf = ImmutableList.Create(new ShelfEntry(ShopItemId, 8)) },
             Counter = counter,

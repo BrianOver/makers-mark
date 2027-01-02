@@ -941,6 +941,54 @@ public class ShopPanelTests
         }
     }
 
+    /// <summary>Losing to the rival's shelf is not being unwanted: on day 1 the shop called a piece
+    /// unwanted that the first customer at the counter then bought.</summary>
+    [TestCase]
+    public void APieceTheRivalBeatsOnTheShelf_SaysWhoWouldBuyItAtTheCounter()
+    {
+        var world = KnownBuyerAndItemState();
+        var plain = world.Items[KnownForecastItemId.Value] with { Stats = new ItemStats(Attack: 1, Defense: 0, Weight: 3) };
+        var ui = MountMainUi(new SimAdapter(world with { Items = world.Items.SetItem(KnownForecastItemId.Value, plain) }));
+        try
+        {
+            ui.OpenPanel("Shop");
+            AssertThat(Find<Label>(ui.Shop, $"Buyer_{KnownForecastItemId.Value}").Text).IsEmpty();
+            AssertThat(Find<Label>(ui.Shop, "SellsAtTheCounter").Text)
+                .IsEqual($"Would sell at the counter, not off the shelf: {KnownForecastItemName} ({KnownForecastHeroName}).");
+            AssertThat(ui.Shop.FindChild("NobodyWants", recursive: true, owned: false)).IsNull();
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
+    [TestCase]
+    public void ACustomerWhoHasLeft_IsNotNamedAsTheCounterBuyer()
+    {
+        var world = KnownBuyerAndItemState();
+        var gone = world.Heroes.Values.First(h => h.Name == KnownForecastHeroName);
+        var next = world.Heroes.Values.First(h => h.Id != gone.Id);
+        var plain = world.Items[KnownForecastItemId.Value] with { Stats = new ItemStats(Attack: 1, Defense: 0, Weight: 3) };
+        var ui = MountMainUi(new SimAdapter(world with
+        {
+            Items = world.Items.SetItem(KnownForecastItemId.Value, plain),
+            Heroes = world.Heroes.SetItem(next.Id.Value, next with { Gold = 100, Gear = GearSet.Empty }),
+            Counter = CounterState.Empty with { Queue = ImmutableList.Create(next.Id), Active = next.Id },
+        }));
+        try
+        {
+            ui.OpenPanel("Shop");
+            AssertThat(Find<Label>(ui.Shop, "SellsAtTheCounter").Text)
+                .Contains($"({next.Name})")
+                .NotContains(KnownForecastHeroName);
+        }
+        finally
+        {
+            Unmount(ui);
+        }
+    }
+
     /// <summary>The name follows the sim's answer: price it out of everyone's reach and it goes.</summary>
     [TestCase]
     public void AnItemPricedOutOfReach_LosesItsBuyer_AndIsListedAsUnwanted()
@@ -967,7 +1015,7 @@ public class ShopPanelTests
     private static readonly ItemId KnownForecastItemId = new(93011);
 
     /// <summary>One hero (empty gear, plentiful gold, weapon-eligible class), one shelf item
-    /// (an affordable strict upgrade), rival shelf cleared so nothing else competes for the buy —
+    /// (affordable, and better than anything the rival restocks before the heroes shop) —
     /// same shape as <c>HeroForecastTests.Forecast_PredictsTheExactItemTheRealSystemThenBuys</c>
     /// (sim/GameSim.Tests/Heroes/HeroForecastTests.cs), so the forecast is guaranteed a Buy verdict
     /// rather than hoping the default roster happens to want this item.</summary>
@@ -976,7 +1024,7 @@ public class ShopPanelTests
         var baseState = GameComposition.NewCampaign(9301);
         var item = new Item(
             KnownForecastItemId, "test-forecast-sword", KnownForecastItemName, ItemSlot.Weapon,
-            QualityGrade.Common, new ItemStats(Attack: 8, Defense: 0, Weight: 3),
+            QualityGrade.Common, new ItemStats(Attack: 40, Defense: 0, Weight: 3),
             new MakersMark("You", 1), ImmutableList<ItemHistoryEntry>.Empty);
 
         var buyer = baseState.Heroes.Values.First();

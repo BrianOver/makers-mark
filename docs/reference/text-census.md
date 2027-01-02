@@ -651,6 +651,7 @@ Covered in §3.11 and §3.7 respectively — both are this link's surfaces; ever
 |---|---|---|
 | "{Hero}" / "{Hero} +{N}" (in a slot); "As the shelf stands, {Heroes} would buy this." | `FilledSlot`, `BuildShelvedCard` | the sim's own forecast (`HeroForecast`, reasons from §4.3) |
 | "As the shelf stands, nobody would buy: {Items}." | `BuildNobodyWants` | shelved items no hero would buy |
+| "Would sell at the counter, not off the shelf: {Item} ({Hero})." | `BuildNobodyWants` | shelved items the rival beats, that a hero would still buy face to face |
 | "As the shelves stand, {Hero} would buy the rival's {Item}: {reason}" | `BuildRivalSection` | inside the folded Rival Shelf |
 | "Your Shelf" (section); "+" (empty slot); "{N}g" (a shelved item's slot) | `BuildSlots` | — |
 | "In your hands" / "Nothing to sell yet: craft at the forge, then set it out here." / "Your hands are empty. Drag an item here to take it back." | `BuildHandStrip` | crafts not shelved yet |
@@ -658,7 +659,7 @@ Covered in §3.11 and §3.7 respectively — both are this link's surfaces; ever
 | "Put on the shelf" / "History" (buttons); "Sold consumables don't come back." | `BuildInHandCard` | picked item in hand |
 | "Offer it" / "Suggest" / "Take it back" / "History" / "Follow" / "Hold for them" / "Put back on sale" (buttons) | `BuildShelvedCard` | picked item on the shelf |
 | "{Hero} passed on the {Item}: {reason}" | `BuildPassReasons` | today's passes, each a button that opens the item |
-| "Rival Shelf" (section); "The rival stall sits empty." | :502,507 | rival stock |
+| "Rival Shelf" (section); "The rival stall sits empty until the bell. It restocks before the heroes shop." | :502,507 | rival stock |
 | "Shelved the {Item} at {N}g ({origin} price)" / "Took the {Item} off the shelf" / "Repriced the {Item} to {N}g" | `PlaceOnShelf`, `RemoveFromShelf`, `Reprice` | confirmation beside the "Your Shelf" title |
 | item stat chips "Atk" / "Def" / "Price" | :446-447,542 | rows |
 
@@ -684,7 +685,7 @@ Covered in §3.11 and §3.7 respectively — both are this link's surfaces; ever
 | "Asked for more: they went from {N}g to {M}g" / "they stay at {N}g" / "{Hero}'s patience ran out …" | `QueueHoldFirm` | after Ask for more |
 | "Sale closed: {next customer}" | `QueueAccept` | after Take the offer |
 | "Sold today: {Item} to {Hero} for {N}g, …" | `BuildSoldToday` | any sale from the player's shop today |
-| "Leave {Hero} waiting?" / "Their {N}g offer for the {Item} ends. They can still buy off your shelf, at its price." / "Stay with {Hero}" / "Leave and send them off" | `BuildLeaveQuestion` | the bell pressed on a standing offer |
+| "Leave {Hero} waiting?" / "Their {N}g offer for the {Item} ends. If you leave, they {buy the {Item} off your shelf for {N}g / buy from the rival / buy nothing today}." / "Stay with {Hero}" / "Leave and send them off" | `BuildLeaveQuestion` | the bell pressed on a standing offer |
 | next-customer phrases: "the counter is closed for the morning" / "{Hero} is up next" / "that was the last customer this morning" / "no one else is waiting — arranging stock only" | :367-377 | appended to closes |
 | "Suggested {Item} — {consequence} — {Hero}: \"{reply}\"" where consequence is "interest rose {a} to {b} — a stronger offer on the next round or item, not this one" / "interest held at {a} — {Item} isn't what {Hero} needs right now" | :418-428 | after Suggest |
 | "Accept" / "Hold Firm" / "Counter" (buttons); shared whyNot "No standing offer to respond to — present an item first." | :442-543 | haggle controls |
