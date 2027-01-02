@@ -1330,12 +1330,29 @@ public partial class MainUi : Control
         // in effect whenever the banner itself is not visible.
         LayoutNextStepLine(); // Wave 2 part 2: before the mentor card, which stands above it
         Mentor.HeldBack = MinigameOnScreen || Forge.LessonStandsAside;
+        // The night ledger: a lesson about a hero's card stands beside that card, above Close.
+        Rect2? ledgerCard = null;
+        var ledgerReserve = 0f;
+        if (Mentor.Visible && Ledger is { Visible: true })
+        {
+            if (Ledger.FindChild("LedgerCard_*", recursive: true, owned: false) is Control firstCard && firstCard.IsVisibleInTree())
+            {
+                ledgerCard = firstCard.GetGlobalRect();
+            }
+
+            if (Ledger.FindChild("CloseLedger", recursive: true, owned: false) is Control closeLedger && closeLedger.IsVisibleInTree())
+            {
+                ledgerReserve = GetViewportRect().Size.Y - closeLedger.GetGlobalRect().Position.Y + 8f;
+            }
+        }
+
         Mentor.PositionDock(
-            Overlay.PulsingTargetRect(), Mathf.Max(Docket.ReservedFootprintHeight, NextStepReservedBottom()), Drawer.IsOpen,
+            Overlay.PulsingTargetRect(), Mathf.Max(ledgerReserve, Mathf.Max(Docket.ReservedFootprintHeight, NextStepReservedBottom())), Drawer.IsOpen,
             // In a room the line is under the header, in the card's own columns once a drawer narrows
             // the world: the card stops below it rather than reserving room above the bottom edge.
             Town is { InteriorActive: true } && Objective.IsVisibleInTree() ? Objective.GetGlobalRect() : null,
-            inRoom: Town is { InteriorActive: true });
+            inRoom: Town is { InteriorActive: true },
+            keepLeftOf: ledgerCard);
 
 
         // U23 (R5): quick-travel hotkeys — inert until the tutorial chain completes.

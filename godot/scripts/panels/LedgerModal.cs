@@ -1245,6 +1245,13 @@ public partial class LedgerModal : SimPanel
 
         // U5: fate prose lives on the card (LedgerPack via FlavorEngine) — hero name, floor, and
         // gold earned are guaranteed verbatim in the line (R4).
+        // Wave 7 (#1011): what the player's own work did leads the card. Seen in the running game,
+        // 2027-01-02, night 1: "Dagger turned the killing blow on floor 1. Torvald lives." was the
+        // last thing on the card, under the fate line, the purse and the XP split, and below the
+        // bottom edge of the ledger. It is the line the whole day exists to produce.
+        var workRows = new VBoxContainer { Name = "LedgerYourWork" };
+        telling.Body.AddChild(workRows);
+
         var fateRow = AddRow(telling.Body);
         if (!card.Survived)
         {
@@ -1418,7 +1425,7 @@ public partial class LedgerModal : SimPanel
 
             // Attribution beats are the spine of the game (R11) — highlighted, and now carrying
             // the actual item's icon so the beat reads as THAT item's moment, not just prose.
-            var beatRow = AddRow(telling.Body);
+            var beatRow = AddRow(workRows);
             AddIcon(beatRow, ResolveItemIcon(state, beat.Item));
 
             // P2-PROOF-20's own copy: plain, past tense, no verdict — the same register the
@@ -1486,7 +1493,7 @@ public partial class LedgerModal : SimPanel
 
                 if (detailText.Length > 0)
                 {
-                    var detailLabel = AddLabel(telling.Body, detailText);
+                    var detailLabel = AddLabel(workRows, detailText);
                     detailLabel.Name = $"BeatLineDetail_{beatIndex}";
                     detailLabel.AddThemeColorOverride("font_color", GameTheme.TextDim);
                 }
@@ -1511,7 +1518,7 @@ public partial class LedgerModal : SimPanel
                 ' ', new[] { channelClause, presenceClause }.Where(clause => clause.Length > 0));
             if (beatMemoryLine.Length > 0)
             {
-                var channelLabel = AddLabel(telling.Body, beatMemoryLine);
+                var channelLabel = AddLabel(workRows, beatMemoryLine);
                 channelLabel.Name = "BeatChannelLine";
                 channelLabel.AddThemeColorOverride("font_color", GameTheme.TextDim);
             }
@@ -1524,7 +1531,7 @@ public partial class LedgerModal : SimPanel
             // this is the only creation site, and it renders nothing on its own).
             if (TellingPanel.FindResult(state, beat) is { } tellingResult)
             {
-                var askRow = AddRow(telling.Body);
+                var askRow = AddRow(workRows);
                 var capturedBeat = beat;
                 AddButton(askRow, $"AskHowItHappened_{beat.Id.Value}", "Ask how it happened.", Verdict.Ok, () =>
                     _tellingPanel!.ShowFor(state, tellingResult, capturedBeat));
@@ -1534,7 +1541,7 @@ public partial class LedgerModal : SimPanel
         // The beat-volume sweep's other half: every KillingBlow the sim decided was NOT decisive
         // (see the loop's own note above) collapses here, one line per item — never its own row,
         // never its own button. There is no counterfactual behind these to ask about.
-        AddIncidentalKillsFold(telling.Body, state, incidentalKills.ToImmutable(), killingBlowFoldExtras.Keys.ToHashSet());
+        AddIncidentalKillsFold(workRows, state, incidentalKills.ToImmutable(), killingBlowFoldExtras.Keys.ToHashSet());
 
         // §11.13 amendment (U5): the apprenticeship warrant's own card — leads with the true roll
         // (KTD-3/law 4's honest-register shape, the same discipline the death cards already use),
