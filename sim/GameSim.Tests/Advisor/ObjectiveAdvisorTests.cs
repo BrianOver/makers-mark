@@ -687,14 +687,6 @@ public class ObjectiveAdvisorTests
 
     // ---------------------------------------------------------------- P2-HONEST-36: fallback fires only as news
 
-    /// <summary>
-    /// P2-HONEST-36: the cheapest-productive-path fallback ("You already have enough copper to
-    /// craft 'buckler'") is a PERMANENT fact once the player has the material — measured at 5,147
-    /// of 13,745 advice lines (37%) repeating it night after night with nothing changed. It must
-    /// fire the day the fact becomes true (day 1, or the day an action logs a change to the
-    /// material), stay quiet on every day nothing touched it, and fire again the next time
-    /// something does.
-    /// </summary>
     /// <summary>Playtest, 2027-01-01: the objective line read "enough copper to craft 'buckler'" —
     /// the recipe's raw id in quotes. It names the recipe as the player reads it.</summary>
     [Fact]
@@ -717,6 +709,14 @@ public class ObjectiveAdvisorTests
         Assert.DoesNotContain($"'{recipe.RecipeId}'", line.Reason);
     }
 
+    /// <summary>
+    /// P2-HONEST-36: the cheapest-productive-path fallback ("You already have enough copper to
+    /// craft 'buckler'") is a PERMANENT fact once the player has the material — measured at 5,147
+    /// of 13,745 advice lines (37%) repeating it night after night with nothing changed. It must
+    /// fire the day the fact becomes true (day 1, or the day an action logs a change to the
+    /// material), stay quiet on every day nothing touched it, and fire again the next time
+    /// something does.
+    /// </summary>
     [Fact]
     public void CraftFallback_FiresOnlyWhenTheMaterialFactChanged_AndIsQuietOtherwise()
     {

@@ -56,8 +56,8 @@ public class CraftTabTests
             var categories = new List<(string Name, int Rank)>();
             Walk(ui.Forge, categories);
 
-            AssertThat(categories.Exists(c => c.Rank == 0) && categories.Exists(c => c.Rank == 2))
-                .OverrideFailureMessage($"Setup check: the fixture needs both makeable and locked recipes. Saw: {string.Join(", ", categories)}")
+            AssertThat(categories.Exists(c => c.Rank == 0) && categories.Exists(c => c.Rank == 1) && categories.Exists(c => c.Rank == 2))
+                .OverrideFailureMessage($"Setup check: the fixture needs makeable, short and locked recipes. Saw: {string.Join(", ", categories)}")
                 .IsTrue();
             for (var i = 1; i < categories.Count; i++)
             {
