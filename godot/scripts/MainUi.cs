@@ -4388,6 +4388,11 @@ public partial class MainUi : Control
         // Lessons reads above. Same ordering reason: Forge is built before Tutorial exists.
         Forge.Tutorial = Tutorial;
         Forge.MentorSpotlightChanged += RefreshObjectiveLine;
+        Forge.ShelveRequested += itemId =>
+        {
+            OpenPanel("Shop");
+            Shop.FocusUnshelved(itemId);
+        };
         Forge.MentorSpotlightChanged += UpdateEngaged; // also raised when a minigame opens or closes: the next-step line steps aside for it
         // Dock at the FULL objective width via explicit offsets, NOT LayoutPresetMode.Minsize:
         // Minsize snapshots the collapsed build-time min width into the offset, pinning a sliver-

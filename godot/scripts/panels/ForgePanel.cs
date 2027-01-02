@@ -323,6 +323,13 @@ public partial class ForgePanel : SimPanel
     private Label? _ceremonyGrade;
     private Label? _ceremonyStars;
     private Label? _ceremonyItem;
+    private int _ceremonyItemId;
+
+    /// <summary>The player asked, from a result card, to put that very piece on the shelf (#1018).
+    /// Carries the new item's id: two bucklers in hand are two different pieces. MainUi opens the
+    /// Shop with it picked.</summary>
+    public event Action<int>? ShelveRequested;
+
     private Label? _ceremonyMark;
     private HBoxContainer? _ceremonyPips;
     private Label? _ceremonySignedWork;
@@ -1924,6 +1931,7 @@ public partial class ForgePanel : SimPanel
         var filled = StarCountFor(band);
         _ceremonyStars!.Text = new string('★', filled) + new string('☆', 5 - filled);
         _ceremonyItem!.Text = item.Name;
+        _ceremonyItemId = item.Id.Value;
         _ceremonyMark!.Text = item.Mark is { } mark ? $"Marked: {mark.CrafterName}, day {mark.CraftedOnDay}" : string.Empty;
         _ceremonyMark.Visible = item.Mark is not null;
 
@@ -2820,8 +2828,22 @@ public partial class ForgePanel : SimPanel
         _ceremonySignedWork.AddThemeColorOverride("font_color", GameTheme.HeaderColor);
         _ceremonySignedWork.Visible = false;
 
-        var skip = AddButton(body, "ForgeCeremonySkip", "Done", Verdict.Ok, HideCeremony);
-        skip.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        var answers = AddRow(body);
+        answers.Name = "ForgeCeremonyAnswers";
+        answers.Alignment = BoxContainer.AlignmentMode.Center;
+        var shelve = AddButton(answers, "ForgeCeremonyShelve", "Put it on the shelf", Verdict.Ok, () =>
+        {
+            HideCeremony();
+            ShelveRequested?.Invoke(_ceremonyItemId);
+        });
+        shelve.AddThemeStyleboxOverride("normal", GameTheme.ButtonStylePrimary());
+        shelve.AddThemeStyleboxOverride("hover", GameTheme.ButtonStylePrimary(GameTheme.ButtonVisualState.Hover));
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color" })
+        {
+            shelve.AddThemeColorOverride(state, GameTheme.VoidColor); // dark on orange, as the shop's own button is
+        }
+
+        AddButton(answers, "ForgeCeremonySkip", "Done", Verdict.Ok, HideCeremony);
     }
 
     /// <summary>

@@ -707,7 +707,15 @@ public class ForgeTwoActTests
             PressEnabled(ui.Forge, "ForgeCeremonySkip");
             AssertThat(card.Visible).IsFalse();
 
-            ui.Forge._Process(0.01);
+            // Two of the same recipe in hand now. The button is about the newest one, not "a buckler".
+            Craft();
+            var newest = ui.Adapter.LastEvents.OfType<ItemCrafted>().Last().Item.Value;
+            PressEnabled(ui.Forge, "ForgeCeremonyShelve");
+            AssertThat(card.Visible).IsFalse();
+            AssertThat(ui.Drawer.CurrentPanelId).IsEqual("Shop");
+            AssertThat(ui.Shop.FindChild($"Stock_{newest}", recursive: true, owned: false))
+                .OverrideFailureMessage($"The shop opened without item {newest} picked.")
+                .IsNotNull();
         }
         finally
         {
