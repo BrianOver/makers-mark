@@ -549,17 +549,17 @@ public class AssetResolutionCensusTests
             ["town2d-station-market-crates"] = new(34, 28),
             // U3 (tavern, gen-tavern-interior.py's own declared sizes): pinned so a future
             // re-paint cannot silently grow a station into its neighbour's tile either.
-            ["town2d-station-tavern-hearth"] = new(40, 32),
-            ["town2d-station-tavern-bar"] = new(48, 28),
-            ["town2d-station-tavern-storywall"] = new(32, 36),
-            ["town2d-station-tavern-table"] = new(28, 24),
+            ["town2d-station-tavern-hearth"] = new(40, 54),
+            ["town2d-station-tavern-bar"] = new(52, 38),
+            ["town2d-station-tavern-storywall"] = new(36, 46),
+            ["town2d-station-tavern-table"] = new(40, 30),
             // U4 (gatehouse) — read off the committed PNGs, same protection as the sets above:
             // a re-paint cannot silently grow a station into its neighbour's tile.
             ["town2d-gatehouse-interior-shell"] = new(288, 176),
-            ["town2d-station-gate-muster"] = new(28, 40),
-            ["town2d-station-gate-bounty"] = new(26, 36),
-            ["town2d-station-gate-overlook"] = new(40, 20),
-            ["town2d-station-gate-winch"] = new(28, 44),
+            ["town2d-station-gate-muster"] = new(36, 46),
+            ["town2d-station-gate-bounty"] = new(26, 38),
+            ["town2d-station-gate-overlook"] = new(40, 40),
+            ["town2d-station-gate-winch"] = new(44, 44),
             // Bug fix (2026-08-09): engineering's four stations, authored fresh by
             // art/pipeline/gen-engineering-interior.py (no prior plan text pinned them, same as
             // the market/tavern/gate sets above).

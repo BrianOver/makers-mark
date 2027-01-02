@@ -48,12 +48,12 @@ public partial class TavernLife2D : Node2D
         public int OccupiedHeroId = -1;
     }
 
-    /// <summary>Seated figures read slightly toward the viewer of their table tile — sitting AT the
-    /// table's near edge rather than dead-centered on the table sprite itself (which sits at the
-    /// exact same tile per <c>InteriorLayout2D</c>).</summary>
-    private static readonly Vector2 SeatOffset = new(0f, 6f);
+    /// <summary>A patron stands at the table's left stool, clear of the table top. The table sprite
+    /// is 40px wide and drawn centred on its tile, so a figure placed on the tile itself was drawn
+    /// on top of the table and its candle.</summary>
+    private static readonly Vector2 SeatOffset = new(-22f, 0f);
 
-    private static readonly Vector2 EmoteOffset = new(0f, -30f);
+    private static readonly Vector2 EmoteOffset = SeatOffset + new Vector2(0f, -36f);
 
     private readonly List<Seat> _seats = new();
 
